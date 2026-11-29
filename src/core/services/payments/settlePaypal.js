@@ -190,7 +190,19 @@ async function settlePaypalOrder(orderId, { source = 'webhook' } = {}) {
         data: { status: 'EXPIRED' },
       });
     }
-    return { ok: false, reason: 'declined', order: orderNormalized, capture };
+    // A declined booking-change top-up leaves the booking untouched; close the
+    // parked change so the customer is not told a payment is still pending.
+    const change = prisma.bookingChange
+      ? await prisma.bookingChange
+          .findUnique({ where: { paypalOrderId: orderId } })
+          .catch(() => null)
+      : null;
+    if (change && change.status === 'PENDING_PAYMENT') {
+      await prisma.bookingChange
+        .update({ where: { id: change.id }, data: { status: 'FAILED' } })
+        .catch(() => {});
+    }
+    return { ok: false, reason: 'declined', change, order: orderNormalized, capture };
   }
 
   const draft = await loadDraft({ draftId: capture.draftId, orderId });

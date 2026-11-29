@@ -1605,6 +1605,8 @@ model BookingChange {
   paymentIntentId   String?  @unique
   // PayPal top-up order id (the Stripe path uses paymentIntentId above).
   paypalOrderId     String?  @unique
+  // Capture id once the top-up is paid; cancellation refunds use it.
+  paypalCaptureId   String?  @unique
   expiresAt         DateTime? // Set while awaiting a top-up payment (PENDING_PAYMENT)
   appliedAt         DateTime? // When the modification was applied to the Booking
   // APPLIED | PENDING_PAYMENT | DISCARDED | EXPIRED | FAILED

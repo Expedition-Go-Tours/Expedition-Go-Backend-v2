@@ -10,10 +10,12 @@
 jest.mock('../../src/core/services/prismaClient', () => ({
   bookingChange: {
     findFirst: jest.fn(),
+    findMany: jest.fn(),
     findUnique: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
   },
+  booking: { update: jest.fn() },
   $transaction: jest.fn(),
 }));
 
@@ -30,6 +32,7 @@ const {
   parkTopUpChange,
   capturePaypalTopUp,
   applyPaypalTopUpCapture,
+  refundCancelledBooking,
 } = require('../../src/core/services/bookingModify');
 
 const booking = {
@@ -53,8 +56,10 @@ describe('PayPal booking-change top-up', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     prisma.bookingChange.findFirst.mockResolvedValue(null);
+    prisma.bookingChange.findMany.mockResolvedValue([]);
     prisma.bookingChange.create.mockResolvedValue({ id: 'ch1' });
     prisma.bookingChange.update.mockResolvedValue({ id: 'ch1' });
+    prisma.booking.update.mockResolvedValue({ id: 'b1' });
   });
 
   it('parks the change and mints a PayPal order for the delta', async () => {
@@ -158,5 +163,62 @@ describe('PayPal booking-change top-up', () => {
     await expect(
       capturePaypalTopUp({ bookingId: 'b1', customerId: 'c1', orderId: 'PAYPAL-ORDER-1' }),
     ).rejects.toThrow('Pending change not found');
+  });
+
+  it('refunds a cancelled PayPal booking across top-up and primary captures', async () => {
+    prisma.bookingChange.findMany.mockResolvedValue([
+      { id: 'ch1', paypalCaptureId: 'cap-topup', delta: 12.5 },
+    ]);
+    paypalPayments.refundCapture.mockResolvedValue({
+      normalized: { status: 'COMPLETED', refundId: 'refund1', amountMinor: 1250 },
+    });
+    prisma.booking.update.mockResolvedValue({});
+
+    await refundCancelledBooking(
+      {
+        id: 'b1',
+        bookingNumber: 'TRG-1',
+        paymentProvider: 'PAYPAL',
+        paymentStatus: 'SUCCEEDED',
+        currency: 'USD',
+        grossAmount: 112.5,
+        paypalCaptureId: 'cap-primary',
+      },
+      11250,
+    );
+
+    expect(paypalPayments.refundCapture).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ captureId: 'cap-topup', amountMinor: 1250 }),
+    );
+    expect(paypalPayments.refundCapture).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ captureId: 'cap-primary', amountMinor: 10000 }),
+    );
+  });
+
+  it('refunds the whole primary capture when there is no top-up', async () => {
+    prisma.bookingChange.findMany.mockResolvedValue([]);
+    paypalPayments.refundCapture.mockResolvedValue({
+      normalized: { status: 'COMPLETED', refundId: 'refund1', amountMinor: 10000 },
+    });
+    prisma.booking.update.mockResolvedValue({});
+
+    await refundCancelledBooking(
+      {
+        id: 'b1',
+        bookingNumber: 'TRG-1',
+        paymentProvider: 'PAYPAL',
+        paymentStatus: 'SUCCEEDED',
+        currency: 'USD',
+        grossAmount: 100,
+        paypalCaptureId: 'cap-primary',
+      },
+      10000,
+    );
+
+    expect(paypalPayments.refundCapture).toHaveBeenCalledWith(
+      expect.objectContaining({ captureId: 'cap-primary', amountMinor: null }),
+    );
   });
 });

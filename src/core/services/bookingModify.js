@@ -1004,7 +1004,12 @@ async function finalizeTopUpChangeInTx(tx, change, intent) {
 
   await tx.bookingChange.update({
     where: { id: change.id },
-    data: { status: 'APPLIED', appliedAt: new Date(), updatedAt: new Date() },
+    data: {
+      status: 'APPLIED',
+      appliedAt: new Date(),
+      updatedAt: new Date(),
+      ...(intent && intent.paypalCaptureId ? { paypalCaptureId: intent.paypalCaptureId } : {}),
+    },
   });
 
   return {
@@ -1167,7 +1172,10 @@ async function applyPaypalTopUpCapture(change, capture) {
   }
 
   const outcome = await prisma.$transaction((tx) =>
-    finalizeTopUpChangeInTx(tx, change, { amount: capture.amountMinor })
+    finalizeTopUpChangeInTx(tx, change, {
+      amount: capture.amountMinor,
+      paypalCaptureId: capture.captureId,
+    })
   );
 
   if (outcome.applied && outcome.payload) {
@@ -1298,7 +1306,66 @@ async function refundAcrossSources(booking, refundCents) {
  * whichever site the customer cancels on must handle the other site's top-ups
  * correctly, and two copies of this decision would drift apart.
  */
+/** PayPal top-up captures held for a booking (APPLIED changes only). */
+async function paypalTopUpSources(booking) {
+  if (!booking?.id || !prisma.bookingChange) return [];
+  const rows = await prisma.bookingChange.findMany({
+    where: { bookingId: booking.id, status: 'APPLIED', paypalCaptureId: { not: null } },
+    select: { id: true, paypalCaptureId: true, delta: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  return rows.map((row) => ({
+    changeId: row.id,
+    captureId: row.paypalCaptureId,
+    // The capture amount was verified against this delta when it was applied,
+    // so the ledger row is the amount to refund from that capture.
+    amountMinor: Math.round(Number(row.delta || 0) * 100),
+  }));
+}
+
+/**
+ * Refund a cancelled PayPal booking across its primary capture and any top-up
+ * captures. PayPal has no "refund across intents" primitive, so each capture is
+ * refunded for its own share, newest top-up first.
+ */
+async function refundPaypalBookingSources(booking, refundCents) {
+  const currency = String(booking.currency || 'USD').toUpperCase();
+  const invoiceId = booking.bookingNumber || booking.id;
+  let remaining = refundCents;
+
+  for (const source of (await paypalTopUpSources(booking)).reverse()) {
+    if (remaining <= 0) break;
+    const toRefund = Math.min(source.amountMinor, remaining);
+    if (toRefund <= 0) continue;
+    await paypalPayments.refundCapture({
+      captureId: source.captureId,
+      amountMinor: toRefund,
+      currency,
+      note: `Refund for booking ${invoiceId}`,
+      invoiceId,
+      idempotencyKey: `paypal-topup-cancel-${source.changeId}-${toRefund}`,
+    });
+    remaining -= toRefund;
+  }
+
+  if (remaining <= 0) return true;
+
+  // The rest (usually all of it) sits on the capture that settled the booking.
+  // A full refund is requested when nothing was taken from the top-ups, so a
+  // booking already partially refunded still returns its remaining balance.
+  const grossMinor = Math.round(Number(booking.grossAmount || 0) * 100);
+  const amountMinor = remaining >= grossMinor ? null : remaining;
+  await refundBookingPayment(booking, amountMinor, {
+    metadata: { reason: 'booking_cancel', bookingId: booking.id },
+  });
+  return true;
+}
+
 async function refundCancelledBooking(booking, refundCents) {
+  if (String(booking?.paymentProvider || 'STRIPE').toUpperCase() === 'PAYPAL') {
+    return refundPaypalBookingSources(booking, refundCents);
+  }
+
   let hasTopUpIntents = false;
   try {
     if (prisma.bookingChange) {
