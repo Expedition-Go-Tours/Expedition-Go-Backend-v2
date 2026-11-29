@@ -95,7 +95,7 @@ async function analyzeImage(imageUrl, tourContext) {
   // 4. Map CLIP category to our slug format
   const categoryHint = classification.label || null;
 
-  return {
+  const clipResult = {
     labels: uniqueLabels.slice(0, 8),
     qualityScore: quality.score ?? 0.5,
     subjects: classification.subjects || [],
@@ -106,6 +106,20 @@ async function analyzeImage(imageUrl, tourContext) {
     primaryAttraction: null,
     clipConfidence: classification.confidence,
     clipAllScores: classification.allScores,
+    enriched: false,
+  };
+
+  // Hand the grounded CLIP signals to MiMo for the fields CLIP cannot produce.
+  // If MiMo is unavailable or opts out, the CLIP-only result still stands.
+  const enrichment = await enrichImageAnalysis(tourContext, clipResult);
+  if (!enrichment) return clipResult;
+
+  return {
+    ...clipResult,
+    description: enrichment.description,
+    attractionRelevance: enrichment.attractionRelevance,
+    primaryAttraction: enrichment.primaryAttraction,
+    enriched: true,
   };
 }
 
@@ -138,7 +152,118 @@ Rules:
 - Return ONLY the JSON object.`;
 
   const response = await callMimo({ system, user, maxTokens: 5000 });
-  return parseJson(response);
+  return { ...parseJson(response), enriched: true };
+}
+
+/** Per-image enrichment is opt-out: set MIMO_IMAGE_ENRICH=0 for CLIP-only. */
+function imageEnrichmentEnabled() {
+  return process.env.MIMO_IMAGE_ENRICH !== '0';
+}
+
+/**
+ * Keep only attraction names the tour actually claims, and clamp scores.
+ * A text model asked to map an image to attractions can invent a place; the
+ * candidate list is the guardrail.
+ */
+function sanitizeEnrichment(parsed, attractions) {
+  const allowed = new Map(
+    attractions.map((name) => [String(name).trim().toLowerCase(), String(name).trim()]),
+  );
+
+  const attractionRelevance = {};
+  if (parsed && typeof parsed.attractionRelevance === 'object' && parsed.attractionRelevance) {
+    for (const [key, value] of Object.entries(parsed.attractionRelevance)) {
+      const canonical = allowed.get(String(key).trim().toLowerCase());
+      const score = Number(value);
+      if (!canonical || !Number.isFinite(score) || score <= 0) continue;
+      attractionRelevance[canonical] = Math.min(1, Math.max(0, score));
+    }
+  }
+
+  const primaryKey = parsed?.primaryAttraction
+    ? String(parsed.primaryAttraction).trim().toLowerCase()
+    : null;
+
+  return {
+    description:
+      typeof parsed?.description === 'string'
+        ? parsed.description.trim().slice(0, 240) || null
+        : null,
+    attractionRelevance,
+    primaryAttraction: primaryKey ? allowed.get(primaryKey) || null : null,
+  };
+}
+
+/**
+ * CLIP is the eyes, MiMo is the brain.
+ *
+ * CLIP has already reported what is actually in the photo (labels, subjects,
+ * quality, confidence). Passing those grounded signals to MiMo lets it write a
+ * description and map the image to the tour's candidate attractions without
+ * re-guessing the image content. This is deliberately bound to the candidate
+ * list so the model cannot invent a place.
+ *
+ * Best-effort: any MiMo failure returns null and the caller keeps the CLIP-only
+ * result, so a text-model outage never loses an image analysis.
+ */
+async function enrichImageAnalysis(tourContext, clipResult) {
+  if (!imageEnrichmentEnabled()) return null;
+
+  const attractions = Array.isArray(tourContext.attractions)
+    ? tourContext.attractions.filter(Boolean).slice(0, 20)
+    : [];
+  const maxTokens = Number(process.env.MIMO_IMAGE_ENRICH_MAX_TOKENS) || 800;
+
+  const system = [
+    'You are a travel image analyst.',
+    'CLIP vision signals are supplied and authoritative: do not re-classify the image, change its labels/subjects, or alter the quality score.',
+    'Use those signals plus the tour metadata to write one grounded sentence and map the image to the candidate attractions.',
+    'Return ONLY the JSON object.',
+  ].join(' ');
+
+  const user = `Tour title: "${tourContext.title || 'Unknown'}"
+Tour description: "${(tourContext.description || '').slice(0, 400) || 'Unknown'}"
+Supplier category: "${tourContext.category || 'Unknown'}"
+Tags: ${JSON.stringify(tourContext.tags || [])}
+Candidate attractions: ${JSON.stringify(attractions)}
+
+CLIP vision signals (authoritative — do not change or re-guess):
+- labels: ${JSON.stringify(clipResult.labels || [])}
+- subjects: ${JSON.stringify(clipResult.subjects || [])}
+- confidence: ${clipResult.clipConfidence ?? 'unknown'}
+- qualityScore: ${clipResult.qualityScore ?? 'unknown'}
+
+Describe what this photo shows in one sentence grounded in the CLIP labels and subjects. Then score how strongly it represents each candidate attraction.
+
+Return JSON:
+{
+  "description": "one grounded sentence, <= 240 characters",
+  "attractionRelevance": { "Candidate attraction": 0.0 },
+  "primaryAttraction": "one candidate name or null"
+}
+
+Rules:
+- Keys and primaryAttraction must come from Candidate attractions; never invent a place.
+- Use 0 for candidates the photo does not show; omit keys you cannot judge.
+- If there are no candidate attractions, return {} and null.
+- Return ONLY the JSON object.`;
+
+  try {
+    const response = await callMimo({
+      system,
+      user,
+      maxTokens,
+      temperature: 0.1,
+      reasoningEffort: 'low',
+      model: process.env.MIMO_IMAGE_MODEL || undefined,
+    });
+    return sanitizeEnrichment(parseJson(response), attractions);
+  } catch (err) {
+    logger.warn('[AI] MiMo image enrichment failed; keeping CLIP-only analysis', {
+      error: err.message,
+    });
+    return null;
+  }
 }
 
 // ─── Tour Classification ────────────────────────────────────────────
@@ -246,10 +371,15 @@ async function processTourAI(tourId) {
       try {
         const result = await analyzeImage(imageUrl, {
           title: tour.title,
+          description: tour.description,
           category: tour.category,
           tags: tour.tags,
           attractions: tour.attractions || [],
         });
+
+        // Only claim a MiMo version when MiMo actually contributed (fallback
+        // or enrichment); a CLIP-only row is not MiMo output.
+        const aiModelVersion = result.enriched ? MIMO_MODEL : null;
 
         const saved = await prisma.tourImageAnalysis.upsert({
           where: { imageUrl },
@@ -263,7 +393,7 @@ async function processTourAI(tourId) {
             aiCategoryHint: result.categoryHint || null,
             attractionRelevance: result.attractionRelevance || {},
             primaryAttraction: result.primaryAttraction || null,
-            aiModelVersion: MIMO_MODEL,
+            aiModelVersion,
             aiProcessedAt: new Date(),
             aiStatus: 'COMPLETED',
           },
@@ -275,7 +405,7 @@ async function processTourAI(tourId) {
             aiCategoryHint: result.categoryHint || null,
             attractionRelevance: result.attractionRelevance || {},
             primaryAttraction: result.primaryAttraction || null,
-            aiModelVersion: MIMO_MODEL,
+            aiModelVersion,
             aiProcessedAt: new Date(),
             aiStatus: 'COMPLETED',
             aiRetryCount: 0,
