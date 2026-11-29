@@ -196,6 +196,34 @@ async function settlePaypalOrder(orderId, { source = 'webhook' } = {}) {
   const draft = await loadDraft({ draftId: capture.draftId, orderId });
 
   if (!draft) {
+    // A PayPal top-up for an existing booking is not a checkout draft. Resolve
+    // the parked BookingChange before treating the capture as unmapped.
+    const change = prisma.bookingChange
+      ? await prisma.bookingChange
+          .findUnique({ where: { paypalOrderId: orderId } })
+          .catch(() => null)
+      : null;
+    if (change) {
+      const { applyPaypalTopUpCapture, refundPaypalTopUp } = require('../bookingModify');
+      if (change.status === 'PENDING_PAYMENT') {
+        const outcome = await applyPaypalTopUpCapture(change, capture);
+        return {
+          ok: !!outcome.applied,
+          change,
+          capture,
+          reason: outcome.applied ? undefined : outcome.reason || 'change_failed',
+        };
+      }
+      if (change.status !== 'APPLIED') {
+        await refundPaypalTopUp(change, capture, 'CHANGE_NOT_PENDING');
+      }
+      return {
+        ok: change.status === 'APPLIED',
+        change,
+        capture,
+        alreadySettled: change.status === 'APPLIED',
+      };
+    }
     await recordUnmappedPayment(capture);
     return { ok: false, reason: 'unmapped', order: orderNormalized, capture };
   }

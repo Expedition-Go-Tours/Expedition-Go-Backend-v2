@@ -58,6 +58,7 @@ const {
   modifyBookingQuoteSchema,
   modifyBookingSchema,
   discardModifySchema,
+  capturePaypalTopUpSchema,
   updateBookingPickupSchema,
   supplierToursSchema,
 } = require('../../core/services/expeditionValidation');
@@ -1118,6 +1119,15 @@ router.patch(
   restrictTo('customer'),
   validate(modifyBookingSchema),
   travioGhanaController.modifyBooking
+);
+
+// Browser return from a PayPal top-up (the delta for a party/date change).
+router.post(
+  '/bookings/:id/modify/paypal/capture',
+  protect,
+  restrictTo('customer'),
+  validate(capturePaypalTopUpSchema),
+  travioGhanaController.captureModifyPaypal
 );
 
 router.post(

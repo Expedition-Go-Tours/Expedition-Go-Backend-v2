@@ -1603,6 +1603,8 @@ model BookingChange {
   // <0 = amount refunded to the customer, 0 = no money movement.
   delta             Decimal? @db.Decimal(10, 2)
   paymentIntentId   String?  @unique
+  // PayPal top-up order id (the Stripe path uses paymentIntentId above).
+  paypalOrderId     String?  @unique
   expiresAt         DateTime? // Set while awaiting a top-up payment (PENDING_PAYMENT)
   appliedAt         DateTime? // When the modification was applied to the Booking
   // APPLIED | PENDING_PAYMENT | DISCARDED | EXPIRED | FAILED

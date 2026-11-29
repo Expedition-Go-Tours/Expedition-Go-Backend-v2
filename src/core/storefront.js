@@ -29,6 +29,7 @@ const {
   quoteBookingModification,
   applyBookingModification,
   discardParkedChange,
+  capturePaypalTopUp,
   refundCancelledBooking,
 } = require('./services/bookingModify');
 const { shouldCountTourView } = require('./services/viewTracking');
@@ -3376,6 +3377,22 @@ controller.modifyBooking = catchAsync(async (req, res, next) => {
     customerId: req.user.id,
     body: req.body || {},
     user: req.user,
+    brand: BRAND,
+  });
+  res.status(200).json({ status: 'success', data });
+});
+
+/**
+ * POST /expedition/bookings/:id/modify/paypal/capture
+ * Browser return from a PayPal top-up. Captures the delta and applies the
+ * parked change; idempotent so a refresh or a webhook race is harmless.
+ */
+controller.captureModifyPaypal = catchAsync(async (req, res, next) => {
+  const { id } = req.params;
+  const data = await capturePaypalTopUp({
+    bookingId: id,
+    customerId: req.user.id,
+    orderId: String((req.body || {}).orderId || ''),
   });
   res.status(200).json({ status: 'success', data });
 });

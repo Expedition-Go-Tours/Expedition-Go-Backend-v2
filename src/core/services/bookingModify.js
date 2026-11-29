@@ -40,6 +40,7 @@ const {
   ensureStripeCustomer,
 } = require('./stripeHelpers');
 const { refundBookingPayment } = require('./payments');
+const paypalPayments = require('./payments/paypalPayments');
 const { enqueueEmail, enqueueNotification } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
 
@@ -502,7 +503,7 @@ async function settleParkedChange(change, terminalStatus) {
  * Park a paid-booking increase and mint the top-up PaymentIntent for the delta.
  * The booking is NOT mutated here — the webhook applies it only after payment.
  */
-async function parkTopUpChange({ booking, snapshot, customerId, user }) {
+async function parkTopUpChange({ booking, snapshot, customerId, user, brand }) {
   const expiresAt = new Date(Date.now() + TOPUP_TTL_MINUTES * 60 * 1000);
 
   // One parked change at a time — clear any previous pending one.
@@ -526,6 +527,48 @@ async function parkTopUpChange({ booking, snapshot, customerId, user }) {
       updated: { ...snapshot.next, delta: snapshot.delta },
     },
   });
+
+  // PayPal cannot charge a card on file. Park the change and mint a fresh
+  // PayPal order for the delta; the browser return (or the capture webhook)
+  // finalizes it exactly like the Stripe top-up.
+  if (String(booking.paymentProvider || 'STRIPE').toUpperCase() === 'PAYPAL') {
+    const base = String(brand?.storefrontUrl || '').replace(/\/+$/, '');
+    if (!base) throw new AppError('Missing storefront URL for the PayPal return', 500);
+    const currency = String(booking.currency || 'USD').toUpperCase();
+    const order = await paypalPayments.createOrder({
+      draftId: change.id,
+      amountMinor: Math.round(snapshot.delta * 100),
+      currency,
+      description: `Booking change ${booking.bookingNumber || booking.id}`,
+      brandName: brand?.brandName || 'Travio',
+      returnUrl: `${base}/booking/${encodeURIComponent(booking.id)}/modify/paypal/return`,
+      cancelUrl: `${base}/booking/${encodeURIComponent(booking.id)}/modify?paypal=cancelled`,
+    });
+
+    await prisma.bookingChange.update({
+      where: { id: change.id },
+      data: { paypalOrderId: order.orderId },
+    });
+
+    return {
+      changeId: change.id,
+      status: 'PENDING_PAYMENT',
+      expiresAt: expiresAt.toISOString(),
+      payment: {
+        provider: 'paypal',
+        orderId: order.orderId,
+        approvalUrl: order.approvalUrl,
+        amount: Math.round(snapshot.delta * 100),
+        currency,
+        expiresAt: expiresAt.toISOString(),
+      },
+      money: {
+        previousTotal: snapshot.previous.grossAmount,
+        newTotal: snapshot.next.newTotal,
+        delta: snapshot.delta,
+      },
+    };
+  }
 
   const deltaCents = Math.round(snapshot.delta * 100);
   let stripeCustomerId = null;
@@ -674,7 +717,7 @@ async function notifyModificationApplied(bookingId, payload) {
  *   - reserve-now-pay-later not yet charged (amount updates instead).
  * Runs under a tour row lock with an authoritative capacity re-check.
  */
-async function applyBookingModification({ bookingId, customerId, body, user }) {
+async function applyBookingModification({ bookingId, customerId, body, user, brand }) {
   const booking = await loadOwnedBooking(bookingId, customerId);
   if (!booking) throw new AppError('Booking not found or cannot be modified', 404);
   assertModifyEligible(booking);
@@ -684,16 +727,7 @@ async function applyBookingModification({ bookingId, customerId, body, user }) {
   const snapshot = await computeSnapshot({ booking, tour: booking.tour, target, customerId });
 
   if (snapshot.moneyMode.kind === 'topup') {
-    return parkTopUpChange({ booking, snapshot, customerId, user });
-  }
-
-  // A PayPal booking can be reduced (refunded) but not increased: a higher
-  // total needs a fresh payer approval, and PayPal has no card on file here.
-  if (booking.paymentProvider === 'PAYPAL') {
-    throw new AppError(
-      'This booking was paid with PayPal, so a price increase needs a new payment. Please contact support to modify it.',
-      400
-    );
+    return parkTopUpChange({ booking, snapshot, customerId, user, brand });
   }
 
   // Reserve-now-pay-later amount update happens BEFORE the DB transaction with
@@ -1020,6 +1054,22 @@ async function expireModifyTopUps() {
   let expired = 0;
   let finalized = 0;
   for (const change of stale) {
+    if (change.paypalOrderId) {
+      const { capture } = await paypalPayments
+        .readCapture(change.paypalOrderId)
+        .catch(() => ({ capture: null }));
+      if (capture && capture.status === 'SUCCEEDED') {
+        const outcome = await applyPaypalTopUpCapture(change, capture);
+        if (outcome.applied) finalized += 1;
+        continue;
+      }
+      await prisma.bookingChange.update({
+        where: { id: change.id },
+        data: { status: 'EXPIRED' },
+      });
+      expired += 1;
+      continue;
+    }
     if (!change.paymentIntentId) {
       await prisma.bookingChange.update({ where: { id: change.id }, data: { status: 'EXPIRED' } });
       expired += 1;
@@ -1076,6 +1126,111 @@ async function finalizeTopUpChangeStandalone(changeId) {
       .catch((err) => console.error('[BookingModify] Top-up auto-refund failed', err.message));
   }
   return outcome;
+}
+
+/** Refund a PayPal top-up capture in full and mark the change failed. */
+async function refundPaypalTopUp(change, capture, reason) {
+  if (!capture || capture.status !== 'SUCCEEDED') return null;
+  console.warn(`[BookingModify] Refunding PayPal top-up ${change.id} (${reason || 'change_failed'})`);
+  try {
+    const { refund } = await paypalPayments.refundCapture({
+      captureId: capture.captureId,
+      amountMinor: null,
+      currency: capture.currency,
+      note: 'Your booking change could not be completed. This payment has been refunded in full.',
+      invoiceId: change.id,
+      idempotencyKey: `paypal-topup-refund-${change.id}`,
+    });
+    await prisma.bookingChange.update({
+      where: { id: change.id },
+      data: { status: 'FAILED', updatedAt: new Date() },
+    }).catch(() => {});
+    return refund;
+  } catch (err) {
+    console.error(`[BookingModify] PayPal top-up refund failed for ${change.id}:`, err.message);
+    return null;
+  }
+}
+
+/**
+ * Apply a captured PayPal top-up. Mirrors the Stripe amount guard in
+ * finalizeTopUpChangeInTx, then re-checks capacity/status under the lock.
+ */
+async function applyPaypalTopUpCapture(change, capture) {
+  if (!change || change.status !== 'PENDING_PAYMENT') {
+    return { applied: change?.status === 'APPLIED', refundRequired: false };
+  }
+  const expectedMinor = Math.round(Number(change.delta || 0) * 100);
+  if (!capture || capture.status !== 'SUCCEEDED' || capture.amountMinor !== expectedMinor) {
+    await refundPaypalTopUp(change, capture, 'AMOUNT_MISMATCH');
+    return { applied: false, refundRequired: true, reason: 'amount_mismatch' };
+  }
+
+  const outcome = await prisma.$transaction((tx) =>
+    finalizeTopUpChangeInTx(tx, change, { amount: capture.amountMinor })
+  );
+
+  if (outcome.applied && outcome.payload) {
+    notifyModificationApplied(change.bookingId, outcome.payload).catch((err) =>
+      console.error('[BookingModify] PayPal top-up notification failed:', err.message)
+    );
+  }
+  if (outcome.refundRequired) {
+    await refundPaypalTopUp(change, capture, 'CHANGE_FAILED');
+  }
+  return outcome;
+}
+
+/**
+ * Capture a parked PayPal top-up and apply the change (browser return).
+ * Idempotent: re-running after the webhook already applied it is a no-op.
+ */
+async function capturePaypalTopUp({ bookingId, customerId, orderId }) {
+  const change = await prisma.bookingChange.findUnique({
+    where: { paypalOrderId: orderId },
+    include: { booking: { select: { id: true, customerId: true } } },
+  });
+  if (!change || change.bookingId !== bookingId || change.booking?.customerId !== customerId) {
+    throw new AppError('Pending change not found', 404);
+  }
+  if (change.status === 'APPLIED') {
+    return { applied: true, status: 'APPLIED', bookingId, changeId: change.id };
+  }
+  if (change.status !== 'PENDING_PAYMENT') {
+    throw new AppError('This change is no longer payable', 409);
+  }
+
+  let { capture } = await paypalPayments.readCapture(orderId);
+  if (!capture || capture.status !== 'SUCCEEDED') {
+    try {
+      await paypalPayments.captureOrder(orderId, {
+        idempotencyKey: `paypal-topup-capture-${change.id}`,
+      });
+    } catch (err) {
+      // The order may already have been captured by the webhook or another
+      // return tab; re-read before treating it as a hard failure.
+      const after = await paypalPayments.readCapture(orderId).catch(() => ({ capture: null }));
+      if (!after.capture || after.capture.status !== 'SUCCEEDED') {
+        throw new AppError(`PayPal could not complete this payment: ${err.message}`, 402);
+      }
+      capture = after.capture;
+    }
+    if (!capture || capture.status !== 'SUCCEEDED') {
+      ({ capture } = await paypalPayments.readCapture(orderId));
+    }
+  }
+  if (!capture) throw new AppError('PayPal has not captured this payment yet', 409);
+  if (capture.status === 'PROCESSING') {
+    return { applied: false, status: 'PROCESSING', bookingId, changeId: change.id };
+  }
+
+  const outcome = await applyPaypalTopUpCapture(change, capture);
+  return {
+    applied: !!outcome.applied,
+    status: outcome.applied ? 'APPLIED' : 'FAILED',
+    bookingId,
+    changeId: change.id,
+  };
 }
 
 /**
@@ -1324,11 +1479,15 @@ async function rescheduleBookingBySupplier({ bookingId, supplierId, travelDate, 
 module.exports = {
   quoteBookingModification,
   applyBookingModification,
+  parkTopUpChange,
   rescheduleBookingBySupplier,
   discardParkedChange,
   activeParkedChange,
   finalizeTopUpChangeInTx,
   finalizeTopUpChangeStandalone,
+  capturePaypalTopUp,
+  applyPaypalTopUpCapture,
+  refundPaypalTopUp,
   expireModifyTopUps,
   notifyModificationApplied,
   refundAcrossSources,
