@@ -114,7 +114,7 @@ describe('callMimo', () => {
       'Authorization': 'Bearer test-key',
     });
     const body = JSON.parse(opts.body);
-    expect(body.model).toBe('mimo-v2.5');
+    expect(body.model).toBe('mimo-v2.6-flash');
     expect(body.max_completion_tokens).toBe(1024);
     expect(body.temperature).toBe(0.5);
     expect(body.messages).toEqual([

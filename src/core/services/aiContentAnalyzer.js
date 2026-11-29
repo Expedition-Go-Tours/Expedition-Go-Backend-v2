@@ -20,7 +20,7 @@ const { callMimo, parseJson } = require('./mimoClient');
 const { variantsFor } = require('./attractionMatch');
 
 // MiMo version label for DB records (resolution logic lives in mimoClient.js)
-const MIMO_MODEL = 'mimo-v2.5';
+const MIMO_MODEL = 'mimo-v2.6-flash';
 const MIMO_MAX_RETRIES = 3;
 
 // Category name mapping: KEYWORD_CATEGORIES name → AI category slug

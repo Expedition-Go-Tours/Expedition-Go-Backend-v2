@@ -14,7 +14,7 @@
  */
 
 const MIMO_API_URL = 'https://token-plan-sgp.xiaomimimo.com/v1/chat/completions';
-const DEFAULT_MODEL = 'mimo-v2.5';
+const DEFAULT_MODEL = 'mimo-v2.6-flash';
 const MAX_RETRIES = 2;
 const RETRY_DELAY_MS = 1000;
 const REQUEST_TIMEOUT_MS = 60000;
