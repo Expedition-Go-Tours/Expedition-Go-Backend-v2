@@ -1211,25 +1211,29 @@ async function capturePaypalTopUp({ bookingId, customerId, orderId }) {
   let { capture } = await paypalPayments.readCapture(orderId);
   if (!capture || capture.status !== 'SUCCEEDED') {
     try {
-      await paypalPayments.captureOrder(orderId, {
+      const posted = await paypalPayments.captureOrder(orderId, {
         idempotencyKey: `paypal-topup-capture-${change.id}`,
       });
+      if (posted?.capture) capture = posted.capture;
     } catch (err) {
       // The order may already have been captured by the webhook or another
       // return tab; re-read before treating it as a hard failure.
       const after = await paypalPayments.readCapture(orderId).catch(() => ({ capture: null }));
-      if (!after.capture || after.capture.status !== 'SUCCEEDED') {
+      if (!after.capture) {
         throw new AppError(`PayPal could not complete this payment: ${err.message}`, 402);
       }
       capture = after.capture;
     }
-    if (!capture || capture.status !== 'SUCCEEDED') {
+    if (!capture) {
       ({ capture } = await paypalPayments.readCapture(orderId));
     }
   }
   if (!capture) throw new AppError('PayPal has not captured this payment yet', 409);
   if (capture.status === 'PROCESSING') {
     return { applied: false, status: 'PROCESSING', bookingId, changeId: change.id };
+  }
+  if (capture.status !== 'SUCCEEDED') {
+    throw new AppError('PayPal did not complete this payment. Nothing was charged.', 402);
   }
 
   const outcome = await applyPaypalTopUpCapture(change, capture);
