@@ -13,6 +13,7 @@ Runs on port 5001 as a PM2 process.
 
 import io
 import json
+import math
 import sys
 import time
 import urllib.request
@@ -199,7 +200,7 @@ def embed_text():
         return jsonify({"error": "text required"}), 400
 
     try:
-        text_tokens = clip.tokenize([text]).to(DEVICE)
+        text_tokens = clip.tokenize([text], truncate=True).to(DEVICE)
 
         with torch.no_grad():
             features = MODEL.encode_text(text_tokens)
@@ -246,7 +247,7 @@ def quality():
             scores = similarity[0].cpu().tolist()
 
         max_score = max(scores)
-        entropy = -sum(s * (s + 1e-10).__log__() for s in scores if s > 0)
+        entropy = -sum(s * math.log(s + 1e-10) for s in scores if s > 0)
 
         # High entropy = unclear subject = lower quality
         # Low entropy + high max = clear subject = higher quality
