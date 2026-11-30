@@ -435,6 +435,7 @@ function listCacheKey(params) {
     sort: params.sort,
     limit: params.limit,
     cursor: params.cursor || null,
+    page: params.page ?? null,
   };
   const hash = crypto.createHash('md5').update(JSON.stringify(normalized)).digest('hex');
   return `rv:list:${params.brand}:${hash}`;
@@ -580,7 +581,7 @@ function baseWhere({
 }
 
 async function listVenues(params) {
-  const { sort = 'rating', limit = 20, cursor, brand } = params;
+  const { sort = 'rating', limit = 20, cursor, page, brand } = params;
 
   if (!BRANDS.includes(brand)) {
     throw new AppError('Unknown brand', 400, { code: 'INVALID_BRAND' });
@@ -588,8 +589,12 @@ async function listVenues(params) {
   if (!SORTS.includes(sort)) {
     throw new AppError('Unknown sort', 400, { code: 'INVALID_SORT' });
   }
+  if (cursor && page != null) {
+    throw new AppError('Cannot combine page and cursor', 400, { code: 'INVALID_PAGINATION' });
+  }
 
-  const key = listCacheKey({ ...params, brand, sort, limit });
+  const numbered = page != null;
+  const key = listCacheKey({ ...params, brand, sort, limit, page: numbered ? page : null });
 
   // Cache raw rows, not DTOs: offers[] is rebuilt with the current clock on
   // every return, so an expired discount can never be served from a hit.
@@ -599,6 +604,40 @@ async function listVenues(params) {
       const decoded = cursor ? decodeListCursor(cursor, sort) : null;
       const now = new Date();
       const where = baseWhere({ ...params, brand, now });
+
+      // Numbered pages need a real total for "Page X of Y". Cursor mode keeps
+      // the cheaper +1-row check for rails and legacy clients.
+      if (numbered) {
+        const total = await prisma.restaurantVenue.count({ where });
+        const totalPages = Math.ceil(total / limit);
+        const rows = await prisma.restaurantVenue.findMany({
+          where,
+          orderBy: orderFor(sort),
+          skip: (page - 1) * limit,
+          take: limit,
+          include: {
+            listings: {
+              where: { brand },
+              select: { isFeatured: true, displayOrder: true },
+            },
+            offers: offerInclude(brand),
+          },
+        });
+
+        return {
+          rows,
+          pagination: {
+            limit,
+            hasMore: page < totalPages,
+            nextCursor: null,
+            total,
+            page,
+            totalPages,
+          },
+          offerValidUntil: offerValidUntil(rows, brand, now),
+        };
+      }
+
       const cursorWhere = cursorFilter(sort, decoded);
       if (cursorWhere) {
         where.AND = [...(where.AND || []), cursorWhere];
@@ -619,8 +658,8 @@ async function listVenues(params) {
       });
 
       const hasMore = rows.length > limit;
-      const page = hasMore ? rows.slice(0, limit) : rows;
-      const last = page[page.length - 1];
+      const pageRows = hasMore ? rows.slice(0, limit) : rows;
+      const last = pageRows[pageRows.length - 1];
 
       let nextCursor = null;
       if (hasMore && last) {
@@ -636,9 +675,9 @@ async function listVenues(params) {
       }
 
       return {
-        rows: page,
+        rows: pageRows,
         pagination: { limit, hasMore, nextCursor },
-        offerValidUntil: offerValidUntil(page, brand, now),
+        offerValidUntil: offerValidUntil(pageRows, brand, now),
       };
     },
     LIST_TTL_SECONDS,

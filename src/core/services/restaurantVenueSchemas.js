@@ -60,6 +60,9 @@ const listQuerySchema = z.object({
       sort: z.enum(['rating', 'reviews', 'newest', 'demand']).default('rating'),
       limit: z.coerce.number().int().min(1).max(50).default(20),
       cursor: z.string().max(500).optional(),
+      // Numbered pages power the storefront's "Page X of Y" results controls.
+      // Cursor paging remains available for homepage rails and older clients.
+      page: z.coerce.number().int().min(1).max(10000).optional(),
     })
     .passthrough(),
   params: z.object({}).optional(),

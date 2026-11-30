@@ -8,7 +8,7 @@
  */
 
 jest.mock('../../src/core/services/prismaClient', () => ({
-  restaurantVenue: { findMany: jest.fn(), findFirst: jest.fn() },
+  restaurantVenue: { findMany: jest.fn(), findFirst: jest.fn(), count: jest.fn() },
   restaurantVenueReview: { findMany: jest.fn(), aggregate: jest.fn() },
 }));
 
@@ -39,6 +39,7 @@ describe('/api/restaurant-venues', () => {
     jest.clearAllMocks();
     prisma.restaurantVenue.findMany.mockResolvedValue([]);
     prisma.restaurantVenue.findFirst.mockResolvedValue(null);
+    prisma.restaurantVenue.count.mockResolvedValue(0);
     prisma.restaurantVenueReview.findMany.mockResolvedValue([]);
     prisma.restaurantVenueReview.aggregate.mockResolvedValue({
       _avg: { rating: null },
@@ -65,6 +66,22 @@ describe('/api/restaurant-venues', () => {
 
     expect(canonical.status).toBe(legacy.status);
     expect(canonical.body).toEqual(legacy.body);
+  });
+
+  it('returns numbered pagination for the results page', async () => {
+    prisma.restaurantVenue.count.mockResolvedValue(25);
+
+    const res = await request(app).get('/api/restaurant-venues?page=2&limit=12');
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.pagination).toEqual({
+      limit: 12,
+      hasMore: true,
+      nextCursor: null,
+      total: 25,
+      page: 2,
+      totalPages: 3,
+    });
   });
 
   it('rejects an out-of-range filter before touching the database', async () => {

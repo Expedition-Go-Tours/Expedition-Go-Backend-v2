@@ -302,6 +302,62 @@ describe('restaurantVenueService', () => {
       expect(page.pagination).toEqual({ limit: 20, hasMore: false, nextCursor: null });
     });
 
+    it('supports numbered pages with a real total for Page X of Y controls', async () => {
+      prisma.restaurantVenue.count.mockResolvedValue(25);
+      prisma.restaurantVenue.findMany.mockResolvedValue([venueRow()]);
+
+      const page = await service.listVenues({
+        brand: 'ghana',
+        sort: 'rating',
+        limit: 12,
+        page: 2,
+      });
+
+      expect(prisma.restaurantVenue.count).toHaveBeenCalledTimes(1);
+      const query = prisma.restaurantVenue.findMany.mock.calls[0][0];
+      expect(query.skip).toBe(12);
+      expect(query.take).toBe(12);
+      expect(page.pagination).toEqual({
+        limit: 12,
+        hasMore: true,
+        nextCursor: null,
+        total: 25,
+        page: 2,
+        totalPages: 3,
+      });
+    });
+
+    it('counts with the same filters used for numbered results', async () => {
+      await service.listVenues({
+        brand: 'ghana',
+        city: 'Accra',
+        sort: 'rating',
+        limit: 12,
+        page: 1,
+      });
+
+      expect(prisma.restaurantVenue.count).toHaveBeenCalledWith({
+        where: {
+          status: 'ACTIVE',
+          listings: { some: { brand: 'ghana', isActive: true } },
+          city: { equals: 'Accra', mode: 'insensitive' },
+        },
+      });
+    });
+
+    it('rejects mixing numbered and cursor pagination', async () => {
+      await expect(
+        service.listVenues({
+          brand: 'ghana',
+          sort: 'rating',
+          limit: 12,
+          page: 2,
+          cursor: service.encodeCursor({ s: 'rating', v: 4, id: 'v1' }),
+        }),
+      ).rejects.toThrow(/Cannot combine page and cursor/);
+      expect(prisma.restaurantVenue.findMany).not.toHaveBeenCalled();
+    });
+
     it('continues a rating cursor inside the unrated tail', async () => {
       prisma.restaurantVenue.findMany.mockResolvedValue([]);
       const cursor = service.encodeCursor({ s: 'rating', v: null, id: 'v9' });
