@@ -27,6 +27,16 @@ const forgotPasswordSchema = z.object({
   }),
 });
 
+// Email-first login step. Same email rule as forgot-password; `query`/`params`
+// are declared so the validate middleware does not blank them.
+const identifySchema = z.object({
+  body: z.object({
+    email: z.string().email('Valid email is required'),
+  }),
+  query: z.any().optional(),
+  params: z.any().optional(),
+});
+
 const resetPasswordSchema = z.object({
   body: z.object({
     token: z.string().min(1, 'Token is required'),
@@ -44,6 +54,7 @@ const changePasswordSchema = z.object({
 module.exports = {
   loginSchema,
   registerSchema,
+  identifySchema,
   refreshSchema,
   forgotPasswordSchema,
   resetPasswordSchema,

@@ -2,6 +2,8 @@ const express = require('express');
 const authController = require('../src/core/domain/authController');
 const { protect } = require('../middleware/authMiddleware');
 const { createLimiter } = require('../middleware/dynamicRateLimiter');
+const validate = require('../middleware/validate');
+const { identifySchema } = require('../src/core/services/authSchemas');
 
 // Verification links are short-lived, but the endpoints still need a brake:
 // resends cost an email and confirms are a guessing surface.
@@ -199,7 +201,7 @@ router.post('/register', authController.register);
  *       429:
  *         description: Too many identify attempts
  */
-router.post('/identify', identifyLimiter, authController.identifyAccount);
+router.post('/identify', identifyLimiter, validate(identifySchema), authController.identifyAccount);
 
 /**
  * @swagger
