@@ -18,6 +18,7 @@ env:
   CLOUDINARY_API_KEY: '000000000000000'
   CLOUDINARY_API_SECRET: dummy-secret
   SENDGRID_API_KEY: SG.dummy
+  RESEND_API_KEY: re_security_dummy
   FIREBASE_PROJECT_ID: dummy-project
   FIREBASE_CLIENT_EMAIL: dummy@dummy.com
   FIREBASE_PRIVATE_KEY: |
