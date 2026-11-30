@@ -285,7 +285,7 @@ async function getOverview(context) {
       key: 'no-menu',
       tone: 'warn',
       title: 'No menu published',
-      detail: 'Diners check the menu before they book. Add yours section by section.',
+      detail: 'Diners check the menu before booking. Add sections and items.',
       action: { label: 'Add a menu', to: 'menu' },
     });
   }
@@ -294,7 +294,7 @@ async function getOverview(context) {
       key: 'no-cover',
       tone: 'warn',
       title: 'No cover photo',
-      detail: 'The cover is the first thing a diner sees in search results.',
+      detail: 'The cover photo appears in search results.',
       action: { label: 'Add photos', to: 'photos' },
     });
   }
