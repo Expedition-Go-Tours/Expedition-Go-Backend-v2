@@ -1026,3 +1026,56 @@ describe('googleCallback brand routing', () => {
     expect(passport.authenticate).toHaveBeenCalledWith('google', expect.anything(), expect.any(Function));
   });
 });
+
+// ================================
+// IDENTIFY (email-first login modal)
+// ================================
+describe('identifyAccount', () => {
+  it('returns 400 for an invalid email and never queries', async () => {
+    const res = mockRes();
+    const next = mockNext();
+
+    await controller.identifyAccount(mockReq({ body: { email: 'not-an-email' } }), res, next);
+
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('returns "new" when no account exists', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    const res = mockRes();
+
+    await controller.identifyAccount(mockReq({ body: { email: 'new@test.com' } }), res, mockNext());
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { state: 'new' } });
+  });
+
+  it('returns "password" for an account with a password', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', passwordHash: 'hashed' });
+    const res = mockRes();
+
+    await controller.identifyAccount(mockReq({ body: { email: 'ada@test.com' } }), res, mockNext());
+
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { state: 'password' } });
+  });
+
+  it('returns "google_only" for a social account with no password', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: 'user-1', passwordHash: null });
+    const res = mockRes();
+
+    await controller.identifyAccount(mockReq({ body: { email: 'ada@test.com' } }), res, mockNext());
+
+    expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { state: 'google_only' } });
+  });
+
+  it('normalises the email before lookup', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+
+    await controller.identifyAccount(mockReq({ body: { email: '  Ada@Example.COM ' } }), mockRes(), mockNext());
+
+    expect(prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: 'ada@example.com' } }),
+    );
+  });
+});

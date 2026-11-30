@@ -165,8 +165,46 @@ exports.register = catchAsync(async (req, res, next) => {
   });
 });
 
-exports.refresh = catchAsync(async (req, res, next) => {
-  const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
+/**
+ * POST /api/auth/identify
+ *
+ * Email-first sign-in (same shape as GetYourGuide's modal): the client posts an
+ * address and gets back only the next step to render — no profile, no token.
+ *
+ * The response deliberately distinguishes an existing password account from a
+ * new one, because the flow cannot route without it. The `/auth` limiter plus
+ * the dedicated `auth-identify` limiter bound enumeration, and the payload
+ * carries no user id or account details.
+ */
+exports.identifyAccount = catchAsync(async (req, res, next) => {
+  const email = String(req.body?.email || '').toLowerCase().trim();
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return next(new AppError('Valid email is required', 400));
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, passwordHash: true },
+  });
+
+  // A social-only account has no password, so it must finish with Google.
+  const state = !user ? 'new' : user.passwordHash ? 'password' : 'google_only';
+
+  await logAuthEvent({
+    userId: user?.id,
+    userEmail: email,
+    ipAddress: req.ip,
+    userAgent: req.headers['user-agent'],
+    event: 'identify',
+    success: true,
+    details: { method: 'identify', state },
+  });
+
+  res.status(200).json({ status: 'success', data: { state } });
+});
+
+exports.refresh = catchAsync(async (req, res, next) => {  const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
 
   if (!refreshToken) {
     return next(new AppError('Refresh token required', 400));

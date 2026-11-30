@@ -12,6 +12,17 @@ const emailVerifyLimiter = createLimiter({
   message: { status: 'fail', message: 'Too many verification attempts. Please wait and try again.' },
 });
 
+// Email-first identify. Each call reveals whether an address already has an
+// account, so it gets its own tighter budget instead of riding the general
+// /auth limiter. Generous enough for a typo plus a correction, tight enough
+// that it is a poor enumeration surface.
+const identifyLimiter = createLimiter({
+  name: 'auth-identify',
+  defaultMax: 15,
+  defaultWindowMs: 10 * 60 * 1000,
+  message: { status: 'fail', message: 'Too many attempts. Please wait a moment and try again.' },
+});
+
 const router = express.Router();
 
 const noCache = (req, res, next) => {
@@ -157,6 +168,38 @@ router.post('/login', authController.login);
  *                 isOperational: true
  */
 router.post('/register', authController.register);
+
+/**
+ * @swagger
+ * /api/auth/identify:
+ *   post:
+ *     summary: Resolve the next sign-in step for an email (email-first flow)
+ *     description: |
+ *       Returns only the routing state for the address: `password` (existing
+ *       password account), `new` (no account) or `google_only` (social account
+ *       with no password). Used by the login modal to decide whether to ask for
+ *       a password or to create an account. No profile or token is returned.
+ *     tags: [Authentication]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *     responses:
+ *       200:
+ *         description: Routing state for the address
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ *       429:
+ *         description: Too many identify attempts
+ */
+router.post('/identify', identifyLimiter, authController.identifyAccount);
 
 /**
  * @swagger
