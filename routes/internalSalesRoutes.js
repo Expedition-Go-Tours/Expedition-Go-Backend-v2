@@ -1,0 +1,33 @@
+const express = require('express');
+
+const { createLimiter } = require('../middleware/dynamicRateLimiter');
+const { requireSalesActor } = require('../middleware/salesServiceAuth');
+const salesController = require('../src/core/domain/salesController');
+
+const router = express.Router();
+
+// The sales desk is a handful of people; this bound stops a leaked token from
+// hammering the booking lookup. Normal use stays far below it.
+const salesLimiter = createLimiter({
+  name: 'internalSales',
+  defaultMax: 300,
+  defaultWindowMs: 15 * 60 * 1000,
+  message: 'Too many sales requests, please try again later.',
+});
+
+// Every route is machine-to-machine: the app signs a short-lived JWT and the
+// actor is taken from that token, never from a caller-supplied header.
+router.use(salesLimiter, requireSalesActor);
+
+router.get('/bookings/:reference', salesController.verifyBooking);
+
+router.get('/sales', salesController.listSales);
+router.post('/sales', salesController.createSale);
+router.get('/sales/:id', salesController.getSale);
+router.post('/sales/:id/void', salesController.voidSale);
+router.patch('/sales/:id/commission', salesController.setCommission);
+router.patch('/sales/:id/link', salesController.updateLink);
+
+router.get('/reports/summary', salesController.summary);
+
+module.exports = router;

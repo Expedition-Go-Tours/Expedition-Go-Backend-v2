@@ -1,0 +1,129 @@
+const {
+  commissionState,
+  dateOnly,
+  isManager,
+  isSafeHttpsUrl,
+  isTerminalBookingStatus,
+  money,
+  normalizeReference,
+  parseAmountUsd,
+  roundMoney,
+  tourTypeFrom,
+} = require('../../src/core/services/salesHelpers');
+
+describe('sales helpers', () => {
+  it('normalises a pasted reference', () => {
+    expect(normalizeReference('  #exp-30528783-2026-235 ')).toBe('EXP-30528783-2026-235');
+    expect(normalizeReference(null)).toBe('');
+  });
+
+  it('recognises manager roles only', () => {
+    expect(isManager(['MANAGER'])).toBe(true);
+    expect(isManager(['ADMIN'])).toBe(true);
+    expect(isManager(['AGENT'])).toBe(false);
+    expect(isManager([])).toBe(false);
+  });
+
+  it('formats date-only values in UTC', () => {
+    expect(dateOnly(new Date('2026-12-01T23:30:00.000Z'))).toBe('2026-12-01');
+    expect(dateOnly('not-a-date')).toBe(null);
+  });
+
+  it('formats money to two decimals', () => {
+    expect(money('158.4')).toBe('158.40');
+    expect(money(0)).toBe('0.00');
+    expect(money(null)).toBe(null);
+  });
+
+  it('extracts a tour type from categorization', () => {
+    expect(tourTypeFrom({ category: 'day_tour' })).toBe('Day Tour');
+    expect(tourTypeFrom({ category: { value: 'multi-day' } })).toBe('Multi Day');
+    expect(tourTypeFrom({}, 'Cape Coast option')).toBe('Cape Coast option');
+    expect(tourTypeFrom(null)).toBe('Tour');
+  });
+
+  it('validates USD amounts', () => {
+    expect(parseAmountUsd('158.40')).toBe(158.4);
+    expect(parseAmountUsd('0')).toBe(null);
+    expect(parseAmountUsd('-5')).toBe(null);
+    expect(parseAmountUsd('12.345')).toBe(null);
+    expect(parseAmountUsd('abc')).toBe(null);
+    expect(parseAmountUsd('')).toBe(null);
+  });
+
+  it('accepts only https payment links', () => {
+    expect(isSafeHttpsUrl('https://buy.stripe.com/test')).toBe(true);
+    expect(isSafeHttpsUrl('http://buy.stripe.com/test')).toBe(false);
+    expect(isSafeHttpsUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeHttpsUrl('not a url')).toBe(false);
+  });
+
+  it('blocks terminal booking statuses', () => {
+    expect(isTerminalBookingStatus('CANCELLED')).toBe(true);
+    expect(isTerminalBookingStatus('REFUNDED')).toBe(true);
+    expect(isTerminalBookingStatus('CONFIRMED')).toBe(false);
+    expect(isTerminalBookingStatus('COMPLETED')).toBe(false);
+  });
+
+  it('rounds to cents', () => {
+    expect(roundMoney(158.4 * 0.05)).toBe(7.92);
+    expect(roundMoney(0.1 + 0.2)).toBe(0.3);
+  });
+});
+
+describe('commissionState', () => {
+  const baseSale = {
+    status: 'ACTIVE',
+    commissionAmount: '7.92',
+    commissionBaseUsd: '158.40',
+  };
+  const paidBooking = {
+    status: 'CONFIRMED',
+    paymentStatus: 'SUCCEEDED',
+    refundStatus: null,
+    disputes: [],
+  };
+
+  it('is NOT_ELIGIBLE while the booking is unpaid', () => {
+    expect(
+      commissionState({
+        sale: baseSale,
+        booking: { ...paidBooking, paymentStatus: 'PENDING' },
+      }),
+    ).toBe('NOT_ELIGIBLE');
+  });
+
+  it('is UNSET when paid but no commission has been set', () => {
+    expect(
+      commissionState({
+        sale: { ...baseSale, commissionAmount: null },
+        booking: paidBooking,
+      }),
+    ).toBe('UNSET');
+  });
+
+  it('is PAYABLE when paid, set, and the tour is healthy', () => {
+    expect(commissionState({ sale: baseSale, booking: paidBooking })).toBe('PAYABLE');
+  });
+
+  it('is AT_RISK after a cancellation, refund or open dispute', () => {
+    expect(
+      commissionState({ sale: baseSale, booking: { ...paidBooking, status: 'CANCELLED' } }),
+    ).toBe('AT_RISK');
+    expect(
+      commissionState({ sale: baseSale, booking: { ...paidBooking, refundStatus: 'SUCCEEDED' } }),
+    ).toBe('AT_RISK');
+    expect(
+      commissionState({
+        sale: baseSale,
+        booking: { ...paidBooking, disputes: [{ id: 'd1' }] },
+      }),
+    ).toBe('AT_RISK');
+  });
+
+  it('is VOIDED when the sale was voided', () => {
+    expect(
+      commissionState({ sale: { ...baseSale, status: 'VOIDED' }, booking: paidBooking }),
+    ).toBe('VOIDED');
+  });
+});

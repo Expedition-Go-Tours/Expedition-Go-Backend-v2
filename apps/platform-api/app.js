@@ -71,6 +71,7 @@ const ssoRoutes = require('../../routes/ssoRoutes');
 const adminRoutes = require('../../routes/adminRoutes');
 const adminEmailPreviewRoutes = require('../../routes/adminEmailPreviewRoutes');
 const externalReviewRoutes = require('../../routes/externalReviewRoutes');
+const internalSalesRoutes = require('../../routes/internalSalesRoutes');
 const payoutRoutes = require('../../routes/payoutRoutes');
 const payoutMethodRoutes = require('../../routes/payoutMethodRoutes');
 const financeRoutes = require('../../routes/financeRoutes');
@@ -274,6 +275,9 @@ function mountPrefixRoutes(app, prefix, limiters) {
   app.use(`${prefix}/sso`, limiters.sso, ssoRoutes);
   // Machine-to-machine external-reviews sync — mounted BEFORE the admin router
   // so it is guarded by a service token, not the admin JWT/session middleware.
+  // Internal sales ledger for the Expedition Sales app (sale.expeditiongotours.com).
+  // Machine-to-machine JWT auth; mounted before the admin router on purpose.
+  app.use(`${prefix}/internal/sales`, internalSalesRoutes);
   app.use(`${prefix}/admin/external-reviews`, externalReviewRoutes);
   // Email preview gallery — read routes are gated by a short-lived signed token
   // (opened in a plain browser), so it must precede the admin router's global

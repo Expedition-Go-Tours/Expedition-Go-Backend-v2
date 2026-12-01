@@ -450,17 +450,17 @@ model Media {
 // ================================
 
 model User {
-  id           String     @id @default(cuid())
-  firebaseUid  String?    @unique
+  id           String    @id @default(cuid())
+  firebaseUid  String?   @unique
   name         String
-  email        String     @unique
+  email        String    @unique
   passwordHash String?
-  authProvider String     @default("local")
+  authProvider String    @default("local")
   refreshToken String?
-  photoURL     String     @default("")
+  photoURL     String    @default("")
   logoUrl      String?
   phone        String?
-  dateOfBirth  DateTime?  @db.Date
+  dateOfBirth  DateTime? @db.Date
 
   // Location (account settings)
   address     String?
@@ -470,7 +470,7 @@ model User {
   country     String?
   homeAirport String?
 
-  roles        UserRole[] @default([customer])
+  roles UserRole[] @default([customer])
 
   // Stripe Integration
   stripeCustomerId String? @unique
@@ -489,12 +489,12 @@ model User {
   notificationPreferences Json?
 
   // Account Status
-  active        Boolean   @default(true)
+  active          Boolean   @default(true)
   emailVerified   Boolean   @default(false)
   // When the address was proved (Google, reset link, or the verify-email
   // link). The boolean is the gate; this is the audit/support fact.
   emailVerifiedAt DateTime?
-  lastLoginAt   DateTime?
+  lastLoginAt     DateTime?
 
   // Admin Role (only for admins — determines granular permissions)
   adminRoleId String?
@@ -504,65 +504,65 @@ model User {
   supplierProfile SupplierProfile?
 
   // Relationships
-  tours                        Tour[]
-  bookings                     Booking[]
-  payouts                      Payout[]
-  payoutMethods                PayoutMethod[]
-  payoutRequests               PayoutRequest[]
-  invoices                     Invoice[] // finance v3 automatic invoicing
-  supplierCharges              SupplierCharge[] // Cancellation fees charged to this supplier
+  tours                         Tour[]
+  bookings                      Booking[]
+  payouts                       Payout[]
+  payoutMethods                 PayoutMethod[]
+  payoutRequests                PayoutRequest[]
+  invoices                      Invoice[] // finance v3 automatic invoicing
+  supplierCharges               SupplierCharge[] // Cancellation fees charged to this supplier
   // Supplier-created bookings: money the supplier reports collecting directly,
   // who recorded it, and the idempotency keys of their submissions.
-  collectedBookings            BookingCollection[]
-  recordedCollections          BookingCollection[]    @relation("CollectionRecorder")
-  bookingIdempotencyKeys       BookingIdempotencyKey[]
-  disputesOpened               Dispute[]                 @relation("DisputeOpener")
-  disputesAgainst              Dispute[]                 @relation("DisputeSupplier")
-  disputesResolved             Dispute[]                 @relation("DisputeResolver")
-  reviews                      Review[]
-  notifications                Notification[]
-  cartItems                    CartItem[]
-  teamMembers                  TeamMember[]              @relation("SupplierTeam")
-  teamInvitations              TeamMember[]              @relation("TeamInviter")
-  teamRoles                    TeamRole[]                @relation("SupplierTeamRoles")
+  collectedBookings             BookingCollection[]
+  recordedCollections           BookingCollection[]             @relation("CollectionRecorder")
+  bookingIdempotencyKeys        BookingIdempotencyKey[]
+  disputesOpened                Dispute[]                       @relation("DisputeOpener")
+  disputesAgainst               Dispute[]                       @relation("DisputeSupplier")
+  disputesResolved              Dispute[]                       @relation("DisputeResolver")
+  reviews                       Review[]
+  notifications                 Notification[]
+  cartItems                     CartItem[]
+  teamMembers                   TeamMember[]                    @relation("SupplierTeam")
+  teamInvitations               TeamMember[]                    @relation("TeamInviter")
+  teamRoles                     TeamRole[]                      @relation("SupplierTeamRoles")
   notificationRecipients        SupplierNotificationRecipient[] @relation("SupplierNotificationRecipients")
   invitedNotificationRecipients SupplierNotificationRecipient[] @relation("NotificationRecipientInviter")
-  chatParticipants             ConversationParticipant[]
-  messages                     Message[]
-  specialOffers                SpecialOffer[]
-  expeditionTours              ExpeditionTour[]
-  publishedExpeditionTours     ExpeditionTour[]          @relation("ExpeditionPublishedBy")
-  unpublishedExpeditionTours   ExpeditionTour[]          @relation("ExpeditionUnpublishedBy")
-  travioGhanaTours             TravioGhanaTour[]         @relation("TravioGhanaAddedBy")
-  publishedTravioGhanaTours    TravioGhanaTour[]         @relation("TravioGhanaPublishedBy")
-  unpublishedTravioGhanaTours  TravioGhanaTour[]         @relation("TravioGhanaUnpublishedBy")
-  publishedTravioAfricaTours   TravioAfricaTour[]        @relation("TravioAfricaPublishedBy")
-  unpublishedTravioAfricaTours TravioAfricaTour[]        @relation("TravioAfricaUnpublishedBy")
-  articles                     Article[]
-  keywordRequests              KeywordRequest[]
-  wishlistItems                WishlistItem[]
-  wishlistShares               WishlistShare[]
-  waitlistEntries              WaitlistEntry[]
-  supplierRefundRequests       SupplierRefundRequest[]
-  checkoutDrafts               CheckoutDraft[]
-  stayProperties               StayProperty[]
-  stayOffers                   StayOffer[]
-  stayBookings                 StayBooking[] @relation("StaySupplierBookings")
-  stayCustomerBookings         StayBooking[] @relation("StayCustomerBookings")
-  stayReviews                  StayReview[] @relation("StaySupplierReviews")
-  stayCustomerReviews          StayReview[] @relation("StayCustomerReviews")
-  stayPayoutRequests           StayPayoutRequest[]
-  stayDisputesOpened           StayDispute[] @relation("StayDisputeOpener")
-  stayDisputesAgainst          StayDispute[] @relation("StayDisputeSupplier")
-  stayRefundClaims             StayRefundClaim[]
-  staySupplierCharges          StaySupplierCharge[]
-  stayVerificationProfile      StayVerificationProfile?
-  stayVerificationDocuments    StayVerificationDocument[]
-  restaurantVenueReviews       RestaurantVenueReview[]
-  restaurantVenueClaims        RestaurantVenueClaim[]
+  chatParticipants              ConversationParticipant[]
+  messages                      Message[]
+  specialOffers                 SpecialOffer[]
+  expeditionTours               ExpeditionTour[]
+  publishedExpeditionTours      ExpeditionTour[]                @relation("ExpeditionPublishedBy")
+  unpublishedExpeditionTours    ExpeditionTour[]                @relation("ExpeditionUnpublishedBy")
+  travioGhanaTours              TravioGhanaTour[]               @relation("TravioGhanaAddedBy")
+  publishedTravioGhanaTours     TravioGhanaTour[]               @relation("TravioGhanaPublishedBy")
+  unpublishedTravioGhanaTours   TravioGhanaTour[]               @relation("TravioGhanaUnpublishedBy")
+  publishedTravioAfricaTours    TravioAfricaTour[]              @relation("TravioAfricaPublishedBy")
+  unpublishedTravioAfricaTours  TravioAfricaTour[]              @relation("TravioAfricaUnpublishedBy")
+  articles                      Article[]
+  keywordRequests               KeywordRequest[]
+  wishlistItems                 WishlistItem[]
+  wishlistShares                WishlistShare[]
+  waitlistEntries               WaitlistEntry[]
+  supplierRefundRequests        SupplierRefundRequest[]
+  checkoutDrafts                CheckoutDraft[]
+  stayProperties                StayProperty[]
+  stayOffers                    StayOffer[]
+  stayBookings                  StayBooking[]                   @relation("StaySupplierBookings")
+  stayCustomerBookings          StayBooking[]                   @relation("StayCustomerBookings")
+  stayReviews                   StayReview[]                    @relation("StaySupplierReviews")
+  stayCustomerReviews           StayReview[]                    @relation("StayCustomerReviews")
+  stayPayoutRequests            StayPayoutRequest[]
+  stayDisputesOpened            StayDispute[]                   @relation("StayDisputeOpener")
+  stayDisputesAgainst           StayDispute[]                   @relation("StayDisputeSupplier")
+  stayRefundClaims              StayRefundClaim[]
+  staySupplierCharges           StaySupplierCharge[]
+  stayVerificationProfile       StayVerificationProfile?
+  stayVerificationDocuments     StayVerificationDocument[]
+  restaurantVenueReviews        RestaurantVenueReview[]
+  restaurantVenueClaims         RestaurantVenueClaim[]
   restaurantVenueMemberships    RestaurantVenueMember[]
-  restaurantVenueResponses     RestaurantVenueReviewResponse[]
-  restaurantWishlistItems      RestaurantWishlistItem[]
+  restaurantVenueResponses      RestaurantVenueReviewResponse[]
+  restaurantWishlistItems       RestaurantWishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -589,8 +589,8 @@ model WishlistItem {
   // server-side from the same cheapestRetailPrice() the listing cards use, so a
   // later drop is measured against what the traveller actually saw. Nullable:
   // rows saved before this shipped have no baseline and are never alerted on.
-  priceAtSave Decimal? @db.Decimal(10, 2)
-  currency    String?
+  priceAtSave      Decimal?  @db.Decimal(10, 2)
+  currency         String?
   // Last time a price-drop email/notification went out for this row. The sweep
   // uses it as a 30-day cooldown so a permanently cheaper tour cannot spam.
   lastPriceAlertAt DateTime?
@@ -645,15 +645,15 @@ model WishlistShare {
 // account, exactly like a guest checkout. `notifiedAt` is the idempotency
 // guard for the sweep - at-least-once delivery must never send twice.
 model WaitlistEntry {
-  id         String    @id @default(cuid())
-  tourId     String
-  tour       Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
-  travelDate DateTime  @map("selectedDate")
-  userId     String?
-  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  email      String
-  createdAt  DateTime  @default(now())
-  notifiedAt DateTime?
+  id          String    @id @default(cuid())
+  tourId      String
+  tour        Tour      @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  travelDate  DateTime  @map("selectedDate")
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email       String
+  createdAt   DateTime  @default(now())
+  notifiedAt  DateTime?
   cancelledAt DateTime?
 
   @@unique([tourId, travelDate, email])
@@ -670,11 +670,11 @@ model WaitlistEntry {
 // purpose: the row must outlive a draft that gets cleaned up, and it must be
 // revocable independently of either resource.
 model GuestAccess {
-  id        String    @id @default(cuid())
-  tokenHash String    @unique
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
   draftId   String?
   bookingId String?
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
   expiresAt DateTime
 
   @@index([draftId])
@@ -895,10 +895,10 @@ model Tour {
   // `photoIssues` is the per-URL detail ([{ url, width, height, problem }]) the
   // product page needs to mark the specific image that is being complained
   // about; the count alone cannot name it.
-  photoIssueCount Int       @default(0)
+  photoIssueCount Int        @default(0)
   photoIssues     Json?
   photoAuditedAt  DateTime?
-  status        TourStatus @default(DRAFT)
+  status          TourStatus @default(DRAFT)
 
   // Review / Moderation (submit-for-review workflow)
   submittedAt DateTime? // When supplier last submitted for review
@@ -933,12 +933,12 @@ model Tour {
   tags            String[]
 
   // Location (PostGIS coordinates)
-  latitude    Float? // Used with PostGIS ST_DWithin for geo-search
-  longitude   Float? // Used with PostGIS ST_DWithin for geo-search
-  city        String? // Extracted from productContent.location.city for indexed filtering
-  country     String? // Extracted from productContent.location.country for indexed filtering
-  region      String? // Extracted from productContent.location.region for indexed filtering
-  attractions String[] @default([]) // Extracted from productContent.locations[].name — specific attraction/stop names
+  latitude         Float? // Used with PostGIS ST_DWithin for geo-search
+  longitude        Float? // Used with PostGIS ST_DWithin for geo-search
+  city             String? // Extracted from productContent.location.city for indexed filtering
+  country          String? // Extracted from productContent.location.country for indexed filtering
+  region           String? // Extracted from productContent.location.region for indexed filtering
+  attractions      String[] @default([]) // Extracted from productContent.locations[].name — specific attraction/stop names
   // Every itinerary stop's city/region (not just the first, which is what
   // `city`/`region` hold). Lets a search for a town or region surface a tour
   // that merely VISITS it (e.g. "Volta Region" → a tour based in Accra whose
@@ -949,7 +949,7 @@ model Tour {
   // place-scoped listings: one of Ghana's 16 region capitals for Ghana tours
   // (free-text Tour.city is often a district or village), the tour's own city
   // otherwise. Computed by utils/destinationCities.js.
-  destinationCity String?
+  destinationCity  String?
 
   // Normalized categorization (extracted from categorization JSON for indexed filtering)
   category        String? // e.g. "Adventure", "Cultural", "Nature"
@@ -979,10 +979,10 @@ model Tour {
   clipTextEmbedding Json? // CLIP text embedding of title+description (512 floats)
 
   // Statistics
-  totalBookings Int      @default(0)
-  totalRevenue  Decimal  @default(0) @db.Decimal(10, 2)
-  averageRating Decimal? @db.Decimal(3, 2)
-  reviewCount   Int      @default(0)
+  totalBookings       Int      @default(0)
+  totalRevenue        Decimal  @default(0) @db.Decimal(10, 2)
+  averageRating       Decimal? @db.Decimal(3, 2)
+  reviewCount         Int      @default(0)
   /// Combined rating/count used for homepage ranking and trust signals:
   /// in-app reviews plus counted external platforms (TripAdvisor,
   /// GetYourGuide). Denormalized so ranking can filter/order in SQL — external
@@ -990,7 +990,7 @@ model Tour {
   /// by utils/ratingHelper.js (in-app changes) and the external-review sync.
   combinedRating      Decimal? @db.Decimal(3, 2)
   combinedReviewCount Int      @default(0)
-  viewCount     Int      @default(0)
+  viewCount           Int      @default(0)
 
   // Relationships
   bookings            Booking[]
@@ -1177,7 +1177,7 @@ model Booking {
   // TravioAfrica account and we do not invent one to satisfy a foreign key.
   // Registered customers keep exactly the same relationship as before.
   customerId String?
-  customer   User?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  customer   User?   @relation(fields: [customerId], references: [id], onDelete: Restrict)
 
   // Guest details for supplier-created bookings with no account. Never
   // auto-matched to an account by email; linking is a separate, verified step.
@@ -1196,15 +1196,15 @@ model Booking {
 
   // Hosted payment-link history and delivery attempts. At most one row may be
   // CREATING/ACTIVE at a time (partial unique index in the migration).
-  paymentAttempts BookingPaymentAttempt[]
-  paymentLinkSends BookingPaymentLinkSend[]
+  paymentAttempts        BookingPaymentAttempt[]
+  paymentLinkSends       BookingPaymentLinkSend[]
   paymentReconciliations BookingPaymentReconciliation[]
 
   // Who created this booking: online checkout (MARKETPLACE, the default for
   // every existing row) or a supplier recording one (SUPPLIER_CREATED).
   origin BookingOrigin @default(MARKETPLACE)
-  tourId     String
-  tour       Tour   @relation(fields: [tourId], references: [id])
+  tourId String
+  tour   Tour          @relation(fields: [tourId], references: [id])
 
   // Booking Details
   source       BookingSource @default(TRAVIO)
@@ -1268,9 +1268,9 @@ model Booking {
   paymentStatus           PaymentStatus   @default(PENDING)
   paidAt                  DateTime?
   // 'now' = charged at booking (Pay now), 'later' = Reserve now, pay later
-  paymentTiming           String        @default("now")
+  paymentTiming           String          @default("now")
   // Pay-later retry tracking (max 3 retries before cancellation)
-  chargeRetries           Int           @default(0)
+  chargeRetries           Int             @default(0)
   nextRetryAt             DateTime?
   // Pay-later: set when the deferred charge cannot be collected automatically
   // (3DS action required, expired/invalid card, or repeated declines) and the
@@ -1290,12 +1290,12 @@ model Booking {
   // automatic emails per episode (initial link + one replacement after expiry).
   // An episode closes permanently on settlement, terminal state, supplier
   // intervention, or cutoff. These fields never replace paymentStatus.
-  recoveryEpisodeKey     String?
+  recoveryEpisodeKey       String?
   recoveryEpisodeStartedAt DateTime?
-  recoveryEmailCount     Int       @default(0)
-  recoveryLastSentAt     DateTime?
-  recoveryClosedAt       DateTime?
-  recoveryClosedReason   String?
+  recoveryEmailCount       Int       @default(0)
+  recoveryLastSentAt       DateTime?
+  recoveryClosedAt         DateTime?
+  recoveryClosedReason     String?
 
   // Latest safe, customer/supplier-facing payment failure classification. The
   // raw Stripe decline message never leaves the server; this is a stable code
@@ -1312,42 +1312,42 @@ model Booking {
   paymentMethodLast4 String?
 
   // Cancellation
-  cancellationReason String?  // structured reason code from the customer/supplier form
-  cancellationNote   String?  // optional free-text note the customer or supplier provided
+  cancellationReason String? // structured reason code from the customer/supplier form
+  cancellationNote   String? // optional free-text note the customer or supplier provided
   cancelledAt        DateTime?
   refundAmount       Decimal?  @db.Decimal(10, 2)
   refundedAt         DateTime?
 
   // ── Structured supplier-cancellation fields (GetYourGuide-style flow) ──
   // Sub-reason code from cancellationReasons.js (e.g. VEHICLE_BREAKDOWN).
-  cancellationCode String?
+  cancellationCode           String?
   // OPERATIONAL | FORCE_MAJEURE | CUSTOMER_REQUESTED (GYG's 3 categories).
-  cancellationCategory String?
+  cancellationCategory       String?
   // Who actually pulled the trigger: SUPPLIER | CUSTOMER | SYSTEM (auto-cancel sweeps).
-  cancellationOrigin String?
+  cancellationOrigin         String?
   // Structured cancellation-rate flag: true = counts toward the supplier's
   // rate, false = excluded (force majeure / customer-requested / platform
   // auto-cancels). Null = legacy row awaiting
   // scripts/backfillCancellationFields.js — the query falls back to the old
   // heuristic until then.
-  countsTowardRate Boolean?
+  countsTowardRate           Boolean?
   // 25% of retail cancellation fee (operational supplier cancels only) —
   // collected as an OPEN SupplierCharge, netted off the next payout request.
-  cancellationFee Decimal? @db.Decimal(10, 2)
+  cancellationFee            Decimal?  @db.Decimal(10, 2)
   // NOT_APPLICABLE | PENDING | SUCCEEDED | FAILED — the authoritative refund
   // state. paymentStatus=REFUNDED is only ever set when this is SUCCEEDED.
-  refundStatus String?
+  refundStatus               String?
   // Audit trail: when the supplier ticked the T&C box + the evidence link
   // they supplied for a force-majeure claim.
-  cancellationAgreedAt   DateTime?
-  cancellationEvidenceUrl String?
+  cancellationAgreedAt       DateTime?
+  cancellationEvidenceUrl    String?
   // ── Customer choice window (GYG closing move) ──
   // After a supplier cancel the customer has 48h to pick a new date or a
   // full refund; silence past the deadline auto-refunds (resolveCancellationChoices sweep).
   cancellationChoiceDeadline DateTime?
-  customerChoice       String? // REFUND | RESCHEDULE
-  customerChoiceAt     DateTime?
-  proposedTravelDate   DateTime? // chosen date when customerChoice = RESCHEDULE
+  customerChoice             String? // REFUND | RESCHEDULE
+  customerChoiceAt           DateTime?
+  proposedTravelDate         DateTime? // chosen date when customerChoice = RESCHEDULE
 
   // ── Same-day customer cancellation request ──
   // On the activity date the normal cancellation window is closed. The
@@ -1355,12 +1355,12 @@ model Booking {
   // cancels the booking with NO refund (the experience was already due to
   // run); rejection leaves it active. One request per booking.
   // PENDING | APPROVED | DECLINED | WITHDRAWN
-  customerCancellationStatus      String?
-  customerCancellationReason      String?
-  customerCancellationNote        String?
-  customerCancellationRequestedAt DateTime?
-  customerCancellationDecidedAt   DateTime?
-  customerCancellationDecidedBy   String?
+  customerCancellationStatus       String?
+  customerCancellationReason       String?
+  customerCancellationNote         String?
+  customerCancellationRequestedAt  DateTime?
+  customerCancellationDecidedAt    DateTime?
+  customerCancellationDecidedBy    String?
   customerCancellationDecisionNote String?
 
   // Communication
@@ -1406,7 +1406,7 @@ model Booking {
   // Supplier pickup-run ordering within a service day (lower = earlier stop).
   pickupOrder Int?
   // Set when the supplier marks the pickup as completed on the day.
-  pickedUpAt DateTime?
+  pickedUpAt  DateTime?
 
   // Applied special offer (if any)
   appliedOfferId String?
@@ -1420,17 +1420,18 @@ model Booking {
   offerDiscountFix  Float?
 
   // Relationships
-  review             Review?
-  payouts            Payout[]
-  payoutRequestItems PayoutRequestItem[]
-  invoiceItems       InvoiceItem[] // finance v3: line items on generated invoices
-  supplierCharges    SupplierCharge[]
-  disputes           Dispute[]
-  refundClaims       RefundClaim[]
+  review                 Review?
+  payouts                Payout[]
+  payoutRequestItems     PayoutRequestItem[]
+  invoiceItems           InvoiceItem[] // finance v3: line items on generated invoices
+  supplierCharges        SupplierCharge[]
+  disputes               Dispute[]
+  refundClaims           RefundClaim[]
+  sales                  Sale[]
   supplierRefundRequests SupplierRefundRequest[]
-  reminders          BookingReminder[]
-  changes            BookingChange[]
-  cancellationRequests CancellationRequest[]
+  reminders              BookingReminder[]
+  changes                BookingChange[]
+  cancellationRequests   CancellationRequest[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1462,7 +1463,7 @@ model Booking {
 // automatic recovery) goes through the same service so only one session can be
 // live for a booking. The hosted URL and Stripe ids stay server-side.
 model BookingPaymentAttempt {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   bookingId String
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
@@ -1474,14 +1475,14 @@ model BookingPaymentAttempt {
 
   // Stripe identifiers. Never serialized to a supplier-facing response.
   paymentProvider         PaymentProvider @default(STRIPE)
-  stripeCheckoutSessionId String? @unique
+  stripeCheckoutSessionId String?         @unique
   stripePaymentIntentId   String?
   // PayPal identifiers for a hosted payment attempt. Server-only, same rule.
-  paypalOrderId           String? @unique
+  paypalOrderId           String?         @unique
   paypalCaptureId         String?
   // Needed to resend the same link and to render the customer email. Server-
   // only; sanitizeBookingPaymentInternals and the attention projector strip it.
-  checkoutUrl String?
+  checkoutUrl             String?
 
   expiresAt DateTime
 
@@ -1491,8 +1492,8 @@ model BookingPaymentAttempt {
   createdByRole   String?
   sendInChat      Boolean @default(false)
 
-  failureCode   String?
-  failureReason String?
+  failureCode    String?
+  failureReason  String?
   requiresAction Boolean @default(false)
 
   supersededByAttemptId String?
@@ -1527,7 +1528,7 @@ model BookingPaymentAttempt {
 // can never create a second refund instruction. REFUNDED is written only after
 // Stripe confirms the refund succeeded.
 model BookingPaymentReconciliation {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   bookingId String?
   booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
 
@@ -1535,11 +1536,11 @@ model BookingPaymentReconciliation {
   // Both are nullable because a row is created by whichever provider received
   // the charge; the matching column is populated and uniquely indexed.
   paymentProvider         PaymentProvider @default(STRIPE)
-  stripePaymentIntentId   String? @unique
+  stripePaymentIntentId   String?         @unique
   stripeCheckoutSessionId String?
-  paypalCaptureId         String? @unique
-  amount   Decimal? @db.Decimal(10, 2)
-  currency String   @default("USD")
+  paypalCaptureId         String?         @unique
+  amount                  Decimal?        @db.Decimal(10, 2)
+  currency                String          @default("USD")
 
   reason String // BOOKING_TERMINAL | DUPLICATE_CHARGE | PAYMENT_TOO_LATE | AMOUNT_MISMATCH
   status String @default("REFUND_PENDING") // REFUND_PENDING | REFUNDED | REFUND_FAILED
@@ -1561,7 +1562,7 @@ model BookingPaymentReconciliation {
 }
 
 model BookingPaymentLinkSend {
-  id        String @id @default(cuid())
+  id        String  @id @default(cuid())
   bookingId String
   booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
 
@@ -1572,9 +1573,9 @@ model BookingPaymentLinkSend {
   status  BookingPaymentLinkSendStatus @default(QUEUED)
 
   // Internal delivery address/recipient. Never exposed to a supplier.
-  recipient String?
+  recipient         String?
   // Request idempotency for a supplier double-click or a retried HTTP call.
-  idempotencyKey String?
+  idempotencyKey    String?
   requestedByUserId String?
   requestedByRole   String?
 
@@ -1610,31 +1611,31 @@ model BookingReminder {
 }
 
 model BookingChange {
-  id        String   @id @default(cuid())
-  bookingId String
-  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  changedBy String // customer | supplier | platform
-  kind      String? // MODIFY_DATE | MODIFY_PARTY | MODIFY_BOTH
-  reason    String?
-  previous  Json // Snapshot of the changed fields before (e.g. { selectedDate, travelers })
-  updated   Json // Snapshot of the changed fields after
+  id              String    @id @default(cuid())
+  bookingId       String
+  booking         Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  changedBy       String // customer | supplier | platform
+  kind            String? // MODIFY_DATE | MODIFY_PARTY | MODIFY_BOTH
+  reason          String?
+  previous        Json // Snapshot of the changed fields before (e.g. { selectedDate, travelers })
+  updated         Json // Snapshot of the changed fields after
   // Signed money delta in booking currency: >0 = extra charged (top-up),
   // <0 = amount refunded to the customer, 0 = no money movement.
-  delta             Decimal? @db.Decimal(10, 2)
-  paymentIntentId   String?  @unique
+  delta           Decimal?  @db.Decimal(10, 2)
+  paymentIntentId String?   @unique
   // PayPal top-up order id (the Stripe path uses paymentIntentId above).
-  paypalOrderId     String?  @unique
+  paypalOrderId   String?   @unique
   // Capture id once the top-up is paid; cancellation refunds use it.
-  paypalCaptureId   String?  @unique
-  expiresAt         DateTime? // Set while awaiting a top-up payment (PENDING_PAYMENT)
-  appliedAt         DateTime? // When the modification was applied to the Booking
+  paypalCaptureId String?   @unique
+  expiresAt       DateTime? // Set while awaiting a top-up payment (PENDING_PAYMENT)
+  appliedAt       DateTime? // When the modification was applied to the Booking
   // APPLIED | PENDING_PAYMENT | DISCARDED | EXPIRED | FAILED
-  status    String   @default("APPLIED")
-  createdAt DateTime @default(now())
+  status          String    @default("APPLIED")
+  createdAt       DateTime  @default(now())
   // The DB default comes from migration 20260907150000; declared here so the
   // schema and the migration history agree (drift would otherwise want to drop
   // it on every db push).
-  updatedAt DateTime @updatedAt @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
 
   @@index([bookingId])
   @@index([bookingId, status])
@@ -1648,12 +1649,12 @@ model BookingChange {
 // capacity (availabilityCore counts status='HOLDING', unexpired) and are
 // released by the expired-session webhook or the expire-checkout-holds sweep.
 model CheckoutDraft {
-  id         String @id @default(cuid())
+  id         String  @id @default(cuid())
   // Optional from Sprint 1: a guest can hold seats and pay without creating an
   // account. `bookingId`/`guestId` on the materialised Booking carry the
   // identity instead; see Booking.customerId's comment for the same rule.
   customerId String?
-  customer   User?  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer   User?   @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   // Guest identity captured on the checkout page. Never used to auto-link an
   // existing account by email — that is a separate, verified claim. Access to
@@ -1662,14 +1663,14 @@ model CheckoutDraft {
   guestEmail String?
   guestPhone String?
   tourId     String
-  tour       Tour   @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  tour       Tour    @relation(fields: [tourId], references: [id], onDelete: Cascade)
 
   // Slot being held
   travelDate   DateTime @map("selectedDate")
   selectedTime String?
   seats        Int // Numeric traveler headcount occupying capacity
   // Sellable option the hold is for (multi-option tours); null = default option.
-  optionId String?
+  optionId     String?
 
   // Frozen at acquisition: exact validated request body + server-computed
   // pricing/commission, so the webhook can materialize the Booking without
@@ -1876,7 +1877,7 @@ enum InvoiceStatus {
 // foreign key, and we do not attach a booking to an account just because an
 // email matches. Linking to a real account is a separate, verified operation.
 model BookingGuest {
-  id    String @id @default(cuid())
+  id    String  @id @default(cuid())
   name  String
   // E.164 where available; free-form is accepted for walk-ins who give a local
   // number without a country code.
@@ -1900,6 +1901,72 @@ model BookingGuest {
 // holds the `g-<hmac>@<receiving-domain>` alias instead. The guest's real
 // address is NOT copied here — it is read from the booking when a message is
 // forwarded, so a corrected address immediately takes effect.
+// ── Sales ledger (Expedition Sales app) ─────────────────────────────────────
+// One row per booking that a receptionist is credited with. The booking is the
+// source of truth for customer, tour, dates and money; this table only stores
+// what the desk recorded plus the commission a manager later sets.
+//
+// `bookingId` is unique: one sale per booking is the duplicate guarantee, so a
+// second agent cannot claim the same reference. Add a `kind` column and drop
+// the unique only if add-ons become a real workflow.
+
+enum SaleStatus {
+  ACTIVE
+  VOIDED
+}
+
+enum SaleLinkSource {
+  BOOKING_SYSTEM
+  MANUAL
+}
+
+model Sale {
+  id        String  @id @default(cuid())
+  bookingId String  @unique
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  // Identity comes from the sales app (Firebase); there is no local User row.
+  agentUid      String
+  agentName     String
+  recordedByUid String
+
+  // Snapshots so an old sale stays readable if the booking later changes.
+  bookingNumber    String
+  bookingSource    String
+  customerName     String
+  tourTitle        String
+  tourType         String
+  bookingDate      DateTime @db.Date
+  activityDate     DateTime @db.Date
+  amountUsd        Decimal  @db.Decimal(10, 2)
+  bookingAmountUsd Decimal  @db.Decimal(10, 2)
+  bookingCurrency  String   @default("USD")
+
+  // The Stripe link the desk sent, and where it came from.
+  paymentLink       String?
+  paymentLinkSource SaleLinkSource?
+  paymentLinkSentAt DateTime?
+
+  // Manager-set commission, frozen when applied.
+  commissionRate        Decimal?  @db.Decimal(5, 4)
+  commissionBaseUsd     Decimal?  @db.Decimal(10, 2)
+  commissionAmount      Decimal?  @db.Decimal(10, 2)
+  commissionSetByUid    String?
+  commissionSetAt       DateTime?
+  commissionNeedsReview Boolean   @default(false)
+
+  status      SaleStatus @default(ACTIVE)
+  voidedAt    DateTime?
+  voidedByUid String?
+  voidReason  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([agentUid, bookingDate])
+  @@index([status, bookingDate])
+}
+
 model GuestRelay {
   id        String  @id @default(cuid())
   bookingId String  @unique
@@ -1937,19 +2004,19 @@ model GuestRelayMessage {
   relayId String
   relay   GuestRelay @relation(fields: [relayId], references: [id], onDelete: Cascade)
 
-  direction GuestRelayDirection
-  messageId String?             @unique
+  direction  GuestRelayDirection
+  messageId  String?             @unique
   providerId String?
 
-  fromEmail String
-  toEmail   String
-  subject   String?
-  textBody  String?
-  htmlBody  String?
+  fromEmail   String
+  toEmail     String
+  subject     String?
+  textBody    String?
+  htmlBody    String?
   attachments Json?
 
   // RECEIVED | FORWARDED | FAILED | IGNORED
-  status String @default("RECEIVED")
+  status String  @default("RECEIVED")
   error  String?
 
   createdAt DateTime @default(now())
@@ -1962,11 +2029,11 @@ model GuestRelayMessage {
 // an overwrite. `paymentStatus` on the booking is not touched by this ledger:
 // a platform payment and a supplier-collected payment are different facts.
 model BookingCollection {
-  id         String           @id @default(cuid())
+  id         String  @id @default(cuid())
   bookingId  String
-  booking    Booking          @relation(fields: [bookingId], references: [id])
+  booking    Booking @relation(fields: [bookingId], references: [id])
   supplierId String
-  supplier   User             @relation(fields: [supplierId], references: [id])
+  supplier   User    @relation(fields: [supplierId], references: [id])
 
   // Decimal, same precision as every other money column in this schema —
   // never floats for authoritative amounts.
@@ -1978,7 +2045,7 @@ model BookingCollection {
 
   collectedAt  DateTime
   recordedById String
-  recordedBy   User   @relation("CollectionRecorder", fields: [recordedById], references: [id])
+  recordedBy   User     @relation("CollectionRecorder", fields: [recordedById], references: [id])
 
   // MoMo/bank reference, terminal receipt number — when the method has one.
   externalRef String?
@@ -1989,7 +2056,7 @@ model BookingCollection {
   // A correction never edits the original: it reverses the row and writes a
   // new one. This is the link between the two.
   reversesId String?
-  reverses   BookingCollection? @relation("CollectionReversal", fields: [reversesId], references: [id])
+  reverses   BookingCollection?  @relation("CollectionReversal", fields: [reversesId], references: [id])
   reversedBy BookingCollection[] @relation("CollectionReversal")
 
   // One collection per (booking, key): a retried submit cannot double-count
@@ -2012,9 +2079,9 @@ model BookingCollection {
 // Creation idempotency for supplier-created bookings: the same key with the
 // same request replays the original result; a different request is a conflict.
 model BookingIdempotencyKey {
-  id          String @id @default(cuid())
+  id          String  @id @default(cuid())
   supplierId  String
-  supplier    User   @relation(fields: [supplierId], references: [id])
+  supplier    User    @relation(fields: [supplierId], references: [id])
   key         String
   // SHA-256 of the canonical request body: same key + different body = 409.
   requestHash String
@@ -2044,22 +2111,19 @@ model Invoice {
 
   // Maker–checker: finance approves before it pays. Nothing can jump from
   // INVOICED to PAID — markInvoicePaid 409s unless the invoice is APPROVED.
-  approvedAt         DateTime?
-  approvedBy         String? // Admin user id who approved it
+  approvedAt DateTime?
+  approvedBy String? // Admin user id who approved it
 
-  paidAt             DateTime?
-  paidBy             String? // Admin user id who marked it paid
-  reference          String? // Real bank / transaction reference entered by finance
+  paidAt    DateTime?
+  paidBy    String? // Admin user id who marked it paid
+  reference String? // Real bank / transaction reference entered by finance
 
   // When finance was reminded that this invoice's payment date had arrived.
   // Set once so the hourly sweep cannot repeat itself; nullable because every
   // invoice raised before the reminder existed was never reminded.
-  dueReminderSentAt  DateTime?
+  dueReminderSentAt DateTime?
 
   status InvoiceStatus @default(INVOICED)
-
-  // The hourly due-reminder sweep reads by status + scheduled date.
-  @@index([status, paymentScheduledAt])
 
   // Money (net amounts; commission already applied per line item)
   grossTotal      Decimal @db.Decimal(10, 2)
@@ -2088,6 +2152,8 @@ model Invoice {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // The hourly due-reminder sweep reads by status + scheduled date.
+  @@index([status, paymentScheduledAt])
   @@index([supplierId, status])
   @@index([status, invoicedAt])
   @@index([supplierId, invoicedAt])
@@ -2189,8 +2255,8 @@ model SupplierCharge {
   // The commission a collection raised. Unique: a retried collection cannot
   // raise the charge twice, and a compensation can never double-offset.
   // A cancellation fee has no collection, so this stays null.
-  collectionId String?             @unique
-  collection   BookingCollection?  @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  collectionId String?            @unique
+  collection   BookingCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
 
   // Settlement reference: which payout request or invoice collected this.
   // An unpaid invoice RESERVES the charge (invoiceId set, still OPEN) so two
@@ -2203,9 +2269,9 @@ model SupplierCharge {
 
   // A compensating credit for a charge that could not simply be REVERSED —
   // one that was already settled. Never mutates a paid document.
-  reversalOfId String?            @unique
-  reversalOf   SupplierCharge?    @relation("ChargeReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
-  reversals    SupplierCharge[]   @relation("ChargeReversal")
+  reversalOfId String?          @unique
+  reversalOf   SupplierCharge?  @relation("ChargeReversal", fields: [reversalOfId], references: [id], onDelete: SetNull)
+  reversals    SupplierCharge[] @relation("ChargeReversal")
 
   settledAt DateTime?
   notes     String?
@@ -2432,17 +2498,17 @@ model ConversationParticipant {
 }
 
 model Message {
-  id             String    @id @default(cuid())
-  conversationId String
-  senderId       String
-  content        String
-  attachmentUrl  String? // Cloudinary URL
-  attachmentType String? // "image" | "document"
-  via            String    @default("app") // "app" | "email"
-  senderEmail    String? // sender address when via=email
-  inboundMessageId String? @unique // email Message-ID used to dedupe inbound replies
-  editedAt       DateTime?
-  createdAt      DateTime  @default(now())
+  id               String    @id @default(cuid())
+  conversationId   String
+  senderId         String
+  content          String
+  attachmentUrl    String? // Cloudinary URL
+  attachmentType   String? // "image" | "document"
+  via              String    @default("app") // "app" | "email"
+  senderEmail      String? // sender address when via=email
+  inboundMessageId String?   @unique // email Message-ID used to dedupe inbound replies
+  editedAt         DateTime?
+  createdAt        DateTime  @default(now())
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender       User         @relation(fields: [senderId], references: [id])
@@ -2653,7 +2719,7 @@ model Event {
   // Storefront/brand the event belongs to. Separate from `source` because a
   // Ghana browser event is both `brand = "ghana"` and `source = "web"`.
   // Expedition rolls up to Ghana (it is Ghana's sub-store).
-  brand String?
+  brand      String?
 
   createdAt DateTime @default(now())
 
@@ -2671,29 +2737,29 @@ model Event {
 // ================================
 
 model TeamMember {
-  id             String    @id @default(cuid())
-  supplierId     String
-  supplier       User      @relation("SupplierTeam", fields: [supplierId], references: [id], onDelete: Cascade)
-  email          String
+  id                     String           @id @default(cuid())
+  supplierId             String
+  supplier               User             @relation("SupplierTeam", fields: [supplierId], references: [id], onDelete: Cascade)
+  email                  String
   // A member may hold up to two roles (see MAX_TEAM_ROLES); permissions are the
   // union of them. `role` is the deprecated single-role mirror kept in sync with
   // roles[0] so an older deploy can still read it during a rollback.
-  roles          String[]  @default(["editor"])
-  role           String    @default("editor")
-  status         String    @default("PENDING")
-  invitedById    String?
-  invitedBy      User?     @relation("TeamInviter", fields: [invitedById], references: [id])
-  inviteToken    String?   @unique
-  tokenExpiresAt DateTime?
-  acceptedAt     DateTime?
+  roles                  String[]         @default(["editor"])
+  role                   String           @default("editor")
+  status                 String           @default("PENDING")
+  invitedById            String?
+  invitedBy              User?            @relation("TeamInviter", fields: [invitedById], references: [id])
+  inviteToken            String?          @unique
+  tokenExpiresAt         DateTime?
+  acceptedAt             DateTime?
   // Custom roles are additive to `roles`; a member still holds at most two
   // roles in total. Member-level overrides are set by the owner.
-  customRoles    TeamMemberRole[]
-  landingPath    String?
-  notificationCategories String[] @default([])
-  uiPreferences  Json?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  customRoles            TeamMemberRole[]
+  landingPath            String?
+  notificationCategories String[]         @default([])
+  uiPreferences          Json?
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   @@unique([supplierId, email])
   @@index([supplierId])
@@ -2704,21 +2770,21 @@ model TeamMember {
 // Supplier-defined roles. Built-in roles remain code-defined in
 // config/teamPermissions.js; these are the owner's custom permission sets.
 model TeamRole {
-  id            String   @id @default(cuid())
-  supplierId    String
-  supplier      User     @relation("SupplierTeamRoles", fields: [supplierId], references: [id], onDelete: Cascade)
-  name          String
-  slug          String
-  description   String?
-  permissions   String[]
-  landingPath   String?
+  id                     String   @id @default(cuid())
+  supplierId             String
+  supplier               User     @relation("SupplierTeamRoles", fields: [supplierId], references: [id], onDelete: Cascade)
+  name                   String
+  slug                   String
+  description            String?
+  permissions            String[]
+  landingPath            String?
   notificationCategories String[] @default([])
-  uiPreferences Json?
-  isArchived    Boolean  @default(false)
-  version       Int      @default(1)
-  createdById   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  uiPreferences          Json?
+  isArchived             Boolean  @default(false)
+  version                Int      @default(1)
+  createdById            String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   members TeamMemberRole[]
 
@@ -3083,8 +3149,8 @@ model KeywordRequest {
   status     KeywordRequestStatus @default(PENDING)
   reviewedBy String?
   reviewedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
 
   @@index([supplierId])
   @@index([status])
@@ -3162,12 +3228,12 @@ model Attraction {
   imageRelevance  Float? // AI confidence 0.0–1.0
 
   // Search fields (imported from curated attraction data)
-  town      String?   // Town / area name (e.g. "Accra", "Kumasi")
-  region    String?   // Region name (e.g. "Greater Accra", "Ashanti")
-  category  String?   // Category (e.g. "Heritage & History", "Nature & Wildlife")
-  aliases   String?   // Semicolon-separated search aliases
+  town      String? // Town / area name (e.g. "Accra", "Kumasi")
+  region    String? // Region name (e.g. "Greater Accra", "Ashanti")
+  category  String? // Category (e.g. "Heritage & History", "Nature & Wildlife")
+  aliases   String? // Semicolon-separated search aliases
   priority  String? @default("Standard") // "Very High" / "High" / "Medium" / "Standard"
-  placeType String?   // "Major City" / "Tourism Town / Area" / "Town" / etc.
+  placeType String? // "Major City" / "Tourism Town / Area" / "Town" / etc.
 
   // Cached metadata (refreshed periodically)
   tourCount     Int    @default(0)
@@ -3219,17 +3285,17 @@ model RefundClaim {
   reviewNote   String? // decline reason (supplier or admin)
 
   // Admin release (money actually moves here)
-  releasedById  String?
-  releasedAt    DateTime?
-  releasedAmount Decimal? @db.Decimal(10, 2)
+  releasedById   String?
+  releasedAt     DateTime?
+  releasedAmount Decimal?  @db.Decimal(10, 2)
 
   // Value-based two-person control. The first admin to approve a release above
   // the configured threshold only records their approval here; a different
   // admin completes it. Kept as plain ids (no FK) like reviewedById above so a
   // deleted admin account cannot orphan the claim.
-  firstApprovedById     String?
-  firstApprovedAt       DateTime?
-  firstApprovedAmount   Decimal? @db.Decimal(10, 2)
+  firstApprovedById   String?
+  firstApprovedAt     DateTime?
+  firstApprovedAmount Decimal?  @db.Decimal(10, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3301,7 +3367,7 @@ model SupplierRefundRequest {
   executedBy      String?
   executedAt      DateTime?
   refundReference String? // Stripe refund id or PayPal refund id
-  refundedAmount  Decimal? @db.Decimal(10, 2)
+  refundedAmount  Decimal?  @db.Decimal(10, 2)
   chargeId        String? // SupplierCharge row: the balance deduction
   failureReason   String?
 
@@ -3416,11 +3482,11 @@ model StayAvailabilityOverride {
   property   StayProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   roomId     String
-  ratePlanId String @default("")
+  ratePlanId String   @default("")
   date       DateTime @db.Date
 
   count   Int?
-  closed  Boolean @default(false)
+  closed  Boolean  @default(false)
   price   Decimal? @db.Decimal(10, 2)
   minStay Int?
   maxStay Int?
@@ -3602,9 +3668,9 @@ model StayOffer {
   supplierId String
   supplier   User   @relation(fields: [supplierId], references: [id], onDelete: Cascade)
 
-  name          String
-  offerType     StayOfferType
-  discountType  DiscountType @default(PERCENTAGE)
+  name         String
+  offerType    StayOfferType
+  discountType DiscountType  @default(PERCENTAGE)
 
   discountPercentage Int    @default(10)
   fixedDiscountValue Float?
@@ -3630,7 +3696,7 @@ model StayOffer {
   stackable                 Boolean @default(false)
 
   promotionKind   StayPromotionKind?
-  promotionConfig Json              @default("{}")
+  promotionConfig Json               @default("{}")
 
   targets StayOfferTarget[]
 
@@ -3643,9 +3709,9 @@ model StayOffer {
 }
 
 model StayOfferTarget {
-  id         String    @id @default(cuid())
+  id          String    @id @default(cuid())
   stayOfferId String
-  stayOffer  StayOffer @relation(fields: [stayOfferId], references: [id], onDelete: Cascade)
+  stayOffer   StayOffer @relation(fields: [stayOfferId], references: [id], onDelete: Cascade)
 
   propertyId   String
   property     StayProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
@@ -3757,11 +3823,11 @@ model StayDispute {
   supplierId String
   supplier   User   @relation("StayDisputeSupplier", fields: [supplierId], references: [id])
 
-  reason      String
-  description String?
-  status      DisputeStatus @default(OPEN)
-  resolution  String?
-  refundAmount Decimal? @db.Decimal(10, 2)
+  reason       String
+  description  String?
+  status       DisputeStatus @default(OPEN)
+  resolution   String?
+  refundAmount Decimal?      @db.Decimal(10, 2)
   resolvedAt   DateTime?
 
   createdAt DateTime @default(now())
@@ -3781,7 +3847,7 @@ model StayRefundClaim {
 
   customerId String?
   supplierId String
-  supplier   User   @relation(fields: [supplierId], references: [id])
+  supplier   User    @relation(fields: [supplierId], references: [id])
 
   reason          String
   details         String?
@@ -3795,7 +3861,7 @@ model StayRefundClaim {
 
   releasedById   String?
   releasedAt     DateTime?
-  releasedAmount Decimal? @db.Decimal(10, 2)
+  releasedAmount Decimal?  @db.Decimal(10, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3813,11 +3879,11 @@ model StaySupplierCharge {
   stayBookingId String
   stayBooking   StayBooking @relation(fields: [stayBookingId], references: [id], onDelete: Cascade)
 
-  amount   Decimal @db.Decimal(10, 2)
-  currency String  @default("USD")
-  reason   String  @default("SUPPLIER_CANCELLATION_FEE")
-  status   String  @default("OPEN")
-  notes    String?
+  amount    Decimal   @db.Decimal(10, 2)
+  currency  String    @default("USD")
+  reason    String    @default("SUPPLIER_CANCELLATION_FEE")
+  status    String    @default("OPEN")
+  notes     String?
   settledAt DateTime?
 
   createdAt DateTime @default(now())
@@ -3855,12 +3921,12 @@ model StayVerificationDocument {
   ownerType String  @default("SUPPLIER")
   ownerId   String?
 
-  status      String  @default("PENDING")
-  url         String?
-  fileName    String?
-  expiryDate  DateTime?
-  reviewNote  String?
-  uploadedAt  DateTime @default(now())
+  status     String    @default("PENDING")
+  url        String?
+  fileName   String?
+  expiryDate DateTime?
+  reviewNote String?
+  uploadedAt DateTime  @default(now())
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3868,7 +3934,6 @@ model StayVerificationDocument {
   @@index([supplierId, status])
   @@index([propertyId])
 }
-
 
 // ═══════════════════════════════════════════════════════════════════════════
 // RESTAURANT VENUES
@@ -3960,7 +4025,7 @@ model RestaurantVenue {
 
   // ── presentation ────────────────────────────────────────────────────────
   hours       Json?
-  timezone    String  @default("Africa/Accra")
+  timezone    String   @default("Africa/Accra")
   phone       String?
   website     String?
   description String?
@@ -3986,7 +4051,7 @@ model RestaurantVenue {
   // this separate from averageRating lets the displayed score stay honest
   // while the ranking leans recent.
   recentRating      Float?
-  recentReviewCount Int   @default(0)
+  recentReviewCount Int    @default(0)
 
   // ── external headline for cards (one source, shown with attribution) ────
   // Never blended with the Travio rating. Detail returns every source.
@@ -3998,14 +4063,14 @@ model RestaurantVenue {
   combinedRating      Float?
   combinedReviewCount Int    @default(0)
   /// Recency-blended Bayesian score. Orders lists; never displayed as stars.
-  rankingScore Float?
+  rankingScore        Float?
 
   /// Booking-demand signal derived in the nightly job from the stored review
   /// counts and rankingScore. Internal ordering input, never shown as a rating.
   demandScore Float?
   /// Top-quartile demand in the venue's city, with a recent-review floor.
   /// Written by the batch demand pass; the public DTO exposes this flag only.
-  highDemand Boolean @default(false)
+  highDemand  Boolean @default(false)
 
   // ── ordinal position within the city ────────────────────────────────────
   // Tripadvisor shows "#8 of 143 in Osu", not a bare score. The ordinal is
@@ -4046,11 +4111,11 @@ model RestaurantVenue {
 }
 
 model RestaurantVenueReview {
-  id      String         @id @default(cuid())
-  venueId String
-  venue   RestaurantVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  id       String          @id @default(cuid())
+  venueId  String
+  venue    RestaurantVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
   authorId String
-  author   User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author   User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   rating           Int
   foodRating       Int?
@@ -4068,7 +4133,7 @@ model RestaurantVenueReview {
   proofMethod RestaurantReviewProof?
   /// Id of the signed invite that proved the visit. Unique so a token cannot
   /// be redeemed twice, including under concurrent requests.
-  proofRef    String? @unique
+  proofRef    String?                @unique
   visitedAt   DateTime?
   /// Month bucket of the visit ('YYYY-MM'). Tripadvisor allows one review per
   /// business *per visit* — a 30-day gap for restaurants — not one per person
@@ -4091,7 +4156,7 @@ model RestaurantVenueReview {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  reports RestaurantVenueReviewReport[]
+  reports   RestaurantVenueReviewReport[]
   /// Owner replies. A review keeps its whole response history; at most one
   /// row per review may be PENDING or PUBLISHED at a time.
   responses RestaurantVenueReviewResponse[]
@@ -4147,17 +4212,17 @@ model RestaurantVenueOffer {
   /// Brand registry key: 'ghana' | 'africa' | 'expedition'
   brand String
 
-  title        String
+  title         String
   /// 'PERCENTAGE' | 'FIXED'. Kept as a string so the allowed set is validated
   /// at the admin boundary, like externalStat.source.
-  discountType String
+  discountType  String
   discountValue Float
   /// Null means the discount applies without a code.
-  promoCode   String?
-  startsAt    DateTime?
-  endsAt      DateTime?
-  isActive    Boolean @default(true)
-  terms       String?
+  promoCode     String?
+  startsAt      DateTime?
+  endsAt        DateTime?
+  isActive      Boolean   @default(true)
+  terms         String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4177,9 +4242,9 @@ model RestaurantVenueExternalStat {
 
   /// 'GOOGLE' | 'TRIPADVISOR' | ... String, not enum: adding a source must not
   /// require a migration.
-  source      String
-  rating      Decimal? @db.Decimal(3, 2)
-  reviewCount Int      @default(0)
+  source       String
+  rating       Decimal? @db.Decimal(3, 2)
+  reviewCount  Int      @default(0)
   distribution Json?
   productId    String?
   productUrl   String?
@@ -4201,7 +4266,7 @@ model RestaurantVenueExternalStat {
 /// the reviewer had a real experience and the business simply disagrees with
 /// the account. Owners may only report — never decide.
 model RestaurantVenueReviewReport {
-  id       String               @id @default(cuid())
+  id       String                @id @default(cuid())
   reviewId String
   review   RestaurantVenueReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
 
@@ -4209,7 +4274,7 @@ model RestaurantVenueReviewReport {
   reporterUserId String?
   /// CUSTOMER | OWNER | ADMIN — recorded so an owner cannot report anonymously
   /// and so repeated owner reports are visible in one place.
-  reporterRole String @default("CUSTOMER")
+  reporterRole   String  @default("CUSTOMER")
 
   reason String
   detail String?
@@ -4247,7 +4312,7 @@ model RestaurantVenueClaim {
   message      String?
   evidenceUrl  String?
 
-  status    RestaurantVenueClaimStatus @default(PENDING)
+  status     RestaurantVenueClaimStatus @default(PENDING)
   reviewedBy String?
   reviewedAt DateTime?
   reviewNote String?
@@ -4271,7 +4336,7 @@ model RestaurantVenueMember {
   user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   role   RestaurantVenueMemberRole @default(OWNER)
-  status String                   @default("ACTIVE")
+  status String                    @default("ACTIVE")
 
   createdById String?
   createdAt   DateTime @default(now())
@@ -4281,6 +4346,7 @@ model RestaurantVenueMember {
   @@index([userId, status])
   @@map("restaurant_venue_members")
 }
+
 // ═══════════════════════════════════════════════════════════════════════════
 // OWNER DASHBOARD
 //
