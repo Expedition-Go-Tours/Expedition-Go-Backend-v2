@@ -284,6 +284,14 @@ exports.createSale = catchAsync(async (req, res) => {
     paymentLinkSource = bookingLink && bookingLink.url === paymentLink ? 'BOOKING_SYSTEM' : 'MANUAL';
   }
 
+  // The agent's manager-set default commission, applied to this new sale. A
+  // manager can still override it on the sale afterwards.
+  let commissionRate = null;
+  if (body.commissionRate !== undefined && body.commissionRate !== null && body.commissionRate !== '') {
+    const parsed = Number(body.commissionRate);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) commissionRate = parsed;
+  }
+
   const bookingDate = dateOnly(booking.createdAt);
   const activityDate = dateOnly(booking.travelDate);
   if (!bookingDate || !activityDate) throw new AppError('Booking dates are incomplete', 422);
@@ -309,6 +317,12 @@ exports.createSale = catchAsync(async (req, res) => {
         paymentLink,
         paymentLinkSource,
         paymentLinkSentAt: paymentLink ? new Date() : null,
+        commissionRate,
+        commissionBaseUsd: commissionRate === null ? null : amount.toFixed(2),
+        commissionAmount:
+          commissionRate === null ? null : roundMoney(amount * commissionRate).toFixed(2),
+        commissionSetByUid: commissionRate === null ? null : 'default',
+        commissionSetAt: commissionRate === null ? null : new Date(),
       },
       include: SALE_INCLUDE,
     });
