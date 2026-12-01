@@ -18,6 +18,7 @@ const AppError = require('../../core/services/appError');
 const catchAsync = require('../../core/services/catchAsync');
 const { cloudinary, isConfigured: cloudinaryConfigured } = require('../../../config/cloudinary');
 const { serializeStayBooking, stayBookingInclude, withLockedProperty } = require('./staysShared');
+const dashboard = require('./staysDashboard');
 
 const STATUS_TO_UI = {
   DRAFT: 'Draft',
@@ -220,10 +221,31 @@ function parseDateKey(value) {
 
 exports.getDashboard = catchAsync(async (req, res) => {
   const supplierId = supplierIdFor(req);
-  const [rows, bookings] = await Promise.all([
+  const now = new Date();
+  const period = dashboard.normalizePeriod(req.query?.period);
+  const comparison = dashboard.normalizeComparison(req.query?.compare);
+  const bounds = dashboard.performanceBounds(period, now);
+  const previousRange = dashboard.previousBounds(period, comparison, now);
+  const today = dashboard.startOfUtcDay(now);
+  const tomorrow = dashboard.addDays(today, 1);
+  const periodFrom = dashboard.parseDateKey(bounds.from);
+  const periodTo = dashboard.parseDateKey(bounds.to);
+  const previousFrom = previousRange ? dashboard.parseDateKey(previousRange.from) : null;
+  const previousTo = previousRange ? dashboard.parseDateKey(previousRange.to) : null;
+
+  const [
+    rows,
+    bookings,
+    operationalBookings,
+    performanceBookings,
+    previousBookings,
+    reviews,
+    unrepliedReviews,
+    stayConversations,
+  ] = await Promise.all([
     prisma.stayProperty.findMany({
       where: { supplierId, status: { not: 'ARCHIVED' } },
-      select: { id: true, name: true, status: true, data: true },
+      select: { id: true, name: true, status: true, data: true, city: true, country: true },
       orderBy: { updatedAt: 'desc' },
       take: MAX_PROPERTIES,
     }),
@@ -233,23 +255,72 @@ exports.getDashboard = catchAsync(async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: MAX_PROPERTIES,
     }),
-  ]);
-
-  // Stays-only unread messages: never count the supplier's tour inbox.
-  const stayConversations = await prisma.conversation.findMany({
-    where: {
-      domain: 'STAYS',
-      participants: { some: { userId: supplierId } },
-    },
-    select: {
-      id: true,
-      type: true,
-      participants: {
-        where: { userId: supplierId },
-        select: { lastReadAt: true },
+    // Operations homepage: today's activity plus the next 48 hours.
+    prisma.stayBooking.findMany({
+      where: {
+        supplierId,
+        OR: [
+          { checkIn: { gte: today, lte: tomorrow } },
+          { checkOut: { gte: today, lte: tomorrow } },
+          { createdAt: { gte: today } },
+          { status: 'CANCELLED', updatedAt: { gte: today } },
+        ],
       },
-    },
-  });
+      include: stayBookingInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 1000,
+    }),
+    // Performance is range-based, so it cannot rely on the 200 most recent rows.
+    prisma.stayBooking.findMany({
+      where: { supplierId, checkIn: { gte: periodFrom, lte: periodTo } },
+      include: stayBookingInclude,
+      orderBy: { checkIn: 'asc' },
+      take: 2000,
+    }),
+    previousRange
+      ? prisma.stayBooking.findMany({
+          where: { supplierId, checkIn: { gte: previousFrom, lte: previousTo } },
+          include: stayBookingInclude,
+          orderBy: { checkIn: 'asc' },
+          take: 2000,
+        })
+      : Promise.resolve([]),
+    prisma.stayReview.findMany({
+      where: {
+        supplierId,
+        status: 'APPROVED',
+        createdAt: {
+          gte: periodFrom,
+          lte: dashboard.endOfUtcDay(periodTo),
+        },
+      },
+      select: { propertyId: true, rating: true, createdAt: true },
+      take: 2000,
+    }),
+    prisma.stayReview.count({
+      where: {
+        supplierId,
+        status: 'APPROVED',
+        OR: [{ reply: null }, { reply: '' }],
+      },
+    }),
+    // Stays-only unread messages: never count the supplier's tour inbox.
+    prisma.conversation.findMany({
+      where: {
+        domain: 'STAYS',
+        participants: { some: { userId: supplierId } },
+      },
+      select: {
+        id: true,
+        type: true,
+        propertyId: true,
+        participants: {
+          where: { userId: supplierId },
+          select: { lastReadAt: true },
+        },
+      },
+    }),
+  ]);
 
   const unreadByConversation = await Promise.all(
     stayConversations.map(async (conversation) => {
@@ -261,13 +332,26 @@ exports.getDashboard = catchAsync(async (req, res) => {
           createdAt: { gt: lastReadAt },
         },
       });
-      return { type: conversation.type, unread };
+      return {
+        type: conversation.type,
+        propertyId: conversation.propertyId || null,
+        unread,
+      };
     }),
   );
 
   const messagesAwaitingReply = unreadByConversation
     .filter((conversation) => conversation.type === 'SUPPLIER_CUSTOMER')
     .reduce((sum, conversation) => sum + conversation.unread, 0);
+
+  const unreadByProperty = new Map();
+  for (const conversation of unreadByConversation) {
+    if (!conversation.propertyId) continue;
+    const current = unreadByProperty.get(conversation.propertyId) || { guest: 0, support: 0 };
+    if (conversation.type === 'SUPPLIER_CUSTOMER') current.guest += conversation.unread;
+    else if (conversation.type === 'SUPPLIER_ADMIN') current.support += conversation.unread;
+    unreadByProperty.set(conversation.propertyId, current);
+  }
 
   const counts = rows.reduce((acc, row) => {
     acc[row.status] = (acc[row.status] || 0) + 1;
@@ -277,8 +361,7 @@ exports.getDashboard = catchAsync(async (req, res) => {
   const activeBookings = bookings.filter(
     (booking) => booking.status !== 'CANCELLED' && booking.status !== 'NO_SHOW',
   );
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const todayStart = dashboard.startOfUtcDay(now);
 
   const grossByCurrency = new Map();
   for (const booking of activeBookings) {
@@ -326,7 +409,7 @@ exports.getDashboard = catchAsync(async (req, res) => {
     status: 'success',
     data: {
       stats: {
-        upcomingArrivals: activeBookings.filter((booking) => booking.checkIn >= today).length,
+        upcomingArrivals: activeBookings.filter((booking) => booking.checkIn >= todayStart).length,
         newReservations,
         liveProperties: counts.ACTIVE || 0,
         grossBookingValue: primary.gross,
@@ -350,6 +433,31 @@ exports.getDashboard = catchAsync(async (req, res) => {
       },
       recentBookings: bookings.slice(0, 5).map(serializeStayBooking),
       topProperties,
+      happeningToday: dashboard.buildHappeningToday({
+        bookings: operationalBookings,
+        unrepliedReviews,
+        now,
+      }),
+      properties: dashboard.buildOperationsProperties({
+        properties: rows,
+        bookings: operationalBookings,
+        unreadByProperty,
+        now,
+      }),
+      performance: dashboard.buildPerformance({
+        properties: rows,
+        bookings: performanceBookings,
+        previousBookings,
+        reviews,
+        period,
+        comparison,
+        bounds,
+        previousRange,
+        now,
+      }),
+      settings: {
+        properties: dashboard.buildSettingsProperties(rows),
+      },
     },
   });
 });

@@ -79,11 +79,15 @@ router.post('/conversations/:id/messages', requireTeamPermission('chat.respond')
 router.patch('/conversations/:id/read', requireTeamPermission('chat.view'), assertStayConversation, chatController.markAsRead);
 router.delete('/conversations/:id', requireTeamPermission('chat.respond'), assertStayConversation, chatController.deleteConversation);
 router.post('/chat/upload', requireTeamPermission('chat.respond'), uploadChatImage, chatController.uploadImage);
+// The Stays composer posts to /upload; keep the shared controller's canonical
+// /chat/upload path as an alias so older clients keep working.
+router.post('/upload', requireTeamPermission('chat.respond'), uploadChatImage, chatController.uploadImage);
 
 // Stays-only notifications. The by-ID operations receive domain=STAYS too, so
 // a tour notification id can never be marked read or deleted from this bell.
 router.get('/notifications', staysDomain, notificationController.getNotifications);
 router.patch('/notifications/mark-all-read', staysDomain, notificationController.markAllAsRead);
+router.delete('/notifications', staysDomain, notificationController.deleteAll);
 router.patch('/notifications/:id/read', staysDomain, notificationController.markAsRead);
 router.delete('/notifications/:id', staysDomain, notificationController.deleteNotification);
 

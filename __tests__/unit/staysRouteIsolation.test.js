@@ -45,3 +45,23 @@ describe('Stays by-ID conversation isolation', () => {
     expect(next).toHaveBeenCalledWith();
   });
 });
+
+describe('Stays router surface', () => {
+  const routes = router.stack
+    .filter((layer) => layer.route)
+    .map((layer) => ({ path: layer.route.path, methods: layer.route.methods }));
+
+  it('exposes both chat upload paths', () => {
+    expect(routes).toEqual(expect.arrayContaining([
+      { path: '/chat/upload', methods: expect.objectContaining({ post: true }) },
+      { path: '/upload', methods: expect.objectContaining({ post: true }) },
+    ]));
+  });
+
+  it('exposes a bulk notification delete alongside the by-id delete', () => {
+    expect(routes).toEqual(expect.arrayContaining([
+      { path: '/notifications', methods: expect.objectContaining({ delete: true }) },
+      { path: '/notifications/:id', methods: expect.objectContaining({ delete: true }) },
+    ]));
+  });
+});

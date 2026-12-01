@@ -35,6 +35,7 @@ const {
   markNotificationAsRead,
   markAllNotificationsAsRead,
   deleteNotification,
+  deleteAllNotifications,
   sendBulkNotifications,
   cleanupOldNotifications,
   getNotificationStats,
@@ -365,6 +366,31 @@ describe('deleteNotification', () => {
   it('handles error gracefully', async () => {
     prisma.notification.deleteMany.mockRejectedValue(new Error('DB error'));
     const result = await deleteNotification('n1', 'u-1');
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('deleteAllNotifications', () => {
+  it('deletes the domain and reports the count', async () => {
+    prisma.notification.deleteMany.mockResolvedValue({ count: 7 });
+    const result = await deleteAllNotifications('u-1', 'STAYS');
+    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1', domain: 'STAYS' },
+    });
+    expect(result).toEqual({ success: true, count: 7 });
+  });
+
+  it('excludes Stays rows when no domain is supplied', async () => {
+    prisma.notification.deleteMany.mockResolvedValue({ count: 2 });
+    await deleteAllNotifications('u-1');
+    expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1', domain: { not: 'STAYS' } },
+    });
+  });
+
+  it('handles error gracefully', async () => {
+    prisma.notification.deleteMany.mockRejectedValue(new Error('DB error'));
+    const result = await deleteAllNotifications('u-1', 'STAYS');
     expect(result.success).toBe(false);
   });
 });

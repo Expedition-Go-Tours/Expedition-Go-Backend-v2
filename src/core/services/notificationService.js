@@ -454,6 +454,29 @@ async function deleteNotification(notificationId, userId, domain = null) {
 }
 
 /**
+ * Delete every notification for one user within a product domain.
+ *
+ * The Stays bell uses this for "clear all" so the page does not fan out one
+ * DELETE per row. Without a domain the default matches the other reads and
+ * writes and leaves Stays notifications untouched.
+ */
+async function deleteAllNotifications(userId, domain = null) {
+  try {
+    const result = await prisma.notification.deleteMany({
+      where: {
+        userId,
+        domain: domain || { not: 'STAYS' },
+      },
+    });
+
+    return { success: true, count: result.count };
+  } catch (error) {
+    console.error('❌ Delete all notifications failed:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
  * Send bulk notifications to multiple users
  */
 async function sendBulkNotifications(notifications) {
@@ -559,6 +582,7 @@ module.exports = {
   markNotificationAsRead,
   markAllNotificationsAsRead,
   deleteNotification,
+  deleteAllNotifications,
   sendBulkNotifications,
   cleanupOldNotifications,
   getNotificationStats

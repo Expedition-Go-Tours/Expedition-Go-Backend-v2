@@ -3,6 +3,7 @@ jest.mock('../../src/core/services/notificationService', () => ({
   markNotificationAsRead: jest.fn(),
   markAllNotificationsAsRead: jest.fn(),
   deleteNotification: jest.fn(),
+  deleteAllNotifications: jest.fn(),
 }));
 
 const notifService = require('../../src/core/services/notificationService');
@@ -26,6 +27,7 @@ describe('notificationController', () => {
     notifService.markNotificationAsRead.mockResolvedValue({ success: true });
     notifService.markAllNotificationsAsRead.mockResolvedValue({ success: true, count: 3 });
     notifService.deleteNotification.mockResolvedValue({ success: true });
+    notifService.deleteAllNotifications.mockResolvedValue({ success: true, count: 4 });
   });
 
   // ============================
@@ -85,6 +87,25 @@ describe('notificationController', () => {
     it('returns 500 on failure', async () => {
       notifService.markAllNotificationsAsRead.mockResolvedValue({ success: false, error: 'Failed' });
       await controller.markAllAsRead(req, res, next);
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
+    });
+  });
+
+  // ============================
+  // deleteAll
+  // ============================
+  describe('deleteAll', () => {
+    it('deletes every notification in the requested domain', async () => {
+      req.query = { domain: 'stays' };
+      await controller.deleteAll(req, res, next);
+      expect(notifService.deleteAllNotifications).toHaveBeenCalledWith('u-1', 'STAYS');
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ status: 'success', data: { deleted: 4 } });
+    });
+
+    it('returns 500 on failure', async () => {
+      notifService.deleteAllNotifications.mockResolvedValue({ success: false, error: 'Failed' });
+      await controller.deleteAll(req, res, next);
       expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 500 }));
     });
   });

@@ -13,7 +13,8 @@ const {
   getUserNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
-  deleteNotification
+  deleteNotification,
+  deleteAllNotifications
 } = require('../services/notificationService');
 const { parseProductDomain } = require('../services/productDomain');
 
@@ -86,6 +87,25 @@ exports.markAllAsRead = catchAsync(async (req, res, next) => {
   res.status(200).json({
     status: 'success',
     message: `${result.count} notifications marked as read`
+  });
+});
+
+/**
+ * Delete every notification in the requested product domain.
+ */
+exports.deleteAll = catchAsync(async (req, res, next) => {
+  const userId = req.user.id;
+  const domain = parseProductDomain(req.query.domain);
+
+  const result = await deleteAllNotifications(userId, domain);
+
+  if (!result.success) {
+    return next(new AppError(result.error, 500));
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: { deleted: result.count },
   });
 });
 

@@ -25,6 +25,7 @@ jest.mock('../../src/core/services/prismaClient', () => ({
     findFirst: jest.fn(),
     update: jest.fn(),
     aggregate: jest.fn(),
+    count: jest.fn(),
   },
   stayOffer: {
     findMany: jest.fn(),
@@ -133,6 +134,8 @@ describe('staysController endpoints', () => {
     res = makeRes();
     next = jest.fn();
     prisma.stayBooking.findMany.mockResolvedValue([]);
+    prisma.stayReview.findMany.mockResolvedValue([]);
+    prisma.stayReview.count.mockResolvedValue(0);
     prisma.conversation.findMany.mockResolvedValue([]);
     prisma.message.count.mockResolvedValue(0);
   });
@@ -175,6 +178,183 @@ describe('staysController endpoints', () => {
         actionRequired: expect.objectContaining({ messagesAwaitingReply: 4 }),
       }),
     }));
+  });
+
+  it('returns the full operations, performance and settings dashboard blocks', async () => {
+    const today = new Date();
+    const day = (offset) => {
+      const date = new Date(Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate() + offset,
+      ));
+      return date;
+    };
+
+    const property = row({
+      id: 'sp-1',
+      status: 'ACTIVE',
+      city: 'Accra',
+      data: {
+        photos: ['https://img.example/cover.jpg'],
+        rooms: [{ id: 'r1' }],
+        ratePlans: [{ id: 'plan-1', minStay: 3 }],
+        description: 'Sea view hotel',
+        facilities: ['wifi', 'pool', 'parking', 'bar'],
+        address: '1 Beach Road',
+        city: 'Accra',
+        region: 'Greater Accra',
+        checkin: '14:00',
+        checkout: '11:00',
+        cancellation: 'Flexible',
+        hostProfile: { property: { included: true } },
+        maxGuests: 2,
+        bathrooms: 1,
+        services: { breakfast: 'Yes', parking: 'No' },
+        promotion: true,
+      },
+    });
+
+    const stayBooking = (overrides = {}) => ({
+      id: 'sb-1',
+      bookingNumber: 'TRG-S-1',
+      supplierId: 'sup-1',
+      propertyId: 'sp-1',
+      property: { id: 'sp-1', name: 'Akwaaba Coast Hotel' },
+      roomId: 'r1',
+      roomName: 'Deluxe King Room',
+      ratePlanId: 'plan-1',
+      ratePlanName: 'Standard rate',
+      guestName: 'Ama Mensah',
+      guestEmail: 'ama@example.com',
+      guestPhone: '+233200000000',
+      checkIn: day(0),
+      checkOut: day(2),
+      nights: 2,
+      guests: 2,
+      amount: 200,
+      currency: 'GHS',
+      status: 'CONFIRMED',
+      paymentStatus: 'PENDING',
+      cancellationReason: null,
+      cancellationNote: null,
+      refundAmount: null,
+      countsTowardRate: null,
+      specialRequests: '',
+      createdAt: day(-3),
+      updatedAt: day(-1),
+      ...overrides,
+    });
+
+    prisma.stayProperty.findMany.mockResolvedValue([property]);
+    prisma.stayBooking.findMany.mockResolvedValue([
+      stayBooking({ id: 'sb-1' }),
+      stayBooking({
+        id: 'sb-2',
+        status: 'CANCELLED',
+        amount: 100,
+        createdAt: day(-3),
+        updatedAt: day(0),
+      }),
+      stayBooking({
+        id: 'sb-3',
+        status: 'COMPLETED',
+        checkIn: day(-3),
+        checkOut: day(0),
+        nights: 3,
+        amount: 300,
+        createdAt: day(-10),
+      }),
+      stayBooking({
+        id: 'sb-4',
+        checkIn: day(1),
+        checkOut: day(3),
+        amount: 150,
+        createdAt: day(0),
+      }),
+    ]);
+    prisma.stayReview.findMany.mockResolvedValue([
+      { propertyId: 'sp-1', rating: 4, createdAt: day(0) },
+    ]);
+    prisma.stayReview.count.mockResolvedValue(2);
+    prisma.conversation.findMany.mockResolvedValue([
+      { id: 'c-1', type: 'SUPPLIER_CUSTOMER', propertyId: 'sp-1', participants: [{ lastReadAt: new Date(0) }] },
+      { id: 'c-2', type: 'SUPPLIER_ADMIN', propertyId: 'sp-1', participants: [{ lastReadAt: new Date(0) }] },
+      { id: 'c-3', type: 'SUPPLIER_CUSTOMER', propertyId: null, participants: [{ lastReadAt: new Date(0) }] },
+    ]);
+    prisma.message.count
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(1);
+
+    req.query = { period: 'last-7-days', compare: 'previous-period' };
+
+    await controller.getDashboard(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const payload = res.json.mock.calls[0][0].data;
+
+    expect(payload.happeningToday).toEqual({
+      reservations: 1,
+      arrivals: 1,
+      departures: 1,
+      reviews: 2,
+      cancellations: 1,
+    });
+    expect(payload.properties[0]).toMatchObject({
+      id: 'sp-1',
+      status: 'Live',
+      bookable: true,
+      city: 'Accra',
+      region: 'Greater Accra',
+      photo: 'https://img.example/cover.jpg',
+      arrivalsNext48h: 2,
+      departuresNext48h: 1,
+      guestMessages: 3,
+      supportMessages: 2,
+    });
+    expect(payload.performance.period).toMatchObject({
+      key: 'last-7-days',
+      label: 'Last 7 days',
+    });
+    expect(payload.performance.comparison).toMatchObject({
+      key: 'previous-period',
+      label: 'Previous period',
+    });
+    expect(payload.performance.summary).toMatchObject({
+      bookedAvgDailyRate: 100,
+      stayedAvgDailyRate: 100,
+      cancellationRate: 33.3,
+      stayedRoomNights: 3,
+      stayedEarnings: 300,
+      avgLengthOfStay: 2.5,
+      openProperties: 1,
+      totalProperties: 1,
+    });
+    expect(payload.performance.previous).toBeDefined();
+    expect(payload.performance.properties[0]).toMatchObject({
+      id: 'sp-1',
+      reservations: 2,
+      cancellations: 1,
+      noShows: 0,
+      bookedRoomNights: 5,
+      bookedEarnings: 500,
+      stayedRoomNights: 3,
+      stayedEarnings: 300,
+      bookable: true,
+      reviewScore: 8,
+      reviewCount: 1,
+    });
+    expect(payload.settings.properties[0]).toMatchObject({
+      id: 'sp-1',
+      minimumStay: 3,
+      rewardsEligible: true,
+      preferredEligible: false,
+      localRates: false,
+      mobileRates: false,
+      listingScore: expect.any(Number),
+    });
+    expect(payload.settings.properties[0].listingScore).toBeGreaterThan(0);
   });
 
   it('creates a draft with defaults and ignores protected fields', async () => {
