@@ -1107,6 +1107,7 @@ module.exports = {
   toPublicVenue,
   toPublicReview,
   toFeedReview,
+  offerInclude,
   offerWindowFilter,
   isPublicOffer,
   offerValidUntil,

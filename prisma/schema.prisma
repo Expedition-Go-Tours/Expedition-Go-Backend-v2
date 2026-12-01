@@ -562,6 +562,7 @@ model User {
   restaurantVenueClaims        RestaurantVenueClaim[]
   restaurantVenueMemberships    RestaurantVenueMember[]
   restaurantVenueResponses     RestaurantVenueReviewResponse[]
+  restaurantWishlistItems      RestaurantWishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -599,6 +600,24 @@ model WishlistItem {
   @@index([addedAt]) // Admin activity feed
   @@index([tourId])
   @@index([lastPriceAlertAt])
+}
+
+// Restaurant wishlist. The restaurant vertical shares the traveller's one
+// wishlist — this table is the venue-shaped half of it, mirroring WishlistItem
+// above: one row per (user, venue), real added-at timestamps for ordering, and
+// cascade cleanup when either side goes. No price baseline: restaurant cards
+// never show a price, so there is nothing to alert a drop on.
+model RestaurantWishlistItem {
+  id      String          @id @default(cuid())
+  userId  String
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venueId String
+  venue   RestaurantVenue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  addedAt DateTime        @default(now())
+
+  @@unique([userId, venueId])
+  @@index([userId, addedAt])
+  @@index([venueId])
 }
 
 // A shareable, revocable link to a customer's wishlist.
@@ -4013,6 +4032,7 @@ model RestaurantVenue {
   menus           RestaurantMenu[]
   reviewResponses RestaurantVenueReviewResponse[]
   invites         RestaurantVenueInvite[]
+  wishlistItems   RestaurantWishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -20,6 +20,11 @@ const { logActivity } = require('../services/auditLogger');
 const { invalidateUserCache } = require('../../../middleware/authMiddleware');
 const { getStripe, ensureStripeCustomer } = require('../services/stripeHelpers');
 const redis = require('../services/redisClient');
+const {
+  toPublicVenue,
+  offerInclude,
+  BRANDS: RESTAURANT_BRANDS,
+} = require('../services/restaurantVenueService');
 
 const PM_CACHE_TTL = 30; // seconds — payment methods list cache
 
@@ -222,6 +227,49 @@ const WISHLIST_TOUR_SELECT = {
   }
 };
 
+// ── Restaurant wishlist ─────────────────────────────────────────────────────
+//
+// The traveller has ONE wishlist; this is the venue-shaped half of it. Rows go
+// out through the same DTO the restaurant rails read (toPublicVenue), so a
+// saved venue renders exactly like the card it was saved from.
+
+// A venue is only visible through an ACTIVE per-brand listing (the same rule
+// restaurantVenueService applies to lists). The wishlist is account-scoped and
+// shared across storefronts, so the filter is brand-agnostic: any active
+// listing keeps the venue alive in the owner's list.
+const RESTAURANT_WISHLIST_VENUE_WHERE = {
+  status: 'ACTIVE',
+  listings: { some: { isActive: true } },
+};
+
+function restaurantWishlistBrand(req) {
+  const brand = String(req.query?.brand || 'ghana');
+  return RESTAURANT_BRANDS.includes(brand) ? brand : 'ghana';
+}
+
+function restaurantWishlistVenueInclude(brand) {
+  return {
+    listings: {
+      where: { brand },
+      select: { isFeatured: true, displayOrder: true },
+    },
+    offers: offerInclude(brand),
+  };
+}
+
+/** Saved venues shaped exactly like /restaurant-venues rows, newest first. */
+async function restaurantWishlistRows(userId, brand) {
+  const items = await prisma.restaurantWishlistItem.findMany({
+    where: { userId, venue: RESTAURANT_WISHLIST_VENUE_WHERE },
+    orderBy: { addedAt: 'desc' },
+    include: { venue: { include: restaurantWishlistVenueInclude(brand) } },
+  });
+
+  return items
+    .filter((i) => i.venue)
+    .map((i) => ({ ...toPublicVenue(i.venue, { brand }), addedAt: i.addedAt }));
+}
+
 exports.getWishlist = catchAsync(async (req, res, next) => {
   const items = await prisma.wishlistItem.findMany({
     where: {
@@ -236,10 +284,14 @@ exports.getWishlist = catchAsync(async (req, res, next) => {
     .filter((i) => i.tour)
     .map((i) => ({ ...i.tour, addedAt: i.addedAt }));
 
+  // Additive: `data.restaurants` is the venue-shaped half of the same
+  // wishlist. Clients that only know tours keep reading `data.tours`.
+  const restaurants = await restaurantWishlistRows(req.user.id, restaurantWishlistBrand(req));
+
   res.status(200).json({
     status: 'success',
-    results: tours.length,
-    data: { tours }
+    results: tours.length + restaurants.length,
+    data: { tours, restaurants }
   });
 });
 
@@ -340,6 +392,61 @@ exports.toggleWishlist = catchAsync(async (req, res, next) => {
   res.status(200).json({
     status: 'success',
     data: { isWishlisted: true }
+  });
+});
+
+exports.addRestaurantWishlist = catchAsync(async (req, res, next) => {
+  const { venueId } = req.params;
+
+  const venue = await prisma.restaurantVenue.findFirst({
+    where: { id: venueId, ...RESTAURANT_WISHLIST_VENUE_WHERE },
+    select: { id: true },
+  });
+  if (!venue) return next(new AppError('Restaurant not found', 404));
+
+  const existing = await prisma.restaurantWishlistItem.findUnique({
+    where: { userId_venueId: { userId: req.user.id, venueId } },
+    select: { id: true },
+  });
+  if (!existing) {
+    await prisma.restaurantWishlistItem.create({ data: { userId: req.user.id, venueId } });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'user.restaurant_wishlist_added',
+      resource: 'User',
+      resourceId: req.user.id,
+      metadata: { venueId }
+    });
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: { isWishlisted: true }
+  });
+});
+
+// Idempotent like removeWishlist: removing something that is already gone is
+// not an error, so a replayed delete never surfaces a failure to the client.
+exports.removeRestaurantWishlist = catchAsync(async (req, res, next) => {
+  const { venueId } = req.params;
+
+  const deleted = await prisma.restaurantWishlistItem.deleteMany({
+    where: { userId: req.user.id, venueId },
+  });
+  if (deleted.count > 0) {
+    await logActivity({
+      userId: req.user.id,
+      action: 'user.restaurant_wishlist_removed',
+      resource: 'User',
+      resourceId: req.user.id,
+      metadata: { venueId }
+    });
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: { isWishlisted: false }
   });
 });
 

@@ -2,6 +2,8 @@ jest.mock('../../src/core/services/prismaClient', () => ({
   user: { findUnique: jest.fn(), update: jest.fn(), create: jest.fn(), delete: jest.fn() },
   tour: { findUnique: jest.fn(), findMany: jest.fn(), findFirst: jest.fn() },
   wishlistItem: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
+  restaurantWishlistItem: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
+  restaurantVenue: { findFirst: jest.fn() },
   media: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
 }));
 
@@ -35,6 +37,47 @@ describe('userController', () => {
     createdAt: new Date(),
   };
 
+  // A venue row as the wishlist read path loads it: every scalar field
+  // toPublicVenue() reads, plus the listings/offers includes.
+  const mockVenueRow = (over = {}) => ({
+    id: 'v1',
+    slug: 'vixies',
+    name: "Vixie's Delicacies",
+    status: 'ACTIVE',
+    city: 'Accra',
+    region: 'Greater Accra',
+    country: 'Ghana',
+    neighbourhood: 'Dzorwulu',
+    addressLine: '2 Odotei Tsui Avenue',
+    latitude: 5.5,
+    longitude: -0.2,
+    cuisines: ['ghanaian'],
+    dietary: [],
+    priceBand: 2,
+    amenities: [],
+    hours: null,
+    timezone: 'Africa/Accra',
+    phone: null,
+    website: null,
+    photos: ['a.jpg'],
+    coverPhoto: 'a.jpg',
+    averageRating: 4.6,
+    reviewCount: 21,
+    recentRating: 4.8,
+    recentReviewCount: 5,
+    highDemand: true,
+    externalSource: null,
+    externalRating: null,
+    externalReviewCount: 0,
+    verifiedReviewCount: 3,
+    distribution: null,
+    rankInCity: 1,
+    cityVenueCount: 12,
+    listings: [{ isFeatured: true, displayOrder: 1 }],
+    offers: [],
+    ...over,
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     req = { query: {}, params: {}, body: {}, user: { id: 'u-1', ...mockUser }, file: null };
@@ -45,6 +88,7 @@ describe('userController', () => {
     prisma.user.update.mockResolvedValue(mockUser);
     prisma.user.create.mockResolvedValue(mockUser);
     prisma.user.delete.mockResolvedValue(mockUser);
+    prisma.restaurantWishlistItem.findMany.mockResolvedValue([]);
     deleteCloudinaryImage.mockResolvedValue();
     logActivity.mockResolvedValue();
     cloudinaryUrl.mockImplementation((url, size) => `https://cdn.example.com/${size}/${url}`);
@@ -202,6 +246,61 @@ describe('userController', () => {
       expect(body.results).toBe(2);
       expect(body.data.tours[0]).toEqual(expect.objectContaining({ id: 't1', addedAt: added1 }));
       expect(body.data.tours[1]).toEqual(expect.objectContaining({ id: 't2', addedAt: added2 }));
+      expect(body.data.restaurants).toEqual([]);
+    });
+
+    it('returns saved restaurants shaped like venue rows, newest first', async () => {
+      const addedAt = new Date('2026-01-02T10:00:00Z');
+      prisma.wishlistItem.findMany.mockResolvedValue([]);
+      prisma.restaurantWishlistItem.findMany.mockResolvedValue([
+        { id: 'rwi1', addedAt, venue: mockVenueRow() },
+      ]);
+
+      await controller.getWishlist(req, res, next);
+
+      expect(prisma.restaurantWishlistItem.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'u-1', venue: expect.objectContaining({ status: 'ACTIVE' }) },
+          orderBy: { addedAt: 'desc' },
+        })
+      );
+      const body = res.json.mock.calls[0][0];
+      expect(body.results).toBe(1);
+      expect(body.data.restaurants[0]).toEqual(expect.objectContaining({
+        id: 'v1',
+        slug: 'vixies',
+        name: "Vixie's Delicacies",
+        highDemand: true,
+        addedAt,
+      }));
+    });
+
+    it('counts tours and restaurants together in results', async () => {
+      prisma.wishlistItem.findMany.mockResolvedValue([
+        { id: 'wi1', addedAt: new Date(), tour: { id: 't1', title: 'Tour A', slug: 'tour-a', status: 'ACTIVE', coverPhoto: 'a.jpg', city: 'Accra', country: 'Ghana', averageRating: 4.5, reviewCount: 10, totalBookings: 50, schedulesAndPricing: {}, productContent: {}, bookingAndTickets: {}, supplier: null } },
+      ]);
+      prisma.restaurantWishlistItem.findMany.mockResolvedValue([
+        { id: 'rwi1', addedAt: new Date(), venue: mockVenueRow() },
+      ]);
+
+      await controller.getWishlist(req, res, next);
+
+      const body = res.json.mock.calls[0][0];
+      expect(body.results).toBe(2);
+      expect(body.data.tours).toHaveLength(1);
+      expect(body.data.restaurants).toHaveLength(1);
+    });
+
+    it('drops saved restaurants whose venue is missing', async () => {
+      prisma.wishlistItem.findMany.mockResolvedValue([]);
+      prisma.restaurantWishlistItem.findMany.mockResolvedValue([
+        { id: 'rwi1', addedAt: new Date(), venue: null },
+      ]);
+
+      await controller.getWishlist(req, res, next);
+
+      const body = res.json.mock.calls[0][0];
+      expect(body.data.restaurants).toEqual([]);
     });
 
     it('returns empty array when wishlist is empty', async () => {
@@ -212,7 +311,7 @@ describe('userController', () => {
       expect(res.json).toHaveBeenCalledWith({
         status: 'success',
         results: 0,
-        data: { tours: [] }
+        data: { tours: [], restaurants: [] }
       });
     });
 
@@ -226,6 +325,98 @@ describe('userController', () => {
       const body = res.json.mock.calls[0][0];
       expect(body.data.tours).toEqual([]);
       expect(body.results).toBe(0);
+    });
+  });
+
+  // ============================
+  // restaurant wishlist
+  // ============================
+  describe('addRestaurantWishlist', () => {
+    it('adds a live venue to the wishlist', async () => {
+      req.params = { venueId: 'v1' };
+      prisma.restaurantVenue.findFirst.mockResolvedValue({ id: 'v1' });
+      prisma.restaurantWishlistItem.findUnique.mockResolvedValue(null);
+      prisma.restaurantWishlistItem.create.mockResolvedValue({ id: 'rwi1' });
+
+      await controller.addRestaurantWishlist(req, res, next);
+
+      expect(prisma.restaurantVenue.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ id: 'v1', status: 'ACTIVE' }),
+        })
+      );
+      expect(prisma.restaurantWishlistItem.create).toHaveBeenCalledWith({
+        data: { userId: 'u-1', venueId: 'v1' },
+      });
+      expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'user.restaurant_wishlist_added',
+        metadata: { venueId: 'v1' },
+      }));
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        status: 'success',
+        data: { isWishlisted: true },
+      });
+    });
+
+    it('404s when no live venue matches', async () => {
+      req.params = { venueId: 'gone' };
+      prisma.restaurantVenue.findFirst.mockResolvedValue(null);
+
+      await controller.addRestaurantWishlist(req, res, next);
+
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
+      expect(prisma.restaurantWishlistItem.create).not.toHaveBeenCalled();
+    });
+
+    it('is idempotent when the venue is already saved', async () => {
+      req.params = { venueId: 'v1' };
+      prisma.restaurantVenue.findFirst.mockResolvedValue({ id: 'v1' });
+      prisma.restaurantWishlistItem.findUnique.mockResolvedValue({ id: 'rwi1' });
+
+      await controller.addRestaurantWishlist(req, res, next);
+
+      expect(prisma.restaurantWishlistItem.create).not.toHaveBeenCalled();
+      expect(logActivity).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith({
+        status: 'success',
+        data: { isWishlisted: true },
+      });
+    });
+  });
+
+  describe('removeRestaurantWishlist', () => {
+    it('removes a saved venue and logs it', async () => {
+      req.params = { venueId: 'v1' };
+      prisma.restaurantWishlistItem.deleteMany.mockResolvedValue({ count: 1 });
+
+      await controller.removeRestaurantWishlist(req, res, next);
+
+      expect(prisma.restaurantWishlistItem.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u-1', venueId: 'v1' },
+      });
+      expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+        action: 'user.restaurant_wishlist_removed',
+        metadata: { venueId: 'v1' },
+      }));
+      expect(res.json).toHaveBeenCalledWith({
+        status: 'success',
+        data: { isWishlisted: false },
+      });
+    });
+
+    it('succeeds without logging when the item is already gone', async () => {
+      req.params = { venueId: 'v1' };
+      prisma.restaurantWishlistItem.deleteMany.mockResolvedValue({ count: 0 });
+
+      await controller.removeRestaurantWishlist(req, res, next);
+
+      expect(logActivity).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({
+        status: 'success',
+        data: { isWishlisted: false },
+      });
     });
   });
 

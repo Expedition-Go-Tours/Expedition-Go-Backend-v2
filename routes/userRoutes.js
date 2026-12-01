@@ -332,11 +332,12 @@ router.delete('/payment-methods/:id', userController.detachPaymentMethod);
  * @swagger
  * /users/wishlist:
  *   get:
- *     summary: Get user's wishlist with full tour details
+ *     summary: Get user's wishlist with full tour and restaurant details
  *     description: |
  *       Returns the authenticated user's wishlisted tours with full details
- *       (title, cover photo, location, rating, price, supplier info).
- *       Tours are returned in the order they were added to the wishlist.
+ *       (title, cover photo, location, rating, price, supplier info) and the
+ *       restaurant half of the same wishlist (`data.restaurants`, shaped like
+ *       the /restaurant-venues rows). Both are newest-first.
  *     tags: [Users]
  *     security:
  *       - bearerAuth: []
@@ -414,6 +415,55 @@ router.get('/wishlist', userController.getWishlist);
  *         $ref: '#/components/responses/UnauthorizedError'
  */
 router.get('/wishlist', userController.getWishlist);
+
+/**
+ * @swagger
+ * /users/wishlist/restaurants/{venueId}:
+ *   post:
+ *     summary: Add a restaurant to the wishlist
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - name: venueId
+ *         in: path
+ *         required: true
+ *         description: Restaurant venue ID to add
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Restaurant added to wishlist
+ *       404:
+ *         description: No live restaurant venue with that ID
+ *       401:
+ *         $ref: '#/components/responses/UnauthorizedError'
+ *   delete:
+ *     summary: Remove a restaurant from the wishlist
+ *     description: Idempotent — removing an item that is already gone succeeds.
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - name: venueId
+ *         in: path
+ *         required: true
+ *         description: Restaurant venue ID to remove
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Restaurant removed from wishlist
+ *       401:
+ *         $ref: '#/components/responses/UnauthorizedError'
+ */
+
+// Restaurant wishlist — the venue-shaped half of the same list. Registered
+// before /wishlist/:tourId so the literal `restaurants` segment can never be
+// swallowed as a tour id.
+router.post('/wishlist/restaurants/:venueId', userController.addRestaurantWishlist);
+router.delete('/wishlist/restaurants/:venueId', userController.removeRestaurantWishlist);
+
 router.post('/wishlist/:tourId', userController.addWishlist);
 router.patch('/wishlist/:tourId', userController.toggleWishlist);
 router.delete('/wishlist/:tourId', userController.removeWishlist);

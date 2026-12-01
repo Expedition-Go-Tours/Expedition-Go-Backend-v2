@@ -44,6 +44,11 @@ const { salesBookingCancelled } = require('./services/channelEmbeds');
 
 const { getBrand, eventNamespaceForSource } = require('../../config/brands');
 const { isEnabled } = require('./services/featureFlags');
+const {
+  toPublicVenue,
+  offerInclude,
+  BRANDS: RESTAURANT_BRANDS,
+} = require('./services/restaurantVenueService');
 function makeStorefrontController(brandKey) {
   const BRAND = getBrand(brandKey);
 
@@ -2690,10 +2695,37 @@ controller.getSharedWishlist = catchAsync(async (req, res, next) => {
     .filter((i) => i.tour)
     .map((i) => ({ ...transformForListing(i.tour), addedAt: i.addedAt }));
 
+  // The shared list carries the whole wishlist: tours above, restaurants
+  // here. Same visibility rule as the owner's list — an ACTIVE venue behind
+  // any active brand listing — shaped with the share link's brand so offers
+  // match what that storefront would show.
+  const brand = RESTAURANT_BRANDS.includes(brandKey) ? brandKey : 'ghana';
+  const ownedRestaurants = await prisma.restaurantWishlistItem.findMany({
+    where: {
+      userId: share.userId,
+      venue: { status: 'ACTIVE', listings: { some: { isActive: true } } },
+    },
+    orderBy: { addedAt: 'desc' },
+    include: {
+      venue: {
+        include: {
+          listings: {
+            where: { brand },
+            select: { isFeatured: true, displayOrder: true },
+          },
+          offers: offerInclude(brand),
+        },
+      },
+    },
+  });
+  const restaurants = ownedRestaurants
+    .filter((i) => i.venue)
+    .map((i) => ({ ...toPublicVenue(i.venue, { brand }), addedAt: i.addedAt }));
+
   res.status(200).json({
     status: 'success',
-    results: tours.length,
-    data: { tours },
+    results: tours.length + restaurants.length,
+    data: { tours, restaurants },
   });
 });
 
