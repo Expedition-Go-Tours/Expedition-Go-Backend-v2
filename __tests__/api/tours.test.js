@@ -134,9 +134,16 @@ describeDb('GET /api/tours', () => {
     expect(tour.supplier).toMatchObject({
       id: expect.any(String),
       name: expect.any(String),
-      supplierType: expect.any(String),
       verified: expect.any(Boolean),
     });
+    // The handler coalesces a missing profile type to null, and the storefront
+    // types the field as `string | null`. Requiring a string made this case
+    // depend on whichever sibling suite's supplier sorted in first: the seed
+    // and several fixtures legitimately have no supplierType.
+    expect(tour.supplier).toHaveProperty('supplierType');
+    expect(
+      tour.supplier.supplierType === null || typeof tour.supplier.supplierType === 'string',
+    ).toBe(true);
 
     // _count comes from the relation include; a wrong include shows up here.
     expect(tour._count).toMatchObject({
