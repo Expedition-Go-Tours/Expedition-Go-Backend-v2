@@ -244,6 +244,11 @@ exports.verifyBooking = catchAsync(async (req, res) => {
 /** POST /internal/sales/sales */
 exports.createSale = catchAsync(async (req, res) => {
   const person = actor(req);
+  // Recording is the agent's job. Managers and admins oversee the ledger; the
+  // BFF hides the action, and this check makes the rule true at the API too.
+  if (!person.roles.includes('AGENT')) {
+    throw new AppError('Only a sales agent can record a sale', 403);
+  }
   const body = req.body || {};
   const booking = await findBookingByReference(body.reference);
   if (!booking) throw new AppError('No booking matches that reference', 404);
