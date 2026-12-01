@@ -375,6 +375,16 @@ function buildWhere(query, person) {
     where.agentUid = query.agentUid.trim();
   }
 
+  if (typeof query.q === 'string' && query.q.trim()) {
+    const q = query.q.trim().slice(0, 100);
+    where.OR = [
+      { bookingNumber: { contains: q, mode: 'insensitive' } },
+      { customerName: { contains: q, mode: 'insensitive' } },
+      { agentName: { contains: q, mode: 'insensitive' } },
+      { tourTitle: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
   const date = parseDate(query.date);
   const from = parseDate(query.from);
   const to = parseDate(query.to);
@@ -589,46 +599,78 @@ exports.updateLink = catchAsync(async (req, res) => {
  * Balance = net earned - paid.
  */
 async function agentLedger(agentUid, fallbackName) {
-  const sales = await prisma.sale.findMany({
-    where: { agentUid, status: 'ACTIVE' },
-    include: SALE_INCLUDE,
-    orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
-  });
-  const payouts = await prisma.commissionPayout.findMany({
-    where: { agentUid },
-    orderBy: { paidAt: 'desc' },
-  });
+  const [sales, payouts] = await Promise.all([
+    prisma.sale.findMany({
+      where: { agentUid, status: 'ACTIVE' },
+      include: SALE_INCLUDE,
+      orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
+    }),
+    prisma.commissionPayout.findMany({
+      where: { agentUid },
+      orderBy: { paidAt: 'desc' },
+    }),
+  ]);
 
   const totals = {
     earned: 0,
     deductions: 0,
     net: 0,
     paid: 0,
-    balance: 0,
+    payable: 0,
     atRisk: 0,
+    pending: 0,
+    balance: 0,
     unset: 0,
   };
   const earnings = [];
   let agentName = fallbackName || '';
 
+  // Resolve the manager who set each commission; a bare uid is not readable in
+  // the UI, and "default" means it came from the agent's standing rate.
+  const setterUids = [
+    ...new Set(
+      sales
+        .map((sale) => sale.commissionSetByUid)
+        .filter((uid) => uid && uid !== 'default'),
+    ),
+  ];
+  const setters = setterUids.length
+    ? await prisma.user.findMany({
+        where: { firebaseUid: { in: setterUids } },
+        select: { firebaseUid: true, name: true },
+      })
+    : [];
+  const setterNames = new Map(setters.map((user) => [user.firebaseUid, user.name]));
+
   for (const sale of sales) {
     agentName = agentName || sale.agentName;
     const booking = sale.booking || {};
     const state = commissionState({ sale, booking });
-    if (state === 'UNSET') {
-      totals.unset += 1;
-      continue;
+    const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
+    const earned = hasCommission ? Number(sale.commissionAmount) : null;
+    const deduction = earned === null ? 0 : commissionDeduction({ sale, booking });
+    const net = earned === null ? null : netCommission({ sale, booking });
+
+    if (state === 'UNSET') totals.unset += 1;
+
+    if (earned !== null) {
+      if (state === 'NOT_ELIGIBLE') {
+        // Stored but not yet payable: the booking has not settled.
+        totals.pending += earned;
+      } else if (state === 'PAYABLE' || state === 'AT_RISK') {
+        totals.earned += earned;
+        totals.deductions += deduction;
+        totals.net += net;
+        if (state === 'PAYABLE') totals.payable += net;
+        if (state === 'AT_RISK') totals.atRisk += net;
+      }
     }
-    if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
 
-    const earned = Number(sale.commissionAmount || 0);
-    const deduction = commissionDeduction({ sale, booking });
-    const net = netCommission({ sale, booking });
-
-    totals.earned += earned;
-    totals.deductions += deduction;
-    totals.net += net;
-    if (state === 'AT_RISK') totals.atRisk += net;
+    const setBy = sale.commissionSetByUid
+      ? sale.commissionSetByUid === 'default'
+        ? 'Default rate'
+        : setterNames.get(sale.commissionSetByUid) || 'Manager'
+      : null;
 
     earnings.push({
       id: sale.id,
@@ -636,16 +678,22 @@ async function agentLedger(agentUid, fallbackName) {
       bookingDate: dateOnly(sale.bookingDate),
       amountUsd: money(sale.amountUsd),
       state,
-      earned: money(earned),
+      rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
+      baseUsd: money(sale.commissionBaseUsd),
+      earned: earned === null ? null : money(earned),
       deduction: money(deduction),
-      net: money(net),
+      net: net === null ? null : money(net),
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
+      setAt: sale.commissionSetAt || null,
+      setBy,
     });
   }
 
   for (const payout of payouts) totals.paid += Number(payout.amount);
-  totals.balance = roundMoney(totals.net - totals.paid);
+  // Only settled, still-live commission is payable. At-risk commission is held
+  // back until the refund/dispute resolves, and pending commission is not paid.
+  totals.balance = roundMoney(totals.payable - totals.paid);
 
   return {
     agentUid,
@@ -655,8 +703,10 @@ async function agentLedger(agentUid, fallbackName) {
       deductions: money(totals.deductions),
       net: money(totals.net),
       paid: money(totals.paid),
-      balance: money(totals.balance),
+      payable: money(totals.payable),
       atRisk: money(totals.atRisk),
+      pending: money(totals.pending),
+      balance: money(totals.balance),
       unset: totals.unset,
     },
     sales: earnings,
@@ -715,6 +765,7 @@ exports.createPayout = catchAsync(async (req, res) => {
           id: sale.id,
           bookingNumber: sale.bookingNumber,
           net: sale.net,
+          state: sale.state,
         })),
       },
       paidByUid: person.uid,
@@ -741,18 +792,14 @@ exports.commissionOverview = catchAsync(async (req, res) => {
   const person = actor(req);
   if (!isManager(person.roles)) throw new AppError('Managers only', 403);
 
-  const sales = await prisma.sale.findMany({
-    where: { status: 'ACTIVE' },
-    include: SALE_INCLUDE,
-  });
-  const grouped = await prisma.commissionPayout.groupBy({
-    by: ['agentUid'],
-    _sum: { amount: true },
-  });
+  const [sales, grouped] = await Promise.all([
+    prisma.sale.findMany({ where: { status: 'ACTIVE' }, include: SALE_INCLUDE }),
+    prisma.commissionPayout.groupBy({ by: ['agentUid'], _sum: { amount: true } }),
+  ]);
   const paidByAgent = new Map(grouped.map((row) => [row.agentUid, Number(row._sum.amount || 0)]));
 
   const agents = new Map();
-  for (const sale of sales) {
+  function rowFor(sale) {
     const key = sale.agentUid;
     if (!agents.has(key)) {
       agents.set(key, {
@@ -762,23 +809,40 @@ exports.commissionOverview = catchAsync(async (req, res) => {
         deductions: 0,
         net: 0,
         paid: paidByAgent.get(key) || 0,
-        balance: 0,
+        payable: 0,
         atRisk: 0,
+        pending: 0,
+        balance: 0,
         unset: 0,
       });
     }
-    const row = agents.get(key);
+    return agents.get(key);
+  }
+
+  for (const sale of sales) {
+    const row = rowFor(sale);
     const booking = sale.booking || {};
     const state = commissionState({ sale, booking });
+
     if (state === 'UNSET') {
       row.unset += 1;
       continue;
     }
+    if (sale.commissionAmount === null || sale.commissionAmount === undefined) continue;
+
+    const commission = Number(sale.commissionAmount);
+    if (state === 'NOT_ELIGIBLE') {
+      row.pending += commission;
+      continue;
+    }
     if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
-    row.earned += Number(sale.commissionAmount || 0);
+
+    const net = netCommission({ sale, booking });
+    row.earned += commission;
     row.deductions += commissionDeduction({ sale, booking });
-    row.net += netCommission({ sale, booking });
-    if (state === 'AT_RISK') row.atRisk += netCommission({ sale, booking });
+    row.net += net;
+    if (state === 'PAYABLE') row.payable += net;
+    if (state === 'AT_RISK') row.atRisk += net;
   }
 
   // Agents with payouts but no active sales still need their balance shown.
@@ -791,8 +855,10 @@ exports.commissionOverview = catchAsync(async (req, res) => {
       deductions: 0,
       net: 0,
       paid,
-      balance: 0,
+      payable: 0,
       atRisk: 0,
+      pending: 0,
+      balance: 0,
       unset: 0,
     });
   }
@@ -804,8 +870,11 @@ exports.commissionOverview = catchAsync(async (req, res) => {
       deductions: money(row.deductions),
       net: money(row.net),
       paid: money(row.paid),
-      balance: money(row.net - row.paid),
+      payable: money(row.payable),
       atRisk: money(row.atRisk),
+      pending: money(row.pending),
+      // Only settled, still-live commission can be paid out.
+      balance: money(roundMoney(row.payable - row.paid)),
     }))
     .sort((a, b) => Number(b.balance) - Number(a.balance));
 
@@ -881,22 +950,41 @@ exports.summary = catchAsync(async (req, res) => {
     commissionNet: 0,
     commissionPayable: 0,
     commissionAtRisk: 0,
+    commissionPending: 0,
     commissionUnset: 0,
+    salesUnset: 0,
+    salesAtRisk: 0,
+    salesUnpaid: 0,
   };
   const agents = new Map();
+  const tours = new Map();
+  const daily = new Map();
 
   for (const sale of sales) {
-    const state = commissionState({ sale, booking: sale.booking || {} });
+    const booking = sale.booking || {};
+    const state = commissionState({ sale, booking });
     const amount = Number(sale.amountUsd);
     const bookingAmount = Number(sale.bookingAmountUsd);
-    const commission = sale.commissionAmount === null ? 0 : Number(sale.commissionAmount);
-    const deduction = commissionDeduction({ sale, booking: sale.booking || {} });
-    const net = netCommission({ sale, booking: sale.booking || {} });
+    const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
+    const commission = hasCommission ? Number(sale.commissionAmount) : 0;
+    const deduction = commissionDeduction({ sale, booking });
+    const net = netCommission({ sale, booking });
 
     totals.salesCount += 1;
     totals.grossRecorded += amount;
     totals.bookingGross += bookingAmount;
     totals.variance += amount - bookingAmount;
+
+    if (state === 'UNSET') {
+      totals.commissionUnset += 1;
+      totals.salesUnset += 1;
+    }
+    if (state === 'NOT_ELIGIBLE') {
+      totals.salesUnpaid += 1;
+      if (hasCommission) totals.commissionPending += commission;
+    }
+    if (state === 'AT_RISK') totals.salesAtRisk += 1;
+
     if (state === 'PAYABLE' || state === 'AT_RISK') {
       totals.commissionEarned += commission;
       totals.commissionDeductions += deduction;
@@ -904,7 +992,6 @@ exports.summary = catchAsync(async (req, res) => {
     }
     if (state === 'PAYABLE') totals.commissionPayable += net;
     if (state === 'AT_RISK') totals.commissionAtRisk += net;
-    if (state === 'UNSET') totals.commissionUnset += 1;
 
     const key = sale.agentUid;
     if (!agents.has(key)) {
@@ -918,12 +1005,25 @@ exports.summary = catchAsync(async (req, res) => {
         commissionNet: 0,
         commissionPayable: 0,
         commissionAtRisk: 0,
+        commissionPending: 0,
         commissionUnset: 0,
+        salesUnset: 0,
+        salesAtRisk: 0,
+        salesUnpaid: 0,
       });
     }
     const row = agents.get(key);
     row.salesCount += 1;
     row.grossRecorded += amount;
+    if (state === 'UNSET') {
+      row.commissionUnset += 1;
+      row.salesUnset += 1;
+    }
+    if (state === 'NOT_ELIGIBLE') {
+      row.salesUnpaid += 1;
+      if (hasCommission) row.commissionPending += commission;
+    }
+    if (state === 'AT_RISK') row.salesAtRisk += 1;
     if (state === 'PAYABLE' || state === 'AT_RISK') {
       row.commissionEarned += commission;
       row.commissionDeductions += deduction;
@@ -931,7 +1031,24 @@ exports.summary = catchAsync(async (req, res) => {
     }
     if (state === 'PAYABLE') row.commissionPayable += net;
     if (state === 'AT_RISK') row.commissionAtRisk += net;
-    if (state === 'UNSET') row.commissionUnset += 1;
+
+    const tourTitle = sale.tourTitle || 'Tour';
+    if (!tours.has(tourTitle)) {
+      tours.set(tourTitle, { title: tourTitle, salesCount: 0, gross: 0, commissionNet: 0 });
+    }
+    const tour = tours.get(tourTitle);
+    tour.salesCount += 1;
+    tour.gross += amount;
+    if (state === 'PAYABLE' || state === 'AT_RISK') tour.commissionNet += net;
+
+    const day = dateOnly(sale.bookingDate);
+    if (day) {
+      if (!daily.has(day)) daily.set(day, { date: day, salesCount: 0, gross: 0, commissionNet: 0 });
+      const bucket = daily.get(day);
+      bucket.salesCount += 1;
+      bucket.gross += amount;
+      if (state === 'PAYABLE' || state === 'AT_RISK') bucket.commissionNet += net;
+    }
   }
 
   res.status(200).json({
@@ -947,7 +1064,11 @@ exports.summary = catchAsync(async (req, res) => {
         commissionNet: roundMoney(totals.commissionNet).toFixed(2),
         commissionPayable: roundMoney(totals.commissionPayable).toFixed(2),
         commissionAtRisk: roundMoney(totals.commissionAtRisk).toFixed(2),
+        commissionPending: roundMoney(totals.commissionPending).toFixed(2),
         commissionUnset: totals.commissionUnset,
+        salesUnset: totals.salesUnset,
+        salesAtRisk: totals.salesAtRisk,
+        salesUnpaid: totals.salesUnpaid,
       },
       byAgent: [...agents.values()]
         .map((row) => ({
@@ -958,8 +1079,26 @@ exports.summary = catchAsync(async (req, res) => {
           commissionNet: roundMoney(row.commissionNet).toFixed(2),
           commissionPayable: roundMoney(row.commissionPayable).toFixed(2),
           commissionAtRisk: roundMoney(row.commissionAtRisk).toFixed(2),
+          commissionPending: roundMoney(row.commissionPending).toFixed(2),
         }))
         .sort((a, b) => Number(b.grossRecorded) - Number(a.grossRecorded)),
+      topTours: [...tours.values()]
+        .map((tour) => ({
+          title: tour.title,
+          salesCount: tour.salesCount,
+          grossRecorded: roundMoney(tour.gross).toFixed(2),
+          commissionNet: roundMoney(tour.commissionNet).toFixed(2),
+        }))
+        .sort((a, b) => Number(b.grossRecorded) - Number(a.grossRecorded))
+        .slice(0, 8),
+      daily: [...daily.values()]
+        .map((bucket) => ({
+          date: bucket.date,
+          salesCount: bucket.salesCount,
+          grossRecorded: roundMoney(bucket.gross).toFixed(2),
+          commissionNet: roundMoney(bucket.commissionNet).toFixed(2),
+        }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
     },
   });
 });
