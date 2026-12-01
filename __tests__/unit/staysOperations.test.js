@@ -47,8 +47,13 @@ jest.mock('../../src/core/services/chatService', () => ({
   findOrCreateConversation: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock('../../src/core/services/auditLogger', () => ({
+  logActivity: jest.fn(() => Promise.resolve()),
+}));
+
 const prisma = require('../../src/core/services/prismaClient');
 const { enqueueNotification } = require('../../src/core/services/queue');
+const { logActivity } = require('../../src/core/services/auditLogger');
 const chatService = require('../../src/core/services/chatService');
 const bookings = require('../../src/brands/ghana/staysBookingsController');
 const offers = require('../../src/brands/ghana/staysOffersController');
@@ -545,6 +550,75 @@ describe('staysBookingsController', () => {
     expect(prisma.stayBooking.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sb-1' },
       data: { status: 'CONFIRMED' },
+    }));
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'BOOKING_STATUS_UPDATED',
+      domain: 'STAYS',
+    }));
+    expect(enqueueNotification).not.toHaveBeenCalledWith(expect.objectContaining({
+      type: 'BOOKING_CANCELLED',
+    }));
+    expect(logActivity).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('cancels a booking with a dedicated notification and audit timestamp', async () => {
+    prisma.stayBooking.findFirst.mockResolvedValue({ id: 'sb-1', status: 'CONFIRMED' });
+    prisma.stayBooking.update.mockResolvedValue(bookingRow({
+      status: 'CANCELLED',
+      cancellationReason: 'Supplier cancelled',
+      cancellationNote: 'Cancelled from the supplier dashboard',
+    }));
+
+    req.params = { id: 'sb-1' };
+    req.body = { status: 'Cancelled' };
+
+    await bookings.updateBookingStatus(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(prisma.stayBooking.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sb-1' },
+      data: expect.objectContaining({
+        status: 'CANCELLED',
+        cancellationReason: 'Supplier cancelled',
+        cancellationNote: 'Cancelled from the supplier dashboard',
+        countsTowardRate: true,
+      }),
+    }));
+
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'sup-1',
+      type: 'BOOKING_CANCELLED',
+      title: 'Reservation cancelled',
+      message: 'Reservation TRG-S-1 for Ama Mensah was cancelled.',
+      domain: 'STAYS',
+      data: expect.objectContaining({
+        bookingId: 'sb-1',
+        bookingNumber: 'TRG-S-1',
+        propertyName: 'Akwaaba Coast Hotel',
+      }),
+    }));
+    expect(enqueueNotification).not.toHaveBeenCalledWith(expect.objectContaining({
+      type: 'BOOKING_STATUS_UPDATED',
+    }));
+
+    expect(logActivity).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'stay_booking.cancelled',
+      resource: 'StayBooking',
+      resourceId: 'sb-1',
+      oldValues: { status: 'CONFIRMED' },
+      newValues: expect.objectContaining({
+        status: 'CANCELLED',
+        cancellationReason: 'Supplier cancelled',
+        cancelledAt: expect.any(String),
+      }),
+      metadata: expect.objectContaining({
+        source: 'supplier_dashboard',
+        domain: 'STAYS',
+        bookingNumber: 'TRG-S-1',
+        propertyName: 'Akwaaba Coast Hotel',
+        cancelledAt: expect.any(String),
+      }),
     }));
     expect(res.status).toHaveBeenCalledWith(200);
   });

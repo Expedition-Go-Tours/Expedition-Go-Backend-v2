@@ -12,6 +12,7 @@ const catchAsync = require('../../core/services/catchAsync');
 const { generateBookingNumber } = require('../../core/services/bookingHelpers');
 const { calculateCommission } = require('../../core/services/stripeHelpers');
 const { enqueueNotification } = require('../../core/services/queue');
+const { logActivity } = require('../../core/services/auditLogger');
 const chatService = require('../../core/services/chatService');
 const {
   BOOKING_TRANSITIONS,
@@ -999,6 +1000,8 @@ exports.updateBookingStatus = catchAsync(async (req, res) => {
     throw new AppError(`Cannot change a ${existing.status.toLowerCase()} booking to ${nextStatus.toLowerCase()}`, 400);
   }
 
+  const cancelledAt = nextStatus === 'CANCELLED' ? new Date() : null;
+
   const data = { status: nextStatus };
   if (nextStatus === 'CANCELLED') {
     data.cancellationReason = 'Supplier cancelled';
@@ -1015,13 +1018,47 @@ exports.updateBookingStatus = catchAsync(async (req, res) => {
     include: stayBookingInclude,
   });
 
-  enqueueStayNotification({
-    userId: supplierId,
-    type: 'BOOKING_STATUS_UPDATED',
-    title: 'Stay booking updated',
-    message: `${booking.guestName}'s booking is now ${displayBookingStatus(booking.status)}.`,
-    booking,
-  });
+  if (nextStatus === 'CANCELLED') {
+    const cancelledAtIso = cancelledAt.toISOString();
+
+    enqueueStayNotification({
+      userId: supplierId,
+      type: 'BOOKING_CANCELLED',
+      title: 'Reservation cancelled',
+      message: `Reservation ${booking.bookingNumber} for ${booking.guestName} was cancelled.`,
+      booking,
+    });
+
+    logActivity({
+      userId: req.user?.id || supplierId,
+      action: 'stay_booking.cancelled',
+      resource: 'StayBooking',
+      resourceId: booking.id,
+      oldValues: { status: existing.status },
+      newValues: {
+        status: 'CANCELLED',
+        cancellationReason: data.cancellationReason,
+        cancellationNote: data.cancellationNote,
+        cancelledAt: cancelledAtIso,
+      },
+      metadata: {
+        source: 'supplier_dashboard',
+        domain: 'STAYS',
+        bookingNumber: booking.bookingNumber,
+        propertyId: booking.propertyId,
+        propertyName: booking.property?.name || null,
+        cancelledAt: cancelledAtIso,
+      },
+    }).catch(() => {});
+  } else {
+    enqueueStayNotification({
+      userId: supplierId,
+      type: 'BOOKING_STATUS_UPDATED',
+      title: 'Stay booking updated',
+      message: `${booking.guestName}'s booking is now ${displayBookingStatus(booking.status)}.`,
+      booking,
+    });
+  }
 
   res.status(200).json({
     status: 'success',
