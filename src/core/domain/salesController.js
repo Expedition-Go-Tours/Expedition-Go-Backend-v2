@@ -648,8 +648,11 @@ async function agentLedger(agentUid, fallbackName) {
     const state = commissionState({ sale, booking });
     const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
     const earned = hasCommission ? Number(sale.commissionAmount) : null;
-    const deduction = earned === null ? 0 : commissionDeduction({ sale, booking });
-    const net = earned === null ? null : netCommission({ sale, booking });
+    // Only settled, still-live commission has a net figure. A commission on an
+    // unpaid booking is shown as earned but held, never as payable.
+    const countsTowardBalance = state === 'PAYABLE' || state === 'AT_RISK';
+    const deduction = countsTowardBalance ? commissionDeduction({ sale, booking }) : 0;
+    const net = countsTowardBalance ? netCommission({ sale, booking }) : null;
 
     if (state === 'UNSET') totals.unset += 1;
 
