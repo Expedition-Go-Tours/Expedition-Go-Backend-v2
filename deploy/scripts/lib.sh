@@ -204,8 +204,12 @@ deploy_app() {
   [ -f "$COMPOSE_FILE" ] || die "Compose file not found: $COMPOSE_FILE"
 
   if command -v flock >/dev/null 2>&1; then
+    # A duplicate release run or a manual deploy can overlap this one. Wait for
+    # the holder to finish instead of failing the release on lock contention;
+    # a genuinely stuck deploy still times out below.
+    local lock_wait="${DEPLOY_LOCK_WAIT:-600}"
     exec 9>"${STATE_DIR}/deploy-${app}.lock"
-    flock -n 9 || die "Another ${app} deployment holds the lock."
+    flock -w "$lock_wait" 9 || die "Another ${app} deployment held the lock for ${lock_wait}s."
   fi
 
   local previous

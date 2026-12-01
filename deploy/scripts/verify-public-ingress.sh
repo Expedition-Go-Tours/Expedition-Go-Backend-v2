@@ -26,6 +26,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 HOSTS="${PUBLIC_HOSTS:-apiv1.travioafrica.com api.travioghana.com api.expeditiongotours.com}"
 STAYS_PATH="/travioghana/supplier/stays/properties"
 
+# Nginx can answer 502 for a second or two while it retires the upstream
+# connection of the container the deploy just replaced. Retry a failed
+# assertion before counting it, so a healthy release is not marked failed by
+# connection churn.
+RETRIES="${INGRESS_RETRIES:-4}"
+RETRY_DELAY="${INGRESS_RETRY_DELAY:-3}"
+
 FAILURES=0
 
 status_of() {
@@ -41,8 +48,12 @@ header_of() {
 
 assert_status() {
   local url="$1" expected="$2" description="$3"
-  local code
-  code="$(status_of "$url")"
+  local code="" attempt
+  for attempt in $(seq 1 "$RETRIES"); do
+    code="$(status_of "$url")"
+    [ "$code" = "$expected" ] && break
+    [ "$attempt" -lt "$RETRIES" ] && sleep "$RETRY_DELAY"
+  done
   if [ "$code" = "$expected" ]; then
     log "ok    ${code}  ${description}"
     return 0
@@ -54,8 +65,12 @@ assert_status() {
 
 assert_header() {
   local url="$1" name="$2" expected="$3" description="$4"
-  local value
-  value="$(header_of "$url" "$name")"
+  local value="" attempt
+  for attempt in $(seq 1 "$RETRIES"); do
+    value="$(header_of "$url" "$name")"
+    [ "$value" = "$expected" ] && break
+    [ "$attempt" -lt "$RETRIES" ] && sleep "$RETRY_DELAY"
+  done
   if [ "$value" = "$expected" ]; then
     log "ok    ${name}: ${value}  ${description}"
     return 0
