@@ -95,6 +95,40 @@ function commissionState({ sale, booking }) {
   return riskyBooking || riskyRefund || openDispute ? 'AT_RISK' : 'PAYABLE';
 }
 
+/**
+ * Commission clawed back by a refund. Derived live from the booking, never
+ * stored: a partial refund prorates the commission by the refunded share, a
+ * full refund takes it all, and a manager can waive the deduction on one sale.
+ *
+ * A pending refund (or an open dispute) does not deduct yet — the money has not
+ * moved. Those sales stay AT_RISK until the refund settles.
+ */
+function commissionDeduction({ sale, booking }) {
+  if (sale.commissionDeductionWaived) return 0;
+  const earned = Number(sale.commissionAmount ?? 0);
+  if (!Number.isFinite(earned) || earned <= 0) return 0;
+
+  const refunded =
+    booking.status === 'REFUNDED' ||
+    booking.refundStatus === 'SUCCEEDED' ||
+    booking.paymentStatus === 'REFUNDED';
+  if (!refunded) return 0;
+
+  const gross = Number(booking.grossAmount ?? 0);
+  const refund = Number(booking.refundAmount ?? 0);
+  if (gross > 0 && refund > 0 && refund < gross) {
+    return roundMoney(Math.min(earned, (earned * refund) / gross));
+  }
+  return roundMoney(earned);
+}
+
+/** Earned minus clawback, floored at zero. */
+function netCommission({ sale, booking }) {
+  const earned = Number(sale.commissionAmount ?? 0);
+  if (!Number.isFinite(earned) || earned <= 0) return 0;
+  return roundMoney(Math.max(0, earned - commissionDeduction({ sale, booking })));
+}
+
 /** Booking statuses that must not receive a new sale. */
 function isTerminalBookingStatus(status) {
   return ['CANCELLED', 'REFUNDED'].includes(status);
@@ -114,6 +148,8 @@ module.exports = {
   parseAmountUsd,
   isSafeHttpsUrl,
   commissionState,
+  commissionDeduction,
+  netCommission,
   isTerminalBookingStatus,
   roundMoney,
 };

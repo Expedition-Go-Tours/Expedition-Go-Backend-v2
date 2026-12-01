@@ -5,12 +5,14 @@ const catchAsync = require('../services/catchAsync');
 const AppError = require('../services/appError');
 const { logActivity } = require('../services/auditLogger');
 const {
+  commissionDeduction,
   commissionState,
   dateOnly,
   isManager,
   isSafeHttpsUrl,
   isTerminalBookingStatus,
   money,
+  netCommission,
   normalizeReference,
   parseAmountUsd,
   roundMoney,
@@ -82,6 +84,7 @@ const SALE_INCLUDE = {
       paymentStatus: true,
       refundStatus: true,
       refundAmount: true,
+      grossAmount: true,
       disputes: {
         where: { status: { in: OPEN_DISPUTE_STATUSES } },
         select: { id: true },
@@ -195,6 +198,10 @@ function serializeSale(sale) {
       rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
       baseUsd: money(sale.commissionBaseUsd),
       amount: money(sale.commissionAmount),
+      deduction: money(commissionDeduction({ sale, booking })),
+      net: money(netCommission({ sale, booking })),
+      waived: Boolean(sale.commissionDeductionWaived),
+      waivedReason: sale.commissionDeductionWaivedReason || null,
       setAt: sale.commissionSetAt || null,
       needsReview: sale.commissionNeedsReview,
     },
@@ -555,6 +562,291 @@ exports.updateLink = catchAsync(async (req, res) => {
 });
 
 /** GET /internal/sales/reports/summary */
+/**
+ * The agent's commission ledger.
+ *
+ * Earnings are the sale rows (commission set, booking paid). Deductions are
+ * derived live from the refund state; payouts are rows in CommissionPayout.
+ * Balance = net earned - paid.
+ */
+async function agentLedger(agentUid, fallbackName) {
+  const sales = await prisma.sale.findMany({
+    where: { agentUid, status: 'ACTIVE' },
+    include: SALE_INCLUDE,
+    orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
+  });
+  const payouts = await prisma.commissionPayout.findMany({
+    where: { agentUid },
+    orderBy: { paidAt: 'desc' },
+  });
+
+  const totals = {
+    earned: 0,
+    deductions: 0,
+    net: 0,
+    paid: 0,
+    balance: 0,
+    atRisk: 0,
+    unset: 0,
+  };
+  const earnings = [];
+  let agentName = fallbackName || '';
+
+  for (const sale of sales) {
+    agentName = agentName || sale.agentName;
+    const booking = sale.booking || {};
+    const state = commissionState({ sale, booking });
+    if (state === 'UNSET') {
+      totals.unset += 1;
+      continue;
+    }
+    if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
+
+    const earned = Number(sale.commissionAmount || 0);
+    const deduction = commissionDeduction({ sale, booking });
+    const net = netCommission({ sale, booking });
+
+    totals.earned += earned;
+    totals.deductions += deduction;
+    totals.net += net;
+    if (state === 'AT_RISK') totals.atRisk += net;
+
+    earnings.push({
+      id: sale.id,
+      bookingNumber: sale.bookingNumber,
+      bookingDate: dateOnly(sale.bookingDate),
+      amountUsd: money(sale.amountUsd),
+      state,
+      earned: money(earned),
+      deduction: money(deduction),
+      net: money(net),
+      waived: Boolean(sale.commissionDeductionWaived),
+      waivedReason: sale.commissionDeductionWaivedReason || null,
+    });
+  }
+
+  for (const payout of payouts) totals.paid += Number(payout.amount);
+  totals.balance = roundMoney(totals.net - totals.paid);
+
+  return {
+    agentUid,
+    agentName: agentName || fallbackName || 'Agent',
+    totals: {
+      earned: money(totals.earned),
+      deductions: money(totals.deductions),
+      net: money(totals.net),
+      paid: money(totals.paid),
+      balance: money(totals.balance),
+      atRisk: money(totals.atRisk),
+      unset: totals.unset,
+    },
+    sales: earnings,
+    payouts: payouts.map((payout) => ({
+      id: payout.id,
+      amount: money(payout.amount),
+      note: payout.note || null,
+      paidAt: payout.paidAt,
+      paidByUid: payout.paidByUid,
+    })),
+  };
+}
+
+/** GET /internal/sales/agents/:agentUid/commission */
+exports.agentCommission = catchAsync(async (req, res) => {
+  const person = actor(req);
+  const { agentUid } = req.params;
+  if (!isManager(person.roles) && person.uid !== agentUid) {
+    throw new AppError('You do not have permission to view that ledger', 403);
+  }
+  const ledger = await agentLedger(agentUid);
+  res.status(200).json({ status: 'success', data: ledger });
+});
+
+/** POST /internal/sales/agents/:agentUid/payouts */
+exports.createPayout = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Only a manager can record a payout', 403);
+
+  const { agentUid } = req.params;
+  const ledger = await agentLedger(agentUid);
+  const amount = Number(req.body?.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new AppError('Enter a payout amount greater than 0', 400);
+  }
+  if (amount > Number(ledger.totals.balance) + 0.001) {
+    throw new AppError(
+      `The payout cannot exceed the balance of $${ledger.totals.balance}`,
+      400,
+    );
+  }
+
+  const note =
+    typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
+
+  const payout = await prisma.commissionPayout.create({
+    data: {
+      agentUid,
+      agentName: ledger.agentName,
+      amount: amount.toFixed(2),
+      note,
+      breakdown: {
+        balanceBefore: ledger.totals.balance,
+        paidBefore: ledger.totals.paid,
+        sales: ledger.sales.map((sale) => ({
+          id: sale.id,
+          bookingNumber: sale.bookingNumber,
+          net: sale.net,
+        })),
+      },
+      paidByUid: person.uid,
+    },
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'commission.payout',
+    resource: 'CommissionPayout',
+    resourceId: payout.id,
+    newValues: { agentUid, amount: money(payout.amount), note },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  const updated = await agentLedger(agentUid);
+  res.status(201).json({ status: 'success', data: { payout: { id: payout.id }, ledger: updated } });
+});
+
+/** GET /internal/sales/commission/overview — manager balances for the team. */
+exports.commissionOverview = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Managers only', 403);
+
+  const sales = await prisma.sale.findMany({
+    where: { status: 'ACTIVE' },
+    include: SALE_INCLUDE,
+  });
+  const grouped = await prisma.commissionPayout.groupBy({
+    by: ['agentUid'],
+    _sum: { amount: true },
+  });
+  const paidByAgent = new Map(grouped.map((row) => [row.agentUid, Number(row._sum.amount || 0)]));
+
+  const agents = new Map();
+  for (const sale of sales) {
+    const key = sale.agentUid;
+    if (!agents.has(key)) {
+      agents.set(key, {
+        agentUid: key,
+        agentName: sale.agentName,
+        earned: 0,
+        deductions: 0,
+        net: 0,
+        paid: paidByAgent.get(key) || 0,
+        balance: 0,
+        atRisk: 0,
+        unset: 0,
+      });
+    }
+    const row = agents.get(key);
+    const booking = sale.booking || {};
+    const state = commissionState({ sale, booking });
+    if (state === 'UNSET') {
+      row.unset += 1;
+      continue;
+    }
+    if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
+    row.earned += Number(sale.commissionAmount || 0);
+    row.deductions += commissionDeduction({ sale, booking });
+    row.net += netCommission({ sale, booking });
+    if (state === 'AT_RISK') row.atRisk += netCommission({ sale, booking });
+  }
+
+  // Agents with payouts but no active sales still need their balance shown.
+  for (const [agentUid, paid] of paidByAgent) {
+    if (agents.has(agentUid)) continue;
+    agents.set(agentUid, {
+      agentUid,
+      agentName: 'Agent',
+      earned: 0,
+      deductions: 0,
+      net: 0,
+      paid,
+      balance: 0,
+      atRisk: 0,
+      unset: 0,
+    });
+  }
+
+  const list = [...agents.values()]
+    .map((row) => ({
+      ...row,
+      earned: money(row.earned),
+      deductions: money(row.deductions),
+      net: money(row.net),
+      paid: money(row.paid),
+      balance: money(row.net - row.paid),
+      atRisk: money(row.atRisk),
+    }))
+    .sort((a, b) => Number(b.balance) - Number(a.balance));
+
+  res.status(200).json({ status: 'success', data: { agents: list } });
+});
+
+/** POST /internal/sales/sales/:id/waive-deduction */
+exports.waiveDeduction = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can waive a deduction', 403);
+  }
+
+  const existing = await prisma.sale.findUnique({
+    where: { id: req.params.id },
+    include: SALE_INCLUDE,
+  });
+  if (!existing) throw new AppError('Sale not found', 404);
+  if (existing.commissionAmount === null) {
+    throw new AppError('This sale has no commission yet', 409);
+  }
+
+  const waive = req.body?.waived !== false;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (waive && reason.length < 3) {
+    throw new AppError('Give a reason for waiving the deduction', 400);
+  }
+
+  const sale = await prisma.sale.update({
+    where: { id: existing.id },
+    data: waive
+      ? {
+          commissionDeductionWaived: true,
+          commissionDeductionWaivedByUid: person.uid,
+          commissionDeductionWaivedAt: new Date(),
+          commissionDeductionWaivedReason: reason,
+        }
+      : {
+          commissionDeductionWaived: false,
+          commissionDeductionWaivedByUid: null,
+          commissionDeductionWaivedAt: null,
+          commissionDeductionWaivedReason: null,
+        },
+    include: SALE_INCLUDE,
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: waive ? 'sale.deduction_waived' : 'sale.deduction_restored',
+    resource: 'Sale',
+    resourceId: sale.id,
+    newValues: { waived: waive, reason: reason || null },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+});
+
 exports.summary = catchAsync(async (req, res) => {
   const person = actor(req);
   const where = buildWhere(req.query, person);
@@ -565,6 +857,9 @@ exports.summary = catchAsync(async (req, res) => {
     grossRecorded: 0,
     bookingGross: 0,
     variance: 0,
+    commissionEarned: 0,
+    commissionDeductions: 0,
+    commissionNet: 0,
     commissionPayable: 0,
     commissionAtRisk: 0,
     commissionUnset: 0,
@@ -576,13 +871,20 @@ exports.summary = catchAsync(async (req, res) => {
     const amount = Number(sale.amountUsd);
     const bookingAmount = Number(sale.bookingAmountUsd);
     const commission = sale.commissionAmount === null ? 0 : Number(sale.commissionAmount);
+    const deduction = commissionDeduction({ sale, booking: sale.booking || {} });
+    const net = netCommission({ sale, booking: sale.booking || {} });
 
     totals.salesCount += 1;
     totals.grossRecorded += amount;
     totals.bookingGross += bookingAmount;
     totals.variance += amount - bookingAmount;
-    if (state === 'PAYABLE') totals.commissionPayable += commission;
-    if (state === 'AT_RISK') totals.commissionAtRisk += commission;
+    if (state === 'PAYABLE' || state === 'AT_RISK') {
+      totals.commissionEarned += commission;
+      totals.commissionDeductions += deduction;
+      totals.commissionNet += net;
+    }
+    if (state === 'PAYABLE') totals.commissionPayable += net;
+    if (state === 'AT_RISK') totals.commissionAtRisk += net;
     if (state === 'UNSET') totals.commissionUnset += 1;
 
     const key = sale.agentUid;
@@ -592,6 +894,9 @@ exports.summary = catchAsync(async (req, res) => {
         agentName: sale.agentName,
         salesCount: 0,
         grossRecorded: 0,
+        commissionEarned: 0,
+        commissionDeductions: 0,
+        commissionNet: 0,
         commissionPayable: 0,
         commissionAtRisk: 0,
         commissionUnset: 0,
@@ -600,8 +905,13 @@ exports.summary = catchAsync(async (req, res) => {
     const row = agents.get(key);
     row.salesCount += 1;
     row.grossRecorded += amount;
-    if (state === 'PAYABLE') row.commissionPayable += commission;
-    if (state === 'AT_RISK') row.commissionAtRisk += commission;
+    if (state === 'PAYABLE' || state === 'AT_RISK') {
+      row.commissionEarned += commission;
+      row.commissionDeductions += deduction;
+      row.commissionNet += net;
+    }
+    if (state === 'PAYABLE') row.commissionPayable += net;
+    if (state === 'AT_RISK') row.commissionAtRisk += net;
     if (state === 'UNSET') row.commissionUnset += 1;
   }
 
@@ -613,6 +923,9 @@ exports.summary = catchAsync(async (req, res) => {
         grossRecorded: roundMoney(totals.grossRecorded).toFixed(2),
         bookingGross: roundMoney(totals.bookingGross).toFixed(2),
         variance: roundMoney(totals.variance).toFixed(2),
+        commissionEarned: roundMoney(totals.commissionEarned).toFixed(2),
+        commissionDeductions: roundMoney(totals.commissionDeductions).toFixed(2),
+        commissionNet: roundMoney(totals.commissionNet).toFixed(2),
         commissionPayable: roundMoney(totals.commissionPayable).toFixed(2),
         commissionAtRisk: roundMoney(totals.commissionAtRisk).toFixed(2),
         commissionUnset: totals.commissionUnset,
@@ -621,6 +934,9 @@ exports.summary = catchAsync(async (req, res) => {
         .map((row) => ({
           ...row,
           grossRecorded: roundMoney(row.grossRecorded).toFixed(2),
+          commissionEarned: roundMoney(row.commissionEarned).toFixed(2),
+          commissionDeductions: roundMoney(row.commissionDeductions).toFixed(2),
+          commissionNet: roundMoney(row.commissionNet).toFixed(2),
           commissionPayable: roundMoney(row.commissionPayable).toFixed(2),
           commissionAtRisk: roundMoney(row.commissionAtRisk).toFixed(2),
         }))

@@ -1948,12 +1948,18 @@ model Sale {
   paymentLinkSentAt DateTime?
 
   // Manager-set commission, frozen when applied.
-  commissionRate        Decimal?  @db.Decimal(5, 4)
-  commissionBaseUsd     Decimal?  @db.Decimal(10, 2)
-  commissionAmount      Decimal?  @db.Decimal(10, 2)
-  commissionSetByUid    String?
-  commissionSetAt       DateTime?
-  commissionNeedsReview Boolean   @default(false)
+  commissionRate                  Decimal?  @db.Decimal(5, 4)
+  commissionBaseUsd               Decimal?  @db.Decimal(10, 2)
+  commissionAmount                Decimal?  @db.Decimal(10, 2)
+  commissionSetByUid              String?
+  commissionSetAt                 DateTime?
+  commissionNeedsReview           Boolean   @default(false)
+  // A refund normally claws back the commission. A manager may waive that
+  // deduction for one sale (goodwill, supplier fault), with a reason kept.
+  commissionDeductionWaived       Boolean   @default(false)
+  commissionDeductionWaivedByUid  String?
+  commissionDeductionWaivedAt     DateTime?
+  commissionDeductionWaivedReason String?
 
   status      SaleStatus @default(ACTIVE)
   voidedAt    DateTime?
@@ -1965,6 +1971,23 @@ model Sale {
 
   @@index([agentUid, bookingDate])
   @@index([status, bookingDate])
+}
+
+// Payments actually made to an agent. Earnings live on Sale; deductions are
+// derived live from the booking's refund state, so a payout row is the only
+// other half of the ledger. `breakdown` snapshots exactly what was paid out.
+model CommissionPayout {
+  id        String   @id @default(cuid())
+  agentUid  String
+  agentName String
+  amount    Decimal  @db.Decimal(10, 2)
+  note      String?
+  breakdown Json?
+  paidAt    DateTime @default(now())
+  paidByUid String
+  createdAt DateTime @default(now())
+
+  @@index([agentUid, paidAt])
 }
 
 model GuestRelay {

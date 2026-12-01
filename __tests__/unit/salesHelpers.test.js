@@ -1,5 +1,7 @@
 const {
   commissionState,
+  commissionDeduction,
+  netCommission,
   dateOnly,
   isManager,
   isSafeHttpsUrl,
@@ -125,5 +127,48 @@ describe('commissionState', () => {
     expect(
       commissionState({ sale: { ...baseSale, status: 'VOIDED' }, booking: paidBooking }),
     ).toBe('VOIDED');
+  });
+});
+
+describe('commission deductions', () => {
+  const sale = { commissionAmount: '8.00', commissionDeductionWaived: false };
+  const paid = {
+    status: 'CONFIRMED',
+    paymentStatus: 'SUCCEEDED',
+    refundStatus: null,
+    grossAmount: '160.00',
+    refundAmount: null,
+  };
+
+  it('deducts nothing while the booking is healthy', () => {
+    expect(commissionDeduction({ sale, booking: paid })).toBe(0);
+    expect(netCommission({ sale, booking: paid })).toBe(8);
+  });
+
+  it('deducts the full commission on a full refund', () => {
+    const booking = { ...paid, status: 'REFUNDED', refundStatus: 'SUCCEEDED', refundAmount: '160.00' };
+    expect(commissionDeduction({ sale, booking })).toBe(8);
+    expect(netCommission({ sale, booking })).toBe(0);
+  });
+
+  it('prorates a partial refund by the refunded share', () => {
+    const booking = { ...paid, refundStatus: 'SUCCEEDED', refundAmount: '80.00' };
+    expect(commissionDeduction({ sale, booking })).toBe(4);
+    expect(netCommission({ sale, booking })).toBe(4);
+  });
+
+  it('waits for a pending refund to settle', () => {
+    const booking = { ...paid, refundStatus: 'PENDING', refundAmount: '160.00' };
+    expect(commissionDeduction({ sale, booking })).toBe(0);
+  });
+
+  it('respects a manager waiver', () => {
+    const booking = { ...paid, status: 'REFUNDED', refundStatus: 'SUCCEEDED', refundAmount: '160.00' };
+    expect(
+      commissionDeduction({ sale: { ...sale, commissionDeductionWaived: true }, booking }),
+    ).toBe(0);
+    expect(
+      netCommission({ sale: { ...sale, commissionDeductionWaived: true }, booking }),
+    ).toBe(8);
   });
 });
