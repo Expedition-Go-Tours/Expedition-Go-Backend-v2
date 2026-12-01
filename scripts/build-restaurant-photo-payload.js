@@ -33,11 +33,12 @@ const DEFAULT_MANIFEST = path.join('data', 'restaurant-photo-uploads.jsonl');
 const DEFAULT_OUT = path.join('data', 'ghana-restaurants-2026-12-01.json');
 
 function parseArgs(argv) {
-  const args = { base: DEFAULT_BASE, manifest: DEFAULT_MANIFEST, out: DEFAULT_OUT };
+  const args = { base: DEFAULT_BASE, manifest: DEFAULT_MANIFEST, out: DEFAULT_OUT, order: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--base') args.base = argv[++i];
     else if (a === '--manifest') args.manifest = argv[++i];
+    else if (a === '--order') args.order = argv[++i];
     else if (a === '--out') args.out = argv[++i];
     else throw new Error(`Unknown argument: ${a}`);
   }
@@ -124,6 +125,17 @@ function buildVenuePhotos(venue, { byListing, byNameCity }) {
   return [...picked.values()];
 }
 
+/**
+ * Order picked photos by their looks-score (utils/rank_restaurant_photos.py),
+ * best first — so the best photo becomes the cover. Photos the ranker never
+ * scored keep crawl order behind the scored ones.
+ */
+function orderByScore(recs, scores) {
+  if (!scores) return recs;
+  const rank = (rec) => (Number.isFinite(scores[rec.key]?.score) ? scores[rec.key].score : -1);
+  return [...recs].sort((a, b) => rank(b) - rank(a));
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const base = JSON.parse(fs.readFileSync(args.base, 'utf-8'));
@@ -131,12 +143,16 @@ function main() {
   if (!Array.isArray(rows)) throw new Error('Unexpected base payload shape');
 
   const { byListing, byNameCity } = loadManifest(args.manifest);
+  // Optional looks-ranking (utils/rank_restaurant_photos.py): best photo first.
+  const scores = args.order
+    ? JSON.parse(fs.readFileSync(args.order, 'utf-8')).scores
+    : null;
 
   const stats = { replaced: 0, keptExisting: 0, addedPhotos: 0, totalPhotos: 0 };
   const unmatched = [];
 
   for (const venue of rows) {
-    const photos = buildVenuePhotos(venue, { byListing, byNameCity });
+    const photos = orderByScore(buildVenuePhotos(venue, { byListing, byNameCity }), scores);
     if (photos.length > 0) {
       venue.photos = photos.map((rec) => rec.url);
       venue.coverPhoto = venue.photos[0];
@@ -172,4 +188,5 @@ module.exports = {
   listingIdsOf,
   indexManifestRecords,
   buildVenuePhotos,
+  orderByScore,
 };

@@ -36,11 +36,21 @@ Pipeline:
 node --env-file=.env scripts/upload-restaurant-photos.js \
   --photos-dir /path/to/ghana-rest-photos-merged
 
-# 2. Rewrite the catalogue payload's photos/coverPhoto from the upload manifest
+# 2. Rank the photos by looks (heuristics + optional CLIP cover-worthiness)
+uv run --python 3.12 --with torch --with pillow \
+  --with git+https://github.com/openai/CLIP.git \
+  python utils/rank_restaurant_photos.py \
+  --index data/restaurant-photos-index-2026-12-01.csv \
+  --photos-dir /path/to/ghana-rest-photos-merged \
+  --out data/restaurant-photo-ranks.json --clip
+
+# 3. Rewrite the catalogue payload's photos/coverPhoto from the upload manifest,
+#    ordered best-photo-first so the strongest photo becomes the cover
 node scripts/build-restaurant-photo-payload.js \
+  --order data/restaurant-photo-ranks.json \
   --out data/ghana-restaurants-2026-12-01.json
 
-# 3. Apply (idempotent by slug — only the photo fields change)
+# 4. Apply (idempotent by slug — only the photo fields change)
 node --env-file=.env scripts/import-restaurant-venues.js \
   --file data/ghana-restaurants-2026-12-01.json \
   --brand ghana

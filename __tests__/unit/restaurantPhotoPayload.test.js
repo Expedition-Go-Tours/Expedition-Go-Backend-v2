@@ -4,6 +4,7 @@ const {
   listingIdsOf,
   indexManifestRecords,
   buildVenuePhotos,
+  orderByScore,
 } = require('../../scripts/build-restaurant-photo-payload');
 
 /**
@@ -102,5 +103,26 @@ describe('photo payload matching', () => {
     );
 
     expect(photos).toHaveLength(1);
+  });
+
+  it('orders photos by looks-score so the best becomes the cover', () => {
+    const recs = [
+      rec({ key: '1-a', listingId: '1', hash: 'a' }),
+      rec({ key: '1-b', listingId: '1', hash: 'b' }),
+      rec({ key: '1-c', listingId: '1', hash: 'c' }),
+    ];
+    const scores = {
+      '1-a': { score: 0.2 },
+      '1-b': { score: 0.9 },
+      '1-c': { score: 0.5 },
+    };
+
+    expect(orderByScore(recs, scores).map((r) => r.key)).toEqual(['1-b', '1-c', '1-a']);
+    // Unscored photos fall behind scored ones, keeping their crawl order.
+    expect(
+      orderByScore([...recs, rec({ key: '1-d', listingId: '1', hash: 'd' })], scores).map((r) => r.key),
+    ).toEqual(['1-b', '1-c', '1-a', '1-d']);
+    // No scores -> crawl order untouched.
+    expect(orderByScore(recs, null).map((r) => r.key)).toEqual(['1-a', '1-b', '1-c']);
   });
 });
