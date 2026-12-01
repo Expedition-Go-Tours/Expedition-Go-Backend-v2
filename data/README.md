@@ -21,3 +21,32 @@ node --env-file=.env scripts/import-restaurant-venues.js \
 
 The import is idempotent by slug. Re-running it updates the same venues, listings and external
 aggregates.
+
+# Full photo galleries — 1 December 2026
+
+The December crawl (`restaurant-photos-index-2026-12-01.csv`) carries every gallery photo per
+listing: 7,014 JPEGs across 691 of the 940 source listings (249 listings have no matched photos),
+upscaled to a 3,840px longest edge. Each row records the source page and image URL for
+attribution (Tripadvisor and Google Maps photos are kept distinct).
+
+Pipeline:
+
+```bash
+# 1. Upload every indexed JPEG to Cloudinary (resumable; manifest = restaurant-photo-uploads.jsonl)
+node --env-file=.env scripts/upload-restaurant-photos.js \
+  --photos-dir /path/to/ghana-rest-photos-merged
+
+# 2. Rewrite the catalogue payload's photos/coverPhoto from the upload manifest
+node scripts/build-restaurant-photo-payload.js \
+  --out data/ghana-restaurants-2026-12-01.json
+
+# 3. Apply (idempotent by slug — only the photo fields change)
+node --env-file=.env scripts/import-restaurant-venues.js \
+  --file data/ghana-restaurants-2026-12-01.json \
+  --brand ghana
+```
+
+Photos upload under `restaurants/ghana/{listingId}-{photoId}.jpg`, versionless URLs so the
+payload survives re-uploads. The builder matches venues to photos by Tripadvisor listing id
+(`external[].productId`) with a name+city fallback for duplicate listings, and a venue with no
+matched crawl photos keeps the ones it has.

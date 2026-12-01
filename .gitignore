@@ -79,4 +79,8 @@ vision_wrapper.py
 gen_mcp.py
 restore_supplier.sql
 
+# Cloudinary upload state for the restaurant photo crawl (run artifact; the
+# committed index CSV carries the same provenance without the upload status).
+data/restaurant-photo-uploads.jsonl
+
 .git-rewrite/
