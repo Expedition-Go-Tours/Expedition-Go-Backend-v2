@@ -171,6 +171,8 @@ function serializeSale(sale) {
   const booking = sale.booking || {};
   const amount = Number(sale.amountUsd);
   const bookingAmount = Number(sale.bookingAmountUsd);
+  const state = commissionState({ sale, booking });
+  const settles = state === 'PAYABLE' || state === 'AT_RISK';
   return {
     id: sale.id,
     bookingId: sale.bookingId,
@@ -194,12 +196,12 @@ function serializeSale(sale) {
     voidedAt: sale.voidedAt || null,
     voidReason: sale.voidReason || null,
     commission: {
-      state: commissionState({ sale, booking }),
+      state,
       rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
       baseUsd: money(sale.commissionBaseUsd),
       amount: money(sale.commissionAmount),
-      deduction: money(commissionDeduction({ sale, booking })),
-      net: money(netCommission({ sale, booking })),
+      deduction: settles ? money(commissionDeduction({ sale, booking })) : null,
+      net: settles ? money(netCommission({ sale, booking })) : null,
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
       setAt: sale.commissionSetAt || null,
@@ -690,6 +692,7 @@ async function agentLedger(agentUid, fallbackName) {
       waivedReason: sale.commissionDeductionWaivedReason || null,
       setAt: sale.commissionSetAt || null,
       setBy,
+      setByUid: sale.commissionSetByUid || null,
     });
   }
 
