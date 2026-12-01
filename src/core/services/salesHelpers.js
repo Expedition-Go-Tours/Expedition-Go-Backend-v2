@@ -1,0 +1,119 @@
+/**
+ * Pure helpers for the sales ledger. No Prisma, no Express — unit-tested.
+ */
+
+const MANAGER_ROLES = ['ADMIN', 'MANAGER'];
+
+function isManager(roles) {
+  return Array.isArray(roles) && roles.some((role) => MANAGER_ROLES.includes(role));
+}
+
+/** "  #exp-123 " → "EXP-123". The desk often pastes the UI's "#" prefix. */
+function normalizeReference(value) {
+  if (typeof value !== 'string') return '';
+  return value.trim().replace(/^#/, '').trim().toUpperCase();
+}
+
+/** Date-only string in UTC, e.g. "2026-12-01". */
+function dateOnly(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+/** Prisma Decimal / number / string → "158.40", or null. */
+function money(value) {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return null;
+  return number.toFixed(2);
+}
+
+/**
+ * Pull a human "tour type" out of the tour's categorization JSON.
+ * Falls back to the option title, then a generic label.
+ */
+function tourTypeFrom(categorization, optionTitle) {
+  const source = categorization && typeof categorization === 'object' ? categorization : {};
+  for (const key of ['category', 'subcategory', 'activityType']) {
+    const raw = source[key];
+    const value = raw && typeof raw === 'object' ? raw.value : raw;
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim().replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
+  if (typeof optionTitle === 'string' && optionTitle.trim()) return optionTitle.trim();
+  return 'Tour';
+}
+
+/**
+ * Validate a USD amount entered by the desk. Returns a number with at most two
+ * decimals, or null when the value is not usable.
+ */
+function parseAmountUsd(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const raw = typeof value === 'number' ? String(value) : String(value).trim();
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(raw)) return null;
+  const number = Number(raw);
+  if (!Number.isFinite(number) || number <= 0 || number > 1000000) return null;
+  return number;
+}
+
+/** An https URL, nothing else. Keeps javascript:/data: out of the database. */
+function isSafeHttpsUrl(value) {
+  if (typeof value !== 'string' || value.length > 2000) return false;
+  try {
+    return new URL(value).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Commission lifecycle, derived from the sale's own commission fields and the
+ * booking's live state. Never stored, so it cannot drift.
+ *
+ *   NOT_ELIGIBLE — booking not paid yet
+ *   UNSET        — paid, manager has not set commission
+ *   PAYABLE      — set, paid, tour still live
+ *   AT_RISK      — set, but cancelled/refunded/no-show/open dispute
+ *   VOIDED       — the sale itself was voided
+ */
+function commissionState({ sale, booking }) {
+  if (sale.status === 'VOIDED') return 'VOIDED';
+  const paid = booking.paymentStatus === 'SUCCEEDED';
+  const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
+
+  if (!paid) return 'NOT_ELIGIBLE';
+  if (!hasCommission) return 'UNSET';
+
+  const riskyBooking = ['CANCELLED', 'REFUNDED', 'NO_SHOW'].includes(booking.status);
+  const riskyRefund = ['PENDING', 'SUCCEEDED'].includes(booking.refundStatus || '');
+  const openDispute = Array.isArray(booking.disputes) && booking.disputes.length > 0;
+
+  return riskyBooking || riskyRefund || openDispute ? 'AT_RISK' : 'PAYABLE';
+}
+
+/** Booking statuses that must not receive a new sale. */
+function isTerminalBookingStatus(status) {
+  return ['CANCELLED', 'REFUNDED'].includes(status);
+}
+
+/** Round to cents without binary-float surprises. */
+function roundMoney(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+module.exports = {
+  isManager,
+  normalizeReference,
+  dateOnly,
+  money,
+  tourTypeFrom,
+  parseAmountUsd,
+  isSafeHttpsUrl,
+  commissionState,
+  isTerminalBookingStatus,
+  roundMoney,
+};
