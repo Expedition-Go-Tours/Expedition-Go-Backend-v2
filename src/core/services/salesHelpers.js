@@ -82,7 +82,11 @@ function isSafeHttpsUrl(value) {
  */
 function commissionState({ sale, booking }) {
   if (sale.status === 'VOIDED') return 'VOIDED';
-  const paid = booking.paymentStatus === 'SUCCEEDED';
+  // A refunded booking was paid first: paymentStatus flips to REFUNDED, but
+  // the commission was already earned and is now at risk, not ineligible.
+  const paid =
+    ['SUCCEEDED', 'REFUNDED'].includes(booking.paymentStatus) ||
+    booking.refundStatus === 'SUCCEEDED';
   const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
 
   if (!paid) return 'NOT_ELIGIBLE';

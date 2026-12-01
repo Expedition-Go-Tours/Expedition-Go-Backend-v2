@@ -108,6 +108,15 @@ describe('commissionState', () => {
     expect(commissionState({ sale: baseSale, booking: paidBooking })).toBe('PAYABLE');
   });
 
+  it('still counts a refunded booking as earned (not ineligible)', () => {
+    expect(
+      commissionState({
+        sale: baseSale,
+        booking: { ...paidBooking, status: 'REFUNDED', paymentStatus: 'REFUNDED' },
+      }),
+    ).toBe('AT_RISK');
+  });
+
   it('is AT_RISK after a cancellation, refund or open dispute', () => {
     expect(
       commissionState({ sale: baseSale, booking: { ...paidBooking, status: 'CANCELLED' } }),
