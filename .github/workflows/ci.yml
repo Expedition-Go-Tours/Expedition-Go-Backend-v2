@@ -929,8 +929,8 @@ jobs:
             # A PM2 daemon started as root (an ad-hoc `sudo pm2 …`) binds port
             # 5000 and makes the deploy-owned expedition-api exit with
             # "Port already in use — Exiting for PM2 backoff" on every boot, so
-            # PM2 restart-loops. scripts/deploy.sh has had this preflight for
-            # exactly that reason; the CI path was missing it.
+            # PM2 restart-loops. The legacy PM2 deploy path needs this preflight for
+            # exactly that reason.
             #
             # Two rules this code must obey, both learned on 2026-10-22:
             #   1. NEVER run `pm2` as root here. pm2 STARTS the God daemon when

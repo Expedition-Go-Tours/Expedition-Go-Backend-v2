@@ -195,91 +195,54 @@ npm run test:perf:smoke
 
 ## Deployment (Hetzner)
 
-Production runs on a Hetzner Cloud VPS (Ubuntu 22.04, Node 22, PostgreSQL 18.6, Redis 8.0.5).
+Production runs two independent Docker containers behind Nginx. PM2 is **not**
+the production path any more.
 
-**Infrastructure:** Nginx reverse proxy → PM2 → Node.js app on port 5000. Domain: `apiv1.travioafrica.com`.
+| Service | Container | Bind | Env file |
+| --- | --- | --- | --- |
+| Platform API | `travio-platform-api` | `127.0.0.1:5000` | `/etc/travio/platform-api.env` |
+| Stays API | `travio-stays-api` | `127.0.0.1:5100` | `/etc/travio/stays-api.env` |
 
-**CI/CD:** Pushing to `main` triggers `.github/workflows/ci.yml`, which runs all test suites and then auto-deploys via SSH:
+- Compose file: `/opt/travio/api/deploy/compose.production.yml`
+- Images: GHCR, pinned to an immutable commit-SHA tag (`ghcr.io/expedition-go-tours/platform-api:sha-<sha>`). `latest` is refused by the deploy scripts.
+- Deploy state (current and previous image, used for rollback): `/var/lib/travio/deploy-state.env`.
+- Migrations run **once** with `deploy-migrations.sh`, never from a container start and never per-service.
 
-```bash
-ssh deploy@<hetzner-host>
-cd /home/deploy/Expedition-Go-Backend-v2
-git pull origin main
-npm install --omit=dev
-npx prisma generate
-npx prisma migrate deploy
-pm2 restart all
-```
+### Normal path
 
-Database migrations are applied automatically on every deploy. For existing suppliers created before the verification feature shipped, run the backfill once after the first deploy:
-
-```bash
-node scripts/backfill-supplier-documents.js
-```
-
----
-
-## Project Structure
-
-```
-Backendv2/
-├── prisma/                 # Schema, migrations, seed scripts (incl. seedVerification.js)
-├── routes/                 # Express route definitions
-├── controllers/            # Request handlers (supplier, tour, booking, admin, ...)
-├── middleware/             # Auth, RBAC, team-role, rate limiting, uploads (Cloudinary)
-├── utils/                  # email, queue, cache, scheduler jobs, audit, verification helpers
-├── config/                 # Firebase, Cloudinary, JWT, Swagger, rate-limit config
-├── providers/              # External service adapters
-├── queues/                 # Queue definitions
-├── email-templates/        # Email template sources
-├── sendgrid-templates/     # Compiled template set used by emailRenderer
-├── generated/              # Generated Prisma artifacts (not hand-edited)
-├── docs/                   # Additional documentation
-├── scripts/                # One-off admin / backfill scripts
-├── __tests__/              # unit / api / e2e / concurrency / performance
-├── app.js                  # Express app
-├── server.js               # Entry point: HTTP + Socket.IO + workers + scheduler
-└── docker-compose.yml      # Local PostgreSQL (PostGIS) + Redis
-```
-
----
-
-## Deployment
-
-**Server:** Hetzner 2.28.45.181 · PM2 cluster (2 workers) · Nginx reverse proxy · Redis · PostgreSQL
-
-### Quick deploy (from local machine)
-
-```bash
-bash scripts/deploy.sh
-```
+Push to `main` → `CI` runs → `Docker Release` builds and publishes the images
+for that SHA → if `DOCKER_DEPLOY_ENABLED` is `true`, it applies migrations and
+runs `deploy-platform.sh`. A red test suite never reaches the server.
 
 ### Manual deploy
 
 ```bash
-ssh root@2.28.45.181
-su - deploy
 cd /home/deploy/Expedition-Go-Backend-v2
 git pull origin main
-npm install --production --silent
-pm2 reload expedition-api --update-env
+
+# 1. apply migrations once, using the image you are about to deploy
+bash deploy/scripts/deploy-migrations.sh ghcr.io/expedition-go-tours/platform-api:sha-<sha>
+
+# 2. replace only the platform container (stays is untouched)
+bash deploy/scripts/deploy-platform.sh ghcr.io/expedition-go-tours/platform-api:sha-<sha>
 ```
 
-### Critical: PM2 user
+`deploy-platform.sh` pulls the image, records the previous/current image, waits
+for `/ready` and exits non-zero on failure. Roll back with
+`deploy/scripts/rollback-platform.sh` (uses the recorded previous image) and
+check the result with `deploy/scripts/verify-deployment.sh`.
 
-**All PM2 commands must run as the `deploy` user**, never as root.
+### Legacy PM2 (rollback only)
 
-Running PM2 as root creates a second daemon (`/root/.pm2`) that competes with the `deploy` user's daemon (`/home/deploy/.pm2`) for port 5000, causing `EADDRINUSE` restart loops and high CPU/load.
+PM2 remains installed on the host as an emergency rollback path. The CI deploy
+job is gated behind the repository variable `PM2_DEPLOY_ENABLED` and must not
+run on ordinary pushes — it would start the old process and fight the container
+for port 5000. The old `scripts/deploy.sh` has been removed; do not recreate a
+second deploy path.
 
-If you accidentally start PM2 as root:
-```bash
-# Kill the root PM2 daemon immediately
-pm2 kill
-```
-
-Root PM2 auto-start has been disabled (`pm2 unstartup` run as root). Do not re-enable it.
-
----
+All PM2 commands, if ever used, must run as the `deploy` user. A root-owned PM2
+daemon creates `/root/.pm2` and competes for port 5000, causing `EADDRINUSE`
+restart loops; kill it immediately rather than re-enabling root PM2.
 
 ## Security
 

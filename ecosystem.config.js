@@ -8,7 +8,8 @@ module.exports = {
     // so worker restarts never rebind the port and `pm2 reload` is
     // zero-downtime. Fork mode would make the app bind directly and reintroduce
     // EADDRINUSE races on restart. (The real fix for the historical incidents
-    // was removing a duplicate root-owned PM2 daemon — see scripts/deploy.sh.)
+    // was removing a duplicate root-owned PM2 daemon. PM2 is rollback-only now:
+    // production runs the Docker containers from deploy/compose.production.yml.)
     instances: 1,
     exec_mode: 'cluster',
     env: {
