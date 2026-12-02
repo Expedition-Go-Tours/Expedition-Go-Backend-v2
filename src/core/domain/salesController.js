@@ -85,6 +85,19 @@ const SALE_INCLUDE = {
       refundStatus: true,
       refundAmount: true,
       grossAmount: true,
+      paymentAttempts: {
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          checkoutUrl: true,
+          status: true,
+          amount: true,
+          currency: true,
+          expiresAt: true,
+          settledAt: true,
+          createdAt: true,
+        },
+      },
       refundClaims: {
         orderBy: { createdAt: 'desc' },
         take: 1,
@@ -120,7 +133,10 @@ function customerName(booking) {
 
 function pickPaymentAttempt(attempts) {
   if (!Array.isArray(attempts)) return null;
+  // The link the customer actually paid is the important one. Fall back to the
+  // live attempt, then the newest attempt that has a URL.
   return (
+    attempts.find((attempt) => attempt.status === 'COMPLETED' && attempt.checkoutUrl) ||
     attempts.find((attempt) => attempt.status === 'ACTIVE' && attempt.checkoutUrl) ||
     attempts.find((attempt) => attempt.checkoutUrl) ||
     null
@@ -183,6 +199,7 @@ function serializeSale(sale) {
   const bookingAmount = Number(sale.bookingAmountUsd);
   const state = commissionState({ sale, booking });
   const settles = state === 'PAYABLE' || state === 'AT_RISK';
+  const paymentAttempt = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
   const paidUsd = Number(sale.commissionPaidUsd || 0);
   const netUsd = settles ? netCommission({ sale, booking }) : null;
   return {
@@ -201,9 +218,12 @@ function serializeSale(sale) {
     bookingAmountUsd: money(sale.bookingAmountUsd),
     bookingCurrency: sale.bookingCurrency,
     amountVariance: money(amount - bookingAmount),
-    paymentLink: sale.paymentLink || null,
-    paymentLinkSource: sale.paymentLinkSource || null,
+    // Prefer the booking's live payment attempt; the stored link remains the
+    // fallback for legacy rows and manual references.
+    paymentLink: paymentAttempt?.url || sale.paymentLink || null,
+    paymentLinkSource: paymentAttempt ? 'BOOKING_SYSTEM' : sale.paymentLinkSource || null,
     paymentLinkSentAt: sale.paymentLinkSentAt || null,
+    paymentAttempt,
     status: sale.status,
     voidedAt: sale.voidedAt || null,
     voidReason: sale.voidReason || null,
@@ -306,16 +326,11 @@ exports.createSale = catchAsync(async (req, res) => {
       ? body.customerName.trim().slice(0, 200)
       : null;
 
-  let paymentLink = null;
-  let paymentLinkSource = null;
-  if (body.paymentLink) {
-    if (!isSafeHttpsUrl(body.paymentLink)) {
-      throw new AppError('The payment link must be a valid https URL', 400);
-    }
-    paymentLink = String(body.paymentLink).trim();
-    const bookingLink = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
-    paymentLinkSource = bookingLink && bookingLink.url === paymentLink ? 'BOOKING_SYSTEM' : 'MANUAL';
-  }
+  // The sales desk no longer sends links. The URL shown is the Stripe attempt
+  // the customer actually used, taken from the booking.
+  const bookingLink = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
+  const paymentLink = bookingLink?.url || null;
+  const paymentLinkSource = bookingLink ? 'BOOKING_SYSTEM' : null;
 
   // The agent's manager-set default commission, applied to this new sale. A
   // manager can still override it on the sale afterwards.
