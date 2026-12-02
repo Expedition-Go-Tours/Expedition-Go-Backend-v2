@@ -30,6 +30,7 @@ const notificationController = require('../../core/domain/notificationController
 const prisma = require('../../core/services/prismaClient');
 const AppError = require('../../core/services/appError');
 const schemas = require('../../core/services/staysValidation');
+const { assertStayBookingCustomer } = require('./staysChatAccess');
 
 const router = express.Router();
 
@@ -73,6 +74,14 @@ router.get('/dashboard', controller.getDashboard);
 // Stays-only chat. The shared controller is forced onto the STAYS domain, and
 // every by-ID operation is checked against that domain before it runs.
 router.get('/conversations', requireTeamPermission('chat.view'), staysDomain, chatController.getConversations);
+router.post(
+  '/conversations',
+  requireTeamPermission('chat.respond'),
+  staysDomain,
+  validate(schemas.createStayConversationSchema),
+  assertStayBookingCustomer,
+  chatController.getOrCreateConversation,
+);
 router.get('/conversations/unread-count', requireTeamPermission('chat.view'), staysDomain, chatController.getUnreadCount);
 router.get('/conversations/:id/messages', requireTeamPermission('chat.view'), assertStayConversation, chatController.getMessages);
 router.post('/conversations/:id/messages', requireTeamPermission('chat.respond'), assertStayConversation, chatController.sendMessage);
@@ -275,7 +284,7 @@ router.post('/offers/:id/toggle', requireTeamPermission('stays.offers'), validat
 router.delete('/offers/:id', requireTeamPermission('stays.offers'), validate(schemas.idParams), offers.deleteOffer);
 
 // Bookings + manual supplier creation
-router.get('/bookings', requireTeamPermission('stays.bookings'), validate(schemas.listQuery), bookings.listBookings);
+router.get('/bookings', requireTeamPermission('stays.bookings'), validate(schemas.bookingsListQuery), bookings.listBookings);
 router.get('/bookings/:id', requireTeamPermission('stays.bookings'), validate(schemas.idParams), bookings.getBooking);
 router.post('/bookings/quote', requireTeamPermission('stays.bookings'), validate(schemas.createBookingSchema), bookings.quoteBooking);
 router.post('/bookings', requireTeamPermission('stays.bookings'), validate(schemas.createBookingSchema), bookings.createBooking);

@@ -189,6 +189,27 @@ describe('chatController', () => {
       expect(chatService.findOrCreateConversation).toHaveBeenCalledWith('u-1', 'customer-1', 'SUPPLIER_CUSTOMER');
     });
 
+    it('forwards the Stays booking context to conversation creation', async () => {
+      req.body = {
+        recipientId: 'guest-1',
+        type: 'SUPPLIER_CUSTOMER',
+        domain: 'stays',
+        stayBookingId: 'sb-1',
+        propertyId: 'sp-1',
+      };
+      prisma.user.findUnique.mockResolvedValue({ id: 'guest-1', roles: ['customer'] });
+      chatService.findOrCreateConversation.mockResolvedValue({ id: 'c-1' });
+
+      await controller.getOrCreateConversation(req, res, next);
+
+      expect(chatService.findOrCreateConversation).toHaveBeenCalledWith(
+        'u-1',
+        'guest-1',
+        'SUPPLIER_CUSTOMER',
+        { domain: 'STAYS', stayBookingId: 'sb-1', propertyId: 'sp-1' },
+      );
+    });
+
     it('auto-determines type SUPPLIER_ADMIN for supplier messaging admin', async () => {
       req.body = { recipientId: 'admin-1' };
       req.user = { id: 'u-1', roles: ['supplier'] };

@@ -38,7 +38,12 @@ jest.mock('../../src/core/services/prismaClient', () => {
   return prisma;
 });
 
+jest.mock('../../src/core/services/queue', () => ({
+  enqueueNotification: jest.fn(() => Promise.resolve()),
+}));
+
 const prisma = require('../../src/core/services/prismaClient');
+const { enqueueNotification } = require('../../src/core/services/queue');
 const finance = require('../../src/brands/ghana/staysFinanceController');
 
 function makeRes() {
@@ -144,6 +149,18 @@ describe('staysFinanceController', () => {
       where: { id: { in: ['sb-1'] } },
       data: { payoutStatus: 'REQUESTED' },
     });
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'sup-1',
+      type: 'PAYOUT_REQUEST_SUBMITTED',
+      domain: 'STAYS',
+      data: expect.objectContaining({
+        domain: 'STAYS',
+        payoutRequestId: 'pr-1',
+        requestNumber: 'SPR-2026-ABCD1234',
+        amount: 306,
+        currency: 'GHS',
+      }),
+    }));
     expect(res.status).toHaveBeenCalledWith(201);
   });
 
@@ -193,6 +210,7 @@ describe('staysFinanceController', () => {
     prisma.stayDispute.create.mockResolvedValue({
       id: 'dsp-1',
       disputeNumber: 'SDS-2026-ABCD',
+      stayBookingId: 'sb-1',
       reason: 'OTHER',
       description: 'Test',
       status: 'OPEN',
@@ -216,6 +234,60 @@ describe('staysFinanceController', () => {
     expect(prisma.stayDispute.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ stayBookingId: 'sb-1', openedById: 'user-1' }),
     }));
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'sup-1',
+      type: 'DISPUTE_OPENED',
+      domain: 'STAYS',
+      data: expect.objectContaining({
+        domain: 'STAYS',
+        disputeId: 'dsp-1',
+        bookingId: 'sb-1',
+      }),
+    }));
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  it('notifies the supplier when a refund request is withdrawn', async () => {
+    prisma.stayDispute.findFirst.mockResolvedValue({ id: 'dsp-1', status: 'OPEN' });
+    prisma.stayDispute.update.mockResolvedValue({
+      id: 'dsp-1',
+      disputeNumber: 'SDS-2026-ABCD',
+      stayBookingId: 'sb-1',
+      reason: 'OTHER',
+      description: 'Test',
+      status: 'WITHDRAWN',
+      resolution: null,
+      refundAmount: 360,
+      createdAt: new Date(),
+      resolvedAt: null,
+      stayBooking: {
+        bookingNumber: 'TRG-S-1',
+        checkIn: new Date('2026-11-10T00:00:00.000Z'),
+        amount: 360,
+        currency: 'GHS',
+        property: { name: 'Akwaaba Coast Hotel' },
+      },
+    });
+
+    req.params = { id: 'dsp-1' };
+    await finance.withdrawDispute(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(prisma.stayDispute.update).toHaveBeenCalledWith({
+      where: { id: 'dsp-1' },
+      data: { status: 'WITHDRAWN' },
+      include: { stayBooking: { include: { property: { select: { name: true } } } } },
+    });
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'sup-1',
+      type: 'DISPUTE_RESOLVED',
+      domain: 'STAYS',
+      data: expect.objectContaining({
+        domain: 'STAYS',
+        disputeId: 'dsp-1',
+        bookingId: 'sb-1',
+      }),
+    }));
+    expect(res.status).toHaveBeenCalledWith(200);
   });
 });

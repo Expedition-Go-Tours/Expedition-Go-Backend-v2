@@ -118,6 +118,13 @@ require('../../src/core/services/ga4Measurement').reconcileEnvFromFile(ENV_FILE)
 const { validateEnv } = require('../../config/validateEnv');
 validateEnv();
 
+// Local development against shared infrastructure (SSH tunnel to the existing
+// Postgres/Redis) must never consume the production queues or run scheduled
+// mutations. Set DISABLE_BACKGROUND_JOBS=1 in .env for a request-serving-only
+// local process; the Stays API never starts workers at all.
+// Read AFTER dotenv so the value from .env is visible here.
+const backgroundJobsDisabled = process.env.DISABLE_BACKGROUND_JOBS === '1';
+
 const app = require('./app');
 
 const port = process.env.PORT || 5000;
@@ -208,10 +215,11 @@ setupSocketIO();
   await setupQueueWorkers(redisOk);
 
   if (isPrimaryWorker) {
-    // AI cron fallback — processes PENDING/FAILED tours directly.
-    startAiCronFallback();
+    // AI cron fallback — processes PENDING/FAILED tours directly. Never run it
+    // from a developer machine pointed at shared infrastructure.
+    if (!backgroundJobsDisabled) startAiCronFallback();
 
-    // Build BM25 search index in background (non-blocking)
+    // Build BM25 search index in background (non-blocking, read-only)
     buildBm25Index().catch(err => console.warn('[BM25] Index build failed:', err.message));
   }
 })();
@@ -254,6 +262,10 @@ function setupRedisAdapter() {
 }
 
 async function setupQueueWorkers(redisOk = true) {
+  if (backgroundJobsDisabled) {
+    console.warn('[Queue] DISABLE_BACKGROUND_JOBS=1 — skipping queue workers and schedulers (local request-serving mode)');
+    return;
+  }
   console.log(`[Startup] worker ${process.env.NODE_APP_INSTANCE || 0} — checking Redis for queue workers...`);
   startResumeMonitor();
 

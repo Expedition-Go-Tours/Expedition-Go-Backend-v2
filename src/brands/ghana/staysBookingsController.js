@@ -248,13 +248,33 @@ function formatDisplayDate(value) {
   });
 }
 
+function queryText(value, max = 200) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
 exports.listBookings = catchAsync(async (req, res) => {
   const supplierId = supplierIdFor(req);
   const where = { supplierId };
 
   const status = enumBookingStatus(req.query?.status);
   if (status) where.status = status;
-  if (req.query?.propertyId) where.propertyId = req.query.propertyId;
+  const propertyId = queryText(req.query?.propertyId, 100);
+  if (propertyId) where.propertyId = propertyId;
+
+  // A customer profile asks for one person's reservations. Match the account
+  // link first, then the contact snapshot stored on supplier-created bookings.
+  // The name clause keeps legacy rows (no email/phone) discoverable; the
+  // client still applies its stricter identity matcher to the result.
+  const customerId = queryText(req.query?.customerId, 100);
+  const guestEmail = queryText(req.query?.guestEmail, 200);
+  const guestPhone = queryText(req.query?.guestPhone, 50);
+  const guestName = queryText(req.query?.guestName, 200);
+  const customerScope = [];
+  if (customerId) customerScope.push({ customerId });
+  if (guestEmail) customerScope.push({ guestEmail: { equals: guestEmail, mode: 'insensitive' } });
+  if (guestPhone) customerScope.push({ guestPhone });
+  if (guestName) customerScope.push({ guestName: { equals: guestName, mode: 'insensitive' } });
+  if (customerScope.length) where.OR = customerScope;
 
   const rows = await prisma.stayBooking.findMany({
     where,

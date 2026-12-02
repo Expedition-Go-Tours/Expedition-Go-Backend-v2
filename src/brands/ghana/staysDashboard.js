@@ -331,12 +331,18 @@ function buildPerformance({
 }
 
 /** Build the Operations homepage `happeningToday` tile. */
-function buildHappeningToday({ bookings, unrepliedReviews = 0, now = new Date() }) {
+function buildHappeningToday({
+  bookings,
+  totalReservations = 0,
+  unrepliedReviews = 0,
+  now = new Date(),
+}) {
   const todayKey = dateKeyOf(startOfUtcDay(now));
   const active = bookings.filter(isActiveBooking);
 
   return {
-    reservations: active.filter((booking) => dateKeyOf(booking.createdAt) === todayKey).length,
+    // Matches the Reservations page's "All" tab: every status, every date.
+    reservations: Number(totalReservations) || 0,
     arrivals: active.filter((booking) => dateKeyOf(booking.checkIn) === todayKey).length,
     departures: active.filter((booking) => dateKeyOf(booking.checkOut) === todayKey).length,
     reviews: Number(unrepliedReviews) || 0,

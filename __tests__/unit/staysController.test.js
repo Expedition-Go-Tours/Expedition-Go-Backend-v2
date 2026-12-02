@@ -277,6 +277,7 @@ describe('staysController endpoints', () => {
       { propertyId: 'sp-1', rating: 4, createdAt: day(0) },
     ]);
     prisma.stayReview.count.mockResolvedValue(2);
+    prisma.stayBooking.count.mockResolvedValue(5);
     prisma.conversation.findMany.mockResolvedValue([
       { id: 'c-1', type: 'SUPPLIER_CUSTOMER', propertyId: 'sp-1', participants: [{ lastReadAt: new Date(0) }] },
       { id: 'c-2', type: 'SUPPLIER_ADMIN', propertyId: 'sp-1', participants: [{ lastReadAt: new Date(0) }] },
@@ -295,7 +296,7 @@ describe('staysController endpoints', () => {
     const payload = res.json.mock.calls[0][0].data;
 
     expect(payload.happeningToday).toEqual({
-      reservations: 1,
+      reservations: 5,
       arrivals: 1,
       departures: 1,
       reviews: 2,

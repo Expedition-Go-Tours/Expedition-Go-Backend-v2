@@ -10,6 +10,7 @@
 const prisma = require('../../core/services/prismaClient');
 const AppError = require('../../core/services/appError');
 const catchAsync = require('../../core/services/catchAsync');
+const { enqueueNotification } = require('../../core/services/queue');
 const {
   supplierIdFor,
   objectOrEmpty,
@@ -308,7 +309,7 @@ exports.replyToReview = catchAsync(async (req, res) => {
 
   const existing = await prisma.stayReview.findFirst({
     where: { id: req.params.id, supplierId },
-    select: { id: true },
+    select: { id: true, customerId: true, propertyId: true, bookingId: true },
   });
   if (!existing) throw new AppError('Review not found', 404);
 
@@ -317,6 +318,22 @@ exports.replyToReview = catchAsync(async (req, res) => {
     data: { reply, repliedAt: new Date() },
     include: { property: { select: { id: true, name: true } } },
   });
+
+  if (existing.customerId) {
+    enqueueNotification({
+      userId: existing.customerId,
+      type: 'REVIEW_RECEIVED',
+      title: 'Supplier responded to your review',
+      message: `The supplier replied to your review of ${review.property?.name || 'your stay'}.`,
+      domain: 'STAYS',
+      data: {
+        domain: 'STAYS',
+        reviewId: review.id,
+        propertyId: existing.propertyId,
+        bookingId: existing.bookingId,
+      },
+    }).catch((err) => console.error('[Stays] review reply notification failed:', err.message));
+  }
 
   res.status(200).json({
     status: 'success',

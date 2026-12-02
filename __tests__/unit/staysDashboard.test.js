@@ -209,10 +209,11 @@ describe('staysDashboard helpers', () => {
 
     expect(dashboard.buildHappeningToday({
       bookings,
+      totalReservations: 7,
       unrepliedReviews: 3,
       now: NOW,
     })).toEqual({
-      reservations: 1,
+      reservations: 7,
       arrivals: 1,
       departures: 1,
       reviews: 3,

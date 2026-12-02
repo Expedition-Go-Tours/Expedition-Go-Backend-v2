@@ -84,6 +84,29 @@ const listQuery = z.object({
   params: z.object({}).optional(),
 });
 
+const bookingsListQuery = z.object({
+  body: bodyObject,
+  query: z.object({
+    status: z.string().max(50).optional(),
+    propertyId: z.string().max(100).optional(),
+    customerId: z.string().max(100).optional(),
+    guestEmail: z.string().max(200).optional(),
+    guestPhone: z.string().max(50).optional(),
+    guestName: z.string().max(200).optional(),
+  }).passthrough().optional(),
+  params: z.object({}).optional(),
+});
+
+const createStayConversationSchema = z.object({
+  body: z.object({
+    recipientId: z.string().min(1).max(100),
+    stayBookingId: z.string().min(1).max(100),
+    propertyId: z.string().max(100).optional(),
+  }).passthrough(),
+  query: queryObject,
+  params: z.object({}).optional(),
+});
+
 const offerSaveSchema = z.object({
   body: z.record(z.string(), z.any()),
   query: queryObject,
@@ -285,6 +308,8 @@ const ratePlanChildPricingSchema = z.object({
 module.exports = {
   idParams,
   listQuery,
+  bookingsListQuery,
+  createStayConversationSchema,
   offerSaveSchema,
   createBookingSchema,
   bookingStatusSchema,

@@ -236,6 +236,7 @@ exports.getDashboard = catchAsync(async (req, res) => {
   const [
     rows,
     bookings,
+    totalReservations,
     operationalBookings,
     performanceBookings,
     previousBookings,
@@ -255,6 +256,9 @@ exports.getDashboard = catchAsync(async (req, res) => {
       orderBy: { createdAt: 'desc' },
       take: MAX_PROPERTIES,
     }),
+    // The Reservations page's "All" count is the whole supplier ledger, not
+    // just the rows created today that the operational tile also loads.
+    prisma.stayBooking.count({ where: { supplierId } }),
     // Operations homepage: today's activity plus the next 48 hours.
     prisma.stayBooking.findMany({
       where: {
@@ -435,6 +439,7 @@ exports.getDashboard = catchAsync(async (req, res) => {
       topProperties,
       happeningToday: dashboard.buildHappeningToday({
         bookings: operationalBookings,
+        totalReservations,
         unrepliedReviews,
         now,
       }),

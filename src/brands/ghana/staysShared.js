@@ -149,6 +149,7 @@ function serializeStayBooking(row) {
     reference: row.bookingNumber,
     guest: row.guestName,
     guestName: row.guestName,
+    customerId: row.customerId || null,
     guestEmail: row.guestEmail || '',
     guestPhone: row.guestPhone || '',
     propertyId: row.propertyId,

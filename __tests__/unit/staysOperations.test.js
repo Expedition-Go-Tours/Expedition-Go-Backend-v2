@@ -112,6 +112,12 @@ describe('stays booking serialization', () => {
       amount: 240,
     }));
   });
+
+  it('returns the linked customer id so the client can verify identity', () => {
+    const out = shared.serializeStayBooking(bookingRow({ customerId: 'guest-1' }));
+    expect(out.customerId).toBe('guest-1');
+    expect(shared.serializeStayBooking(bookingRow()).customerId).toBeNull();
+  });
 });
 
 describe('staysBookingsController', () => {
@@ -135,6 +141,56 @@ describe('staysBookingsController', () => {
     prisma.stayAvailabilityOverride.findFirst.mockResolvedValue(null);
     prisma.stayAvailabilityOverride.findMany.mockResolvedValue([]);
     prisma.stayRestrictionRule.findMany.mockResolvedValue([]);
+  });
+
+  it('scopes the booking list to the customer identity fields', async () => {
+    prisma.stayBooking.findMany.mockResolvedValue([]);
+    req.query = {
+      customerId: 'guest-1',
+      guestEmail: '  Sarah@Example.com ',
+      guestPhone: '+233 24 000 0001',
+      guestName: ' Sarah Johnson ',
+    };
+
+    await bookings.listBookings(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const args = prisma.stayBooking.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({
+      supplierId: 'sup-1',
+      OR: [
+        { customerId: 'guest-1' },
+        { guestEmail: { equals: 'Sarah@Example.com', mode: 'insensitive' } },
+        { guestPhone: '+233 24 000 0001' },
+        { guestName: { equals: 'Sarah Johnson', mode: 'insensitive' } },
+      ],
+    });
+    expect(args.take).toBe(500);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('combines the customer scope with status and property filters', async () => {
+    prisma.stayBooking.findMany.mockResolvedValue([]);
+    req.query = { status: 'Confirmed', propertyId: 'sp-1', customerId: 'guest-1' };
+
+    await bookings.listBookings(req, res, next);
+
+    expect(prisma.stayBooking.findMany.mock.calls[0][0].where).toEqual({
+      supplierId: 'sup-1',
+      status: 'CONFIRMED',
+      propertyId: 'sp-1',
+      OR: [{ customerId: 'guest-1' }],
+    });
+  });
+
+  it('leaves the list unscoped when no customer identity is supplied', async () => {
+    prisma.stayBooking.findMany.mockResolvedValue([]);
+
+    await bookings.listBookings(req, res, next);
+
+    expect(prisma.stayBooking.findMany.mock.calls[0][0].where).toEqual({
+      supplierId: 'sup-1',
+    });
   });
 
   it('creates a manual booking with nights, price and commission', async () => {
@@ -741,5 +797,46 @@ describe('staysAnalyticsController', () => {
         reviews: { averageRating: 4.5, total: 4 },
       },
     });
+  });
+
+  it('notifies the customer when the supplier replies to a review', async () => {
+    prisma.stayReview.findFirst.mockResolvedValue({
+      id: 'rev-1',
+      customerId: 'cust-1',
+      propertyId: 'sp-1',
+      bookingId: 'sb-1',
+    });
+    prisma.stayReview.update.mockResolvedValue({
+      id: 'rev-1',
+      propertyId: 'sp-1',
+      bookingId: 'sb-1',
+      customerId: 'cust-1',
+      reply: 'Thank you',
+      repliedAt: NOW,
+      property: { id: 'sp-1', name: 'Akwaaba Coast Hotel' },
+    });
+
+    req.params = { id: 'rev-1' };
+    req.body = { reply: 'Thank you' };
+
+    await analytics.replyToReview(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(prisma.stayReview.findFirst).toHaveBeenCalledWith({
+      where: { id: 'rev-1', supplierId: 'sup-1' },
+      select: { id: true, customerId: true, propertyId: true, bookingId: true },
+    });
+    expect(enqueueNotification).toHaveBeenCalledWith(expect.objectContaining({
+      userId: 'cust-1',
+      type: 'REVIEW_RECEIVED',
+      domain: 'STAYS',
+      data: expect.objectContaining({
+        domain: 'STAYS',
+        reviewId: 'rev-1',
+        propertyId: 'sp-1',
+        bookingId: 'sb-1',
+      }),
+    }));
+    expect(res.status).toHaveBeenCalledWith(200);
   });
 });

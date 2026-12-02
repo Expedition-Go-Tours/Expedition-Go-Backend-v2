@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const prisma = require('../../core/services/prismaClient');
 const AppError = require('../../core/services/appError');
 const catchAsync = require('../../core/services/catchAsync');
+const { enqueueNotification } = require('../../core/services/queue');
 const { getSupplierPayoutPlan } = require('../../core/services/payoutRuns');
 const {
   supplierIdFor,
@@ -31,6 +32,23 @@ function reference(prefix) {
 
 function money(value) {
   return Number(value || 0);
+}
+
+/**
+ * Stays money events are tagged with the product domain so the Stays bell only
+ * surfaces stay activity, and always carry the record id used for deep links.
+ */
+function enqueueStayFinanceNotification({ userId, type, title, message, data = {} }) {
+  return enqueueNotification({
+    userId,
+    type,
+    title,
+    message,
+    domain: 'STAYS',
+    data: { domain: 'STAYS', ...data },
+  }).catch((err) => {
+    console.error('[Stays finance] notification failed:', err.message);
+  });
 }
 
 /** Group rows by their currency and sum one amount column. */
@@ -411,6 +429,19 @@ exports.createPayoutRequest = catchAsync(async (req, res) => {
     return created;
   });
 
+  enqueueStayFinanceNotification({
+    userId: supplierId,
+    type: 'PAYOUT_REQUEST_SUBMITTED',
+    title: 'Payout request submitted',
+    message: `Your payout request ${request.requestNumber} for ${request.currency} ${money(request.amount).toFixed(2)} is being processed.`,
+    data: {
+      payoutRequestId: request.id,
+      requestNumber: request.requestNumber,
+      amount: money(request.amount),
+      currency: request.currency,
+    },
+  });
+
   res.status(201).json({
     status: 'success',
     data: { request: serializePayoutRequest(request) },
@@ -565,6 +596,18 @@ exports.createDispute = catchAsync(async (req, res) => {
     include: { stayBooking: { include: { property: { select: { name: true } } } } },
   });
 
+  enqueueStayFinanceNotification({
+    userId: supplierId,
+    type: 'DISPUTE_OPENED',
+    title: 'Refund request submitted',
+    message: `Your refund request ${dispute.disputeNumber} for ${dispute.stayBooking?.property?.name || 'your stay'} is awaiting review.`,
+    data: {
+      disputeId: dispute.id,
+      disputeNumber: dispute.disputeNumber,
+      bookingId: dispute.stayBookingId,
+    },
+  });
+
   res.status(201).json({
     status: 'success',
     data: { dispute: serializeDispute(dispute) },
@@ -586,6 +629,18 @@ exports.withdrawDispute = catchAsync(async (req, res) => {
     where: { id: existing.id },
     data: { status: 'WITHDRAWN' },
     include: { stayBooking: { include: { property: { select: { name: true } } } } },
+  });
+
+  enqueueStayFinanceNotification({
+    userId: supplierId,
+    type: 'DISPUTE_RESOLVED',
+    title: 'Refund request withdrawn',
+    message: `Your refund request ${dispute.disputeNumber} was withdrawn.`,
+    data: {
+      disputeId: dispute.id,
+      disputeNumber: dispute.disputeNumber,
+      bookingId: dispute.stayBookingId,
+    },
   });
 
   res.status(200).json({
