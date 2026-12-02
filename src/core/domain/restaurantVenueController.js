@@ -102,6 +102,15 @@ function homeQuery(req) {
   };
 }
 
+/** GET /api/restaurant-venues/homepage/moods — "What do you want to eat?" */
+exports.getMoods = catchAsync(async (req, res) => {
+  const moods = await service.getMoods({
+    brand: req.query.brand || 'ghana',
+    limit: req.query.limit || 8,
+  });
+  res.status(200).json({ status: 'success', data: { moods } });
+});
+
 /** GET /api/restaurant-venues/homepage/recommended */
 exports.getRecommended = catchAsync(async (req, res) => {
   const { userId } = req.user || {};

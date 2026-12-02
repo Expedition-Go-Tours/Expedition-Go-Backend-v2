@@ -168,6 +168,8 @@ router.get('/reviews', validate(reviewFeedQuerySchema), controller.listReviewFee
 // Literal homepage paths must sit above `/:slugOrId`, otherwise the rails are
 // read as a venue slug. optionalAuth attaches a user only when a valid token
 // is present; these reads stay public.
+router.get('/homepage/moods', validate(homeQuerySchema), controller.getMoods);
+
 router.get('/homepage/recommended', optionalAuth, validate(homeQuerySchema), controller.getRecommended);
 
 router.get('/homepage/likely-to-book-out', optionalAuth, validate(homeQuerySchema), controller.getLikelyToBookOut);

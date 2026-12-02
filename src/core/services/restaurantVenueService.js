@@ -31,6 +31,7 @@ const BRANDS = ['ghana', 'africa', 'expedition'];
 const SORTS = ['rating', 'reviews', 'newest', 'demand'];
 
 const REVIEW_FEED_TTL_SECONDS = 120;
+const MOODS_TTL_SECONDS = 600;
 
 /* ── cursor helpers ─────────────────────────────────────────────────────── */
 
@@ -580,6 +581,69 @@ function baseWhere({
   return where;
 }
 
+/**
+ * The "What do you want to eat?" rail.
+ *
+ * Candidates are curated, but only returned when the live catalogue has
+ * enough venues behind them. That keeps an empty cuisine or price band from
+ * becoming a card, without hard-coding the counts.
+ */
+const MOOD_CANDIDATES = [
+  { key: 'ghanaian', label: 'Ghanaian', filter: { cuisine: 'ghanaian' } },
+  { key: 'seafood', label: 'Seafood', filter: { cuisine: 'seafood' } },
+  { key: 'vegetarian', label: 'Vegetarian', filter: { dietary: ['vegetarian'] } },
+  { key: 'fine-dining', label: 'Fine dining', filter: { priceBand: 4 } },
+  { key: 'budget', label: 'Budget eats', filter: { priceBand: 1 } },
+  { key: 'offers', label: 'Special offers', filter: { hasOffer: true } },
+  { key: 'top-rated', label: 'Top rated', filter: { minRating: 4.5 } },
+  { key: 'accra', label: 'In Accra', filter: { city: 'Accra' } },
+  { key: 'kumasi', label: 'In Kumasi', filter: { city: 'Kumasi' } },
+  { key: 'nigerian', label: 'Nigerian', filter: { cuisine: 'nigerian' } },
+  { key: 'chinese', label: 'Chinese', filter: { cuisine: 'chinese' } },
+  { key: 'indian', label: 'Indian', filter: { cuisine: 'indian' } },
+  { key: 'italian', label: 'Italian', filter: { cuisine: 'italian' } },
+  { key: 'high-demand', label: 'In demand', filter: { highDemand: true } },
+];
+
+async function getMoods({ brand = 'ghana', limit = 8 } = {}) {
+  if (!BRANDS.includes(brand)) {
+    throw new AppError('Unknown brand', 400, { code: 'INVALID_BRAND' });
+  }
+  const max = Math.min(Math.max(Number.parseInt(limit, 10) || 8, 1), 12);
+  const key = `restaurant:moods:${brand}:${max}`;
+
+  return cache.getOrSet(
+    key,
+    async () => {
+      const now = new Date();
+      const moods = await Promise.all(
+        MOOD_CANDIDATES.map(async (candidate) => {
+          const where = baseWhere({ brand, now, ...candidate.filter });
+          const [count, top] = await Promise.all([
+            prisma.restaurantVenue.count({ where }),
+            prisma.restaurantVenue.findMany({
+              where,
+              orderBy: [{ rankingScore: 'desc' }, { combinedReviewCount: 'desc' }],
+              take: 5,
+              select: { coverPhoto: true },
+            }),
+          ]);
+          return {
+            key: candidate.key,
+            label: candidate.label,
+            count,
+            image: top.find((venue) => venue.coverPhoto)?.coverPhoto || null,
+            filter: candidate.filter,
+          };
+        }),
+      );
+
+      return moods.filter((mood) => mood.count >= 3).slice(0, max);
+    },
+    MOODS_TTL_SECONDS,
+  );
+}
+
 async function listVenues(params) {
   const { sort = 'rating', limit = 20, cursor, page, brand } = params;
 
@@ -1099,6 +1163,7 @@ module.exports = {
   decodeReviewCursor,
   searchTokens,
   listVenues,
+  getMoods,
   suggestVenues,
   getVenue,
   resolveVenueId,
