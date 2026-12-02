@@ -24,11 +24,13 @@ router.get('/bookings/:reference', salesController.verifyBooking);
 router.get('/commission/overview', salesController.commissionOverview);
 router.get('/agents/:agentUid/commission', salesController.agentCommission);
 router.post('/agents/:agentUid/payouts', salesController.createPayout);
+router.post('/payouts/:id/reverse', salesController.reversePayout);
 
 router.get('/sales', salesController.listSales);
 router.post('/sales', salesController.createSale);
 router.get('/sales/:id', salesController.getSale);
 router.post('/sales/:id/void', salesController.voidSale);
+router.post('/sales/:id/forfeit', salesController.forfeitSale);
 router.post('/sales/:id/waive-deduction', salesController.waiveDeduction);
 router.patch('/sales/:id/commission', salesController.setCommission);
 router.patch('/sales/:id/link', salesController.updateLink);
