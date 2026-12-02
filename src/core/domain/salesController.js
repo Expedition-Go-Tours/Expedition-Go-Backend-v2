@@ -486,6 +486,31 @@ function buildWhere(query, person) {
       { refundClaims: { some: { status: 'RELEASED' } } },
     ],
   };
+  // `NOT paidBooking` is not enough: refundStatus is nullable, and SQL three-
+  // valued logic would drop rows where it is NULL. Spell out both sides.
+  const unpaidBooking = {
+    AND: [
+      { paymentStatus: { notIn: ['SUCCEEDED', 'REFUNDED'] } },
+      { OR: [{ refundStatus: null }, { refundStatus: { not: 'SUCCEEDED' } }] },
+    ],
+  };
+  const safeBooking = {
+    AND: [
+      paidBooking,
+      { status: { notIn: ['CANCELLED', 'REFUNDED', 'NO_SHOW'] } },
+      { OR: [{ refundStatus: null }, { refundStatus: { notIn: ['PENDING', 'SUCCEEDED'] } }] },
+      {
+        refundClaims: {
+          none: {
+            status: {
+              in: ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING', 'RELEASED'],
+            },
+          },
+        },
+      },
+      { disputes: { none: { status: { in: OPEN_DISPUTE_STATUSES } } } },
+    ],
+  };
 
   if (state === 'voided') {
     where.status = 'VOIDED';
@@ -508,7 +533,7 @@ function buildWhere(query, person) {
       stateFilters.push({ booking: { is: { status: 'NO_SHOW' } } });
       break;
     case 'unpaid':
-      stateFilters.push({ booking: { is: { NOT: paidBooking } } });
+      stateFilters.push({ booking: { is: unpaidBooking } });
       break;
     case 'unset':
       stateFilters.push({ commissionAmount: null }, { booking: { is: paidBooking } });
@@ -516,7 +541,7 @@ function buildWhere(query, person) {
     case 'commission_pending':
       stateFilters.push(
         { commissionAmount: { not: null } },
-        { booking: { is: { NOT: paidBooking } } },
+        { booking: { is: unpaidBooking } },
       );
       break;
     case 'at_risk':
@@ -528,7 +553,7 @@ function buildWhere(query, person) {
     case 'payable':
       stateFilters.push(
         { commissionAmount: { not: null } },
-        { booking: { is: { AND: [paidBooking, { NOT: riskyBooking }] } } },
+        { booking: { is: safeBooking } },
       );
       break;
     case 'commission_paid':
