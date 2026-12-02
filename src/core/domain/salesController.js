@@ -85,6 +85,16 @@ const SALE_INCLUDE = {
       refundStatus: true,
       refundAmount: true,
       grossAmount: true,
+      refundClaims: {
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+        select: {
+          claimNumber: true,
+          status: true,
+          requestedAmount: true,
+          createdAt: true,
+        },
+      },
       disputes: {
         where: { status: { in: OPEN_DISPUTE_STATUSES } },
         select: { id: true },
@@ -219,6 +229,20 @@ function serializeSale(sale) {
       paymentStatus: booking.paymentStatus || null,
       refundStatus: booking.refundStatus || null,
       refundAmount: money(booking.refundAmount),
+      refundClaim: Array.isArray(booking.refundClaims) && booking.refundClaims[0]
+        ? {
+            claimNumber: booking.refundClaims[0].claimNumber,
+            status: booking.refundClaims[0].status,
+            requestedAmount: money(booking.refundClaims[0].requestedAmount),
+            createdAt: booking.refundClaims[0].createdAt,
+          }
+        : null,
+      refundPending:
+        booking.refundStatus === 'PENDING' ||
+        (Array.isArray(booking.refundClaims) &&
+          ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING'].includes(
+            booking.refundClaims[0]?.status,
+          )),
       openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
     },
     createdAt: sale.createdAt,
@@ -741,6 +765,7 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       bookingNumber: sale.bookingNumber,
       bookingDate: dateOnly(sale.bookingDate),
       amountUsd: money(sale.amountUsd),
+      bookingAmountUsd: money(sale.bookingAmountUsd),
       state,
       rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
       baseUsd: money(sale.commissionBaseUsd),
@@ -753,6 +778,17 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       waivedReason: sale.commissionDeductionWaivedReason || null,
       forfeited: Boolean(sale.commissionForfeited),
       forfeitedReason: sale.commissionForfeitedReason || null,
+      bookingStatus: booking.status || null,
+      paymentStatus: booking.paymentStatus || null,
+      refundStatus: booking.refundStatus || null,
+      refundPending:
+        booking.refundStatus === 'PENDING' ||
+        (Array.isArray(booking.refundClaims) &&
+          ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING'].includes(
+            booking.refundClaims[0]?.status,
+          )),
+      refundAmount: money(booking.refundAmount),
+      openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
       setAt: sale.commissionSetAt || null,
       setBy,
       setByUid: sale.commissionSetByUid || null,
