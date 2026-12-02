@@ -1960,6 +1960,17 @@ model Sale {
   commissionDeductionWaivedByUid  String?
   commissionDeductionWaivedAt     DateTime?
   commissionDeductionWaivedReason String?
+  // A manager may forfeit the commission on a cancelled/no-show sale without a
+  // refund. The reason is kept; netCommission() returns zero when true.
+  commissionForfeited             Boolean   @default(false)
+  commissionForfeitedByUid        String?
+  commissionForfeitedAt           DateTime?
+  commissionForfeitedReason       String?
+  // Running total actually paid to the agent for this sale. Payout lines are
+  // the audit trail; this column keeps per-sale remaining cheap to read.
+  commissionPaidUsd               Decimal   @default(0) @db.Decimal(10, 2)
+
+  payoutLines CommissionPayoutLine[]
 
   status      SaleStatus @default(ACTIVE)
   voidedAt    DateTime?
@@ -1987,7 +1998,37 @@ model CommissionPayout {
   paidByUid String
   createdAt DateTime @default(now())
 
+  // Payment details. The app records the payment; it does not move money.
+  method         String?
+  reference      String?
+  periodFrom     DateTime? @db.Date
+  periodTo       DateTime? @db.Date
+  // POSTED | REVERSED. Reversed payouts stay as history but no longer count.
+  status         String    @default("POSTED")
+  idempotencyKey String?   @unique
+  reversedAt     DateTime?
+  reversedByUid  String?
+  reversalReason String?
+
+  lines CommissionPayoutLine[]
+
   @@index([agentUid, paidAt])
+}
+
+// How a payout was allocated across sales. Sum(lines) = payout.amount for
+// payouts created after this ledger landed; legacy payouts are backfilled.
+model CommissionPayoutLine {
+  id       String           @id @default(cuid())
+  payoutId String
+  payout   CommissionPayout @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  saleId   String
+  sale     Sale             @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  amount   Decimal          @db.Decimal(10, 2)
+  note     String?
+  createdAt DateTime        @default(now())
+
+  @@unique([payoutId, saleId])
+  @@index([saleId])
 }
 
 model GuestRelay {

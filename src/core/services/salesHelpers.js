@@ -108,7 +108,7 @@ function commissionState({ sale, booking }) {
  * moved. Those sales stay AT_RISK until the refund settles.
  */
 function commissionDeduction({ sale, booking }) {
-  if (sale.commissionDeductionWaived) return 0;
+  if (sale.commissionDeductionWaived || sale.commissionForfeited) return 0;
   const earned = Number(sale.commissionAmount ?? 0);
   if (!Number.isFinite(earned) || earned <= 0) return 0;
 
@@ -128,6 +128,7 @@ function commissionDeduction({ sale, booking }) {
 
 /** Earned minus clawback, floored at zero. */
 function netCommission({ sale, booking }) {
+  if (sale.commissionForfeited) return 0;
   const earned = Number(sale.commissionAmount ?? 0);
   if (!Number.isFinite(earned) || earned <= 0) return 0;
   return roundMoney(Math.max(0, earned - commissionDeduction({ sale, booking })));

@@ -173,6 +173,8 @@ function serializeSale(sale) {
   const bookingAmount = Number(sale.bookingAmountUsd);
   const state = commissionState({ sale, booking });
   const settles = state === 'PAYABLE' || state === 'AT_RISK';
+  const paidUsd = Number(sale.commissionPaidUsd || 0);
+  const netUsd = settles ? netCommission({ sale, booking }) : null;
   return {
     id: sale.id,
     bookingId: sale.bookingId,
@@ -201,9 +203,14 @@ function serializeSale(sale) {
       baseUsd: money(sale.commissionBaseUsd),
       amount: money(sale.commissionAmount),
       deduction: settles ? money(commissionDeduction({ sale, booking })) : null,
-      net: settles ? money(netCommission({ sale, booking })) : null,
+      net: settles ? money(netUsd) : null,
+      paidUsd: money(paidUsd),
+      remainingUsd:
+        settles && netUsd !== null ? money(Math.max(0, netUsd - paidUsd)) : null,
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
+      forfeited: Boolean(sale.commissionForfeited),
+      forfeitedReason: sale.commissionForfeitedReason || null,
       setAt: sale.commissionSetAt || null,
       needsReview: sale.commissionNeedsReview,
     },
@@ -476,6 +483,9 @@ exports.voidSale = catchAsync(async (req, res) => {
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('This sale is already voided', 409);
+  if (Number(existing.commissionPaidUsd || 0) > 0) {
+    throw new AppError('Reverse the commission payout covering this sale before voiding it', 409);
+  }
 
   const sale = await prisma.sale.update({
     where: { id: existing.id },
@@ -511,6 +521,9 @@ exports.setCommission = catchAsync(async (req, res) => {
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('A voided sale has no commission', 409);
+  if (Number(existing.commissionPaidUsd || 0) > 0) {
+    throw new AppError('Reverse the commission payout before changing this sale', 409);
+  }
 
   const base = Number(existing.amountUsd);
   let rate = null;
@@ -600,18 +613,55 @@ exports.updateLink = catchAsync(async (req, res) => {
  * derived live from the refund state; payouts are rows in CommissionPayout.
  * Balance = net earned - paid.
  */
-async function agentLedger(agentUid, fallbackName) {
+async function agentLedger(agentUid, fallbackName, db = prisma) {
   const [sales, payouts] = await Promise.all([
-    prisma.sale.findMany({
+    db.sale.findMany({
       where: { agentUid, status: 'ACTIVE' },
       include: SALE_INCLUDE,
       orderBy: [{ bookingDate: 'desc' }, { createdAt: 'desc' }],
     }),
-    prisma.commissionPayout.findMany({
+    db.commissionPayout.findMany({
       where: { agentUid },
+      include: { lines: true },
       orderBy: { paidAt: 'desc' },
     }),
   ]);
+
+  // Only posted payouts count. A reversed payout stays in history.
+  const posted = payouts.filter((payout) => payout.status !== 'REVERSED');
+  const paidBySale = new Map();
+  let unallocatedPaid = 0;
+  for (const payout of posted) {
+    if (!payout.lines || payout.lines.length === 0) {
+      unallocatedPaid += Number(payout.amount);
+      continue;
+    }
+    for (const line of payout.lines) {
+      paidBySale.set(line.saleId, (paidBySale.get(line.saleId) || 0) + Number(line.amount));
+    }
+  }
+  // Legacy payouts predate allocation lines. Attribute them FIFO to the oldest
+  // payable sales so remaining cannot be paid twice.
+  if (unallocatedPaid > 0) {
+    const oldestFirst = [...sales].sort((a, b) => {
+      const date = String(dateOnly(a.bookingDate) || '').localeCompare(
+        String(dateOnly(b.bookingDate) || ''),
+      );
+      return date || String(a.createdAt).localeCompare(String(b.createdAt));
+    });
+    for (const sale of oldestFirst) {
+      if (unallocatedPaid <= 0) break;
+      const state = commissionState({ sale, booking: sale.booking || {} });
+      if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
+      const net = netCommission({ sale, booking: sale.booking || {} });
+      const already = paidBySale.get(sale.id) || 0;
+      const take = Math.min(Math.max(0, net - already), unallocatedPaid);
+      if (take > 0) {
+        paidBySale.set(sale.id, already + take);
+        unallocatedPaid = roundMoney(unallocatedPaid - take);
+      }
+    }
+  }
 
   const totals = {
     earned: 0,
@@ -637,12 +687,19 @@ async function agentLedger(agentUid, fallbackName) {
     ),
   ];
   const setters = setterUids.length
-    ? await prisma.user.findMany({
-        where: { firebaseUid: { in: setterUids } },
-        select: { firebaseUid: true, name: true },
+    ? await db.user.findMany({
+        where: {
+          OR: [{ firebaseUid: { in: setterUids } }, { id: { in: setterUids } }],
+        },
+        select: { id: true, firebaseUid: true, name: true },
       })
     : [];
-  const setterNames = new Map(setters.map((user) => [user.firebaseUid, user.name]));
+  const setterNames = new Map(
+    setters.flatMap((user) => [
+      [user.firebaseUid, user.name],
+      [user.id, user.name],
+    ]),
+  );
 
   for (const sale of sales) {
     agentName = agentName || sale.agentName;
@@ -655,6 +712,8 @@ async function agentLedger(agentUid, fallbackName) {
     const countsTowardBalance = state === 'PAYABLE' || state === 'AT_RISK';
     const deduction = countsTowardBalance ? commissionDeduction({ sale, booking }) : 0;
     const net = countsTowardBalance ? netCommission({ sale, booking }) : null;
+    const paid = paidBySale.get(sale.id) || 0;
+    const remaining = net === null ? null : Math.max(0, net - paid);
 
     if (state === 'UNSET') totals.unset += 1;
 
@@ -688,15 +747,19 @@ async function agentLedger(agentUid, fallbackName) {
       earned: earned === null ? null : money(earned),
       deduction: money(deduction),
       net: net === null ? null : money(net),
+      paid: money(paid),
+      remaining: remaining === null ? null : money(remaining),
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
+      forfeited: Boolean(sale.commissionForfeited),
+      forfeitedReason: sale.commissionForfeitedReason || null,
       setAt: sale.commissionSetAt || null,
       setBy,
       setByUid: sale.commissionSetByUid || null,
     });
   }
 
-  for (const payout of payouts) totals.paid += Number(payout.amount);
+  for (const payout of posted) totals.paid += Number(payout.amount);
   // Only settled, still-live commission is payable. At-risk commission is held
   // back until the refund/dispute resolves, and pending commission is not paid.
   totals.balance = roundMoney(totals.payable - totals.paid);
@@ -720,8 +783,19 @@ async function agentLedger(agentUid, fallbackName) {
       id: payout.id,
       amount: money(payout.amount),
       note: payout.note || null,
+      method: payout.method || null,
+      reference: payout.reference || null,
+      periodFrom: payout.periodFrom || null,
+      periodTo: payout.periodTo || null,
+      status: payout.status,
       paidAt: payout.paidAt,
       paidByUid: payout.paidByUid,
+      reversedAt: payout.reversedAt || null,
+      reversalReason: payout.reversalReason || null,
+      lines: (payout.lines || []).map((line) => ({
+        saleId: line.saleId,
+        amount: money(line.amount),
+      })),
     })),
   };
 }
@@ -743,54 +817,297 @@ exports.createPayout = catchAsync(async (req, res) => {
   if (!isManager(person.roles)) throw new AppError('Only a manager can record a payout', 403);
 
   const { agentUid } = req.params;
-  const ledger = await agentLedger(agentUid);
-  const amount = Number(req.body?.amount);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new AppError('Enter a payout amount greater than 0', 400);
+  const methodValues = ['BANK', 'CASH', 'MOBILE_MONEY', 'OTHER'];
+  const method =
+    typeof req.body?.method === 'string' && methodValues.includes(req.body.method)
+      ? req.body.method
+      : null;
+  const reference =
+    typeof req.body?.reference === 'string' ? req.body.reference.trim().slice(0, 100) : null;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
+  const idempotencyKey =
+    typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim()
+      ? req.body.idempotencyKey.trim().slice(0, 100)
+      : null;
+  const periodFrom = parseDate(req.body?.periodFrom);
+  const periodTo = parseDate(req.body?.periodTo);
+  if (periodFrom && periodTo && periodFrom > periodTo) {
+    throw new AppError('The payout period starts after it ends', 400);
   }
-  if (amount > Number(ledger.totals.balance) + 0.001) {
-    throw new AppError(
-      `The payout cannot exceed the balance of $${ledger.totals.balance}`,
-      400,
+  const saleIds =
+    Array.isArray(req.body?.saleIds) && req.body.saleIds.length > 0
+      ? [...new Set(req.body.saleIds.filter((id) => typeof id === 'string'))].slice(0, 200)
+      : null;
+  const requestedAmount = req.body?.amount;
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Two managers can otherwise read the same balance and both pay it.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${agentUid}`}))`;
+
+    if (idempotencyKey) {
+      const existing = await tx.commissionPayout.findUnique({
+        where: { idempotencyKey },
+        include: { lines: true },
+      });
+      if (existing) {
+        if (existing.agentUid !== agentUid) {
+          throw new AppError('That idempotency key belongs to another agent', 409);
+        }
+        const ledger = await agentLedger(agentUid, existing.agentName, tx);
+        return { payout: existing, ledger, replay: true };
+      }
+    }
+
+    const ledger = await agentLedger(agentUid, null, tx);
+    const payable = ledger.sales
+      .filter((sale) => sale.state === 'PAYABLE' && Number(sale.remaining) > 0)
+      .sort((a, b) => String(a.bookingDate || '').localeCompare(String(b.bookingDate || '')));
+
+    let selected = payable;
+    if (saleIds) {
+      const byId = new Map(payable.map((sale) => [sale.id, sale]));
+      selected = saleIds.map((id) => {
+        const row = byId.get(id);
+        if (!row) {
+          throw new AppError('One of the selected sales is no longer payable', 409);
+        }
+        return row;
+      });
+    }
+
+    const available = roundMoney(
+      selected.reduce((sum, sale) => sum + Number(sale.remaining), 0),
     );
+    if (available <= 0) throw new AppError('There is no payable commission to release', 409);
+
+    const amount =
+      requestedAmount === undefined || requestedAmount === null || requestedAmount === ''
+        ? available
+        : Number(requestedAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new AppError('Enter a payout amount greater than 0', 400);
+    }
+    if (amount > available + 0.001) {
+      throw new AppError(
+        `The payout cannot exceed the ${money(available)} payable on the selected sales`,
+        400,
+      );
+    }
+
+    let left = roundMoney(amount);
+    const allocations = [];
+    for (const sale of selected) {
+      if (left <= 0) break;
+      const take = roundMoney(Math.min(Number(sale.remaining), left));
+      if (take <= 0) continue;
+      allocations.push({ saleId: sale.id, amount: take });
+      left = roundMoney(left - take);
+    }
+    if (left > 0.001) {
+      throw new AppError('The payout could not be allocated against the selected sales', 409);
+    }
+
+    const payout = await tx.commissionPayout.create({
+      data: {
+        agentUid,
+        agentName: ledger.agentName,
+        amount: amount.toFixed(2),
+        note,
+        method,
+        reference,
+        periodFrom: periodFrom ? new Date(`${periodFrom}T00:00:00.000Z`) : null,
+        periodTo: periodTo ? new Date(`${periodTo}T00:00:00.000Z`) : null,
+        idempotencyKey,
+        paidByUid: person.uid,
+        breakdown: {
+          balanceBefore: ledger.totals.balance,
+          paidBefore: ledger.totals.paid,
+          allocations,
+        },
+        lines: {
+          create: allocations.map((allocation) => ({
+            saleId: allocation.saleId,
+            amount: allocation.amount.toFixed(2),
+          })),
+        },
+      },
+      include: { lines: true },
+    });
+
+    for (const allocation of allocations) {
+      const sale = await tx.sale.findUnique({
+        where: { id: allocation.saleId },
+        select: { commissionPaidUsd: true },
+      });
+      const nextPaid = roundMoney(
+        Number(sale?.commissionPaidUsd || 0) + Number(allocation.amount),
+      );
+      await tx.sale.update({
+        where: { id: allocation.saleId },
+        data: { commissionPaidUsd: nextPaid.toFixed(2) },
+      });
+    }
+
+    const updated = await agentLedger(agentUid, ledger.agentName, tx);
+    return { payout, ledger: updated, replay: false };
+  });
+
+  if (!result.replay) {
+    await logActivity({
+      userId: person.uid,
+      userEmail: person.email || null,
+      action: 'commission.payout',
+      resource: 'CommissionPayout',
+      resourceId: result.payout.id,
+      newValues: {
+        agentUid,
+        amount: money(result.payout.amount),
+        method,
+        reference,
+        periodFrom,
+        periodTo,
+      },
+      metadata: { source: 'expedition-sales' },
+      brand: 'expedition',
+    }).catch(() => {});
   }
 
-  const note =
-    typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
-
-  const payout = await prisma.commissionPayout.create({
+  res.status(result.replay ? 200 : 201).json({
+    status: 'success',
     data: {
-      agentUid,
-      agentName: ledger.agentName,
-      amount: amount.toFixed(2),
-      note,
-      breakdown: {
-        balanceBefore: ledger.totals.balance,
-        paidBefore: ledger.totals.paid,
-        sales: ledger.sales.map((sale) => ({
-          id: sale.id,
-          bookingNumber: sale.bookingNumber,
-          net: sale.net,
-          state: sale.state,
-        })),
+      payout: {
+        id: result.payout.id,
+        amount: money(result.payout.amount),
+        method: result.payout.method || null,
+        reference: result.payout.reference || null,
       },
-      paidByUid: person.uid,
+      ledger: result.ledger,
+      replay: result.replay,
     },
+  });
+});
+
+/** POST /internal/sales/payouts/:id/reverse — undo a payout without deleting it. */
+exports.reversePayout = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can reverse a payout', 403);
+  }
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw new AppError('Give a reason for reversing the payout', 400);
+
+  const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.commissionPayout.findUnique({
+      where: { id: req.params.id },
+      include: { lines: true },
+    });
+    if (!existing) throw new AppError('Payout not found', 404);
+    if (existing.status === 'REVERSED') {
+      throw new AppError('This payout is already reversed', 409);
+    }
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${existing.agentUid}`}))`;
+
+    for (const line of existing.lines) {
+      const sale = await tx.sale.findUnique({
+        where: { id: line.saleId },
+        select: { commissionPaidUsd: true },
+      });
+      const nextPaid = Math.max(
+        0,
+        roundMoney(Number(sale?.commissionPaidUsd || 0) - Number(line.amount)),
+      );
+      await tx.sale.update({
+        where: { id: line.saleId },
+        data: { commissionPaidUsd: nextPaid.toFixed(2) },
+      });
+    }
+
+    const payout = await tx.commissionPayout.update({
+      where: { id: existing.id },
+      data: {
+        status: 'REVERSED',
+        reversedAt: new Date(),
+        reversedByUid: person.uid,
+        reversalReason: reason,
+      },
+    });
+    const ledger = await agentLedger(existing.agentUid, existing.agentName, tx);
+    return { payout, ledger };
   });
 
   await logActivity({
     userId: person.uid,
     userEmail: person.email || null,
-    action: 'commission.payout',
+    action: 'commission.payout_reversed',
     resource: 'CommissionPayout',
-    resourceId: payout.id,
-    newValues: { agentUid, amount: money(payout.amount), note },
+    resourceId: result.payout.id,
+    oldValues: { status: 'POSTED' },
+    newValues: { status: 'REVERSED', reason },
     metadata: { source: 'expedition-sales' },
     brand: 'expedition',
   }).catch(() => {});
 
-  const updated = await agentLedger(agentUid);
-  res.status(201).json({ status: 'success', data: { payout: { id: payout.id }, ledger: updated } });
+  res.status(200).json({
+    status: 'success',
+    data: {
+      payout: { id: result.payout.id, status: result.payout.status },
+      ledger: result.ledger,
+    },
+  });
+});
+
+/** POST /internal/sales/sales/:id/forfeit — keep or forfeit commission on a no-refund cancellation. */
+exports.forfeitSale = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can forfeit a commission', 403);
+  }
+  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new AppError('Sale not found', 404);
+  if (existing.status === 'VOIDED') throw new AppError('A voided sale has no commission', 409);
+  if (existing.commissionAmount === null) {
+    throw new AppError('This sale has no commission yet', 409);
+  }
+  if (Number(existing.commissionPaidUsd || 0) > 0) {
+    throw new AppError('Reverse the commission payout before forfeiting it', 409);
+  }
+
+  const forfeited = req.body?.forfeited !== false;
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (forfeited && reason.length < 3) {
+    throw new AppError('Give a reason for forfeiting the commission', 400);
+  }
+
+  const sale = await prisma.sale.update({
+    where: { id: existing.id },
+    data: forfeited
+      ? {
+          commissionForfeited: true,
+          commissionForfeitedByUid: person.uid,
+          commissionForfeitedAt: new Date(),
+          commissionForfeitedReason: reason,
+        }
+      : {
+          commissionForfeited: false,
+          commissionForfeitedByUid: null,
+          commissionForfeitedAt: null,
+          commissionForfeitedReason: null,
+        },
+    include: SALE_INCLUDE,
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: forfeited ? 'sale.commission_forfeited' : 'sale.commission_restored',
+    resource: 'Sale',
+    resourceId: sale.id,
+    newValues: { forfeited, reason: reason || null },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
 });
 
 /** GET /internal/sales/commission/overview — manager balances for the team. */
@@ -800,7 +1117,11 @@ exports.commissionOverview = catchAsync(async (req, res) => {
 
   const [sales, grouped] = await Promise.all([
     prisma.sale.findMany({ where: { status: 'ACTIVE' }, include: SALE_INCLUDE }),
-    prisma.commissionPayout.groupBy({ by: ['agentUid'], _sum: { amount: true } }),
+    prisma.commissionPayout.groupBy({
+      by: ['agentUid'],
+      where: { status: { not: 'REVERSED' } },
+      _sum: { amount: true },
+    }),
   ]);
   const paidByAgent = new Map(grouped.map((row) => [row.agentUid, Number(row._sum.amount || 0)]));
 
