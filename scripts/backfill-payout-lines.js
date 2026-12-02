@@ -26,7 +26,7 @@ async function main() {
 
   for (const payout of payouts) {
     await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${payout.agentUid}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${payout.agentUid}`}))`;
 
       const sales = await tx.sale.findMany({
         where: { agentUid: payout.agentUid, status: 'ACTIVE' },

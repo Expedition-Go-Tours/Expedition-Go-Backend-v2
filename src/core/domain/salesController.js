@@ -842,7 +842,9 @@ exports.createPayout = catchAsync(async (req, res) => {
 
   const result = await prisma.$transaction(async (tx) => {
     // Two managers can otherwise read the same balance and both pay it.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${agentUid}`}))`;
+    // $executeRaw ignores the function's void return type; $queryRaw cannot
+    // deserialize a `void` column.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${agentUid}`}))`;
 
     if (idempotencyKey) {
       const existing = await tx.commissionPayout.findUnique({
@@ -1005,7 +1007,7 @@ exports.reversePayout = catchAsync(async (req, res) => {
     if (existing.status === 'REVERSED') {
       throw new AppError('This payout is already reversed', 409);
     }
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${existing.agentUid}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${existing.agentUid}`}))`;
 
     for (const line of existing.lines) {
       const sale = await tx.sale.findUnique({
