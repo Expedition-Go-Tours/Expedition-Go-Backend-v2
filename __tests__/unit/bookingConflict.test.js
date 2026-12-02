@@ -58,7 +58,7 @@ describe('findConflictingBooking', () => {
           { guest: { email: { in: ['ada@example.com'], mode: 'insensitive' } } },
         ]),
       }),
-      { customer: { email: { in: ['ada@example.com'], mode: 'insensitive' } } },
+      { customer: { email: { in: ['ada@example.com'], mode: 'insensitive' }, emailVerified: true } },
     ]));
   });
 

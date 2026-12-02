@@ -35,7 +35,12 @@ function conflictScopes({ customerId, emails = [] }) {
         { guest: { email: { in: variants, mode: 'insensitive' } } },
       ],
     });
-    scopes.push({ customer: { email: { in: variants, mode: 'insensitive' } } });
+    scopes.push({
+      customer: {
+        email: { in: variants, mode: 'insensitive' },
+        emailVerified: true,
+      },
+    });
   }
 
   return scopes;
