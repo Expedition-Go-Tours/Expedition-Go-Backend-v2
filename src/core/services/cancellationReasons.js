@@ -86,6 +86,7 @@ const SYSTEM_CODES = Object.freeze({
   PAYMENT_NOT_COMPLETED: 'Payment not completed',
   ACTIVITY_DATE_PASSED: 'Activity date passed without supplier confirmation',
   PAYMENT_NOT_COLLECTED: 'Payment could not be collected before the activity',
+  DUPLICATE_BOOKING: 'Duplicate of an existing paid booking',
 });
 
 /**

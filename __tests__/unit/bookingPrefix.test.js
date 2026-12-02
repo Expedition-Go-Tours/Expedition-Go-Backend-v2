@@ -339,4 +339,23 @@ describe('acquireHold supersedes the customer\'s previous hold', () => {
     expect(tx.checkoutDraft.update).not.toHaveBeenCalled();
     expect(tx.checkoutDraft.create).not.toHaveBeenCalled();
   });
+
+  it('scopes guest and account holds by the same canonical contact email', async () => {
+    tx.checkoutDraft.findFirst.mockResolvedValue({ id: 'draft-old' });
+
+    await acquireHold({ ...holdArgs(), contactEmail: 'Ada@Example.com' });
+
+    expect(tx.checkoutDraft.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        OR: expect.arrayContaining([
+          { customerId: 'cust-1' },
+          { guestEmail: { equals: 'ada@example.com', mode: 'insensitive' } },
+          { customer: { email: { equals: 'ada@example.com', mode: 'insensitive' } } },
+        ]),
+      }),
+    }));
+    const lock = tx.$queryRawUnsafe.mock.calls
+      .find(([sql]) => /pg_advisory_xact_lock/.test(sql));
+    expect(lock[1]).toContain('ada@example.com');
+  });
 });

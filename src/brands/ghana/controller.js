@@ -24,6 +24,8 @@ const { refundCancelledBooking, rescheduleBookingBySupplier } = require('../../c
 const supplierContact = require('../../core/services/supplierContact');
 const { resolveAllowedClientUrl } = require('../../core/services/clientOrigin');
 const { acquireHold, releaseHold } = require('../../core/services/checkoutHold');
+const { findConflictingBooking, resolveCheckoutConflict } = require('../../core/services/bookingConflict');
+const { validateEmailDomain } = require('../../core/services/bookingEmail');
 const { guestCheckoutEnabled, issueGuestAccess, bindGuestAccessToBooking, ownsGuest } = require('../../core/services/guestAccess');
 const { notifyAdmin } = require('../../core/services/adminNotificationService');
 const getConfig = require('../../core/services/getConfig');
@@ -731,6 +733,19 @@ const confirmBooking = catchAsync(async (req, res, next) => {
     return next(new AppError('Your name, email and phone are required to book without an account', 400));
   }
 
+  // A domain with no MX/A record cannot receive the confirmation and is almost
+  // always a typo (for example "outlók.com" encoded as an IDN). Reject it
+  // before any money moves; transient DNS failures fail open.
+  if (leadEmail) {
+    const deliverability = await validateEmailDomain(leadEmail);
+    if (!deliverability.ok) {
+      return next(new AppError(deliverability.message, 400, {
+        code: 'EMAIL_UNDELIVERABLE',
+        reasonCode: 'EMAIL_UNDELIVERABLE',
+      }));
+    }
+  }
+
   const travelerValidation = validateTravelerInfo(travelers, pickup ? { requireLocation: false } : undefined);
   if (!travelerValidation.isValid) {
     return next(new AppError(`Traveler information: ${travelerValidation.errors.join(', ')}`, 400));
@@ -856,28 +871,33 @@ const confirmBooking = catchAsync(async (req, res, next) => {
   const appliedOffer = pricing.appliedOffer || null;
   const totalTravelers = travelerCount(travelers);
 
-  // Dedup: prevent duplicate bookings on retry (slot-scoped when one is chosen)
-  const existingBooking = await prisma.booking.findFirst({
-    where: {
-      // A guest has no customerId, so the same tour/date/time has to be
-      // deduped on the lead traveller's email instead. Scoping it to
-      // `customerId: null` alone would let ONE guest's retry be blocked by a
-      // DIFFERENT guest who booked the same slot.
-      ...(customerId
-        ? { customerId }
-        : { customerId: null, leadTravelerEmail: leadEmail }),
-      tourId,
-      travelDate: new Date(travelDate),
-      ...(selectedTime ? { selectedTime } : {}),
-      status: { in: ['PENDING', 'CONFIRMED'] },
-    },
-    select: { id: true, status: true, bookingNumber: true },
+  // Dedup across identities: an account booking and a guest booking for the
+  // same tour/date/slot are the same person when the contact email matches.
+  // The account email also covers bookings created under a different account
+  // that shares the same verified address.
+  const contactEmails = [req.user?.email, leadEmail].filter(Boolean);
+  const existingBooking = await findConflictingBooking({
+    customerId,
+    emails: contactEmails,
+    tourId,
+    travelDate,
+    selectedTime,
   });
   if (existingBooking) {
-    return next(new AppError(
-      `You already have a ${existingBooking.status.toLowerCase()} booking (${existingBooking.bookingNumber}) for this tour on this date`,
-      409
-    ));
+    const conflict = await resolveCheckoutConflict({
+      existing: existingBooking,
+      user: req.user,
+      emails: contactEmails,
+    });
+    return next(new AppError(conflict.message, 409, {
+      code: 'BOOKING_ALREADY_EXISTS',
+      reasonCode: 'BOOKING_ALREADY_EXISTS',
+      details: {
+        bookingId: existingBooking.id,
+        bookingNumber: existingBooking.bookingNumber,
+        claimed: Boolean(conflict.claimed),
+      },
+    }));
   }
 
   // Reserve-now-pay-later captures the card (uncharged) so the pay-later sweep
@@ -1152,6 +1172,7 @@ const confirmBooking = catchAsync(async (req, res, next) => {
   try {
     holdResult = await acquireHold({
       customerId,
+      contactEmail: req.user?.email || leadEmail,
       ...(customerId
         ? {}
         : { guest: { name: leadName, email: leadEmail, phone: leadPhone } }),

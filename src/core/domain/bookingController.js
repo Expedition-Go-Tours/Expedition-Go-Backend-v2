@@ -37,6 +37,7 @@ const { sanitizeBookingPaymentInternals } = require('../services/sanitizeBooking
 const supplierContact = require('../services/supplierContact');
 const { cancelBySupplier, cancelBatchBySupplier, applyCustomerChoice, CHOICE_WINDOW_HOURS, cancellationClosedForActivity } = require('../services/supplierCancellation');
 const { verifyChoiceToken, withChoiceToken } = require('../services/cancellationReasons');
+const { findConflictingBooking, resolveCheckoutConflict } = require('../services/bookingConflict');
 
 // ================================
 // CART MANAGEMENT
@@ -531,26 +532,32 @@ exports.createBooking = catchAsync(async (req, res, next) => {
   }
 
   // Dedup: prevent duplicate charges/bookings when a client retries the same
-  // tour + date (+ slot) that already has an active booking for this customer.
-  // Mirrors the expedition flow. Runs BEFORE the PaymentIntent is created so a
-  // double-tap can never charge the card twice.
+  // tour + date (+ slot) that already has an active booking for this customer
+  // or for the same contact email (covers a paid guest booking). Runs BEFORE
+  // the PaymentIntent is created so a double-tap can never charge twice.
   for (const item of bookingItems) {
-    const existing = await prisma.booking.findFirst({
-      where: {
-        customerId,
-        tourId: item.tourId,
-        travelDate: item.travelDate,
-        ...(item.selectedTime ? { selectedTime: item.selectedTime } : {}),
-        status: { in: ['PENDING', 'CONFIRMED'] },
-      },
-      select: { id: true, status: true, bookingNumber: true },
-      orderBy: { createdAt: 'desc' },
+    const existing = await findConflictingBooking({
+      customerId,
+      emails: [req.user?.email],
+      tourId: item.tourId,
+      travelDate: item.travelDate,
+      selectedTime: item.selectedTime || null,
     });
     if (existing) {
-      return next(new AppError(
-        `You already have a ${existing.status.toLowerCase()} booking (${existing.bookingNumber}) for this tour on this date`,
-        409
-      ));
+      const conflict = await resolveCheckoutConflict({
+        existing,
+        user: req.user,
+        emails: [req.user?.email],
+      });
+      return next(new AppError(conflict.message, 409, {
+        code: 'BOOKING_ALREADY_EXISTS',
+        reasonCode: 'BOOKING_ALREADY_EXISTS',
+        details: {
+          bookingId: existing.id,
+          bookingNumber: existing.bookingNumber,
+          claimed: Boolean(conflict.claimed),
+        },
+      }));
     }
   }
 

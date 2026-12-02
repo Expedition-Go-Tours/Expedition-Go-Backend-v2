@@ -17,6 +17,8 @@ const payments = require('./services/payments');
 const { cardSummaryFromIntent } = require('./services/stripeCardSummary');
 const { resolveAllowedClientUrl } = require('./services/clientOrigin');
 const { acquireHold, releaseHold, HOLD_MINUTES } = require('./services/checkoutHold');
+const { findConflictingBooking, resolveCheckoutConflict } = require('./services/bookingConflict');
+const { validateEmailDomain } = require('./services/bookingEmail');
 const { notifyAdmin } = require('./services/adminNotificationService');
 const getConfig = require('./services/getConfig');
 const { haversineKm, resolveCityCentroid } = require('./services/locationGeo');
@@ -1719,6 +1721,15 @@ controller.confirmBooking = catchAsync(async (req, res, next) => {
   if (leadName && !isValidEmail(leadEmail)) {
     return next(new AppError('A valid leadTraveler.email is required when a lead traveler name is provided', 400));
   }
+  if (leadEmail) {
+    const deliverability = await validateEmailDomain(leadEmail);
+    if (!deliverability.ok) {
+      return next(new AppError(deliverability.message, 400, {
+        code: 'EMAIL_UNDELIVERABLE',
+        reasonCode: 'EMAIL_UNDELIVERABLE',
+      }));
+    }
+  }
 
   const travelerValidation = validateTravelerInfo(travelers, pickup ? { requireLocation: false } : undefined);
   if (!travelerValidation.isValid) {
@@ -1861,22 +1872,31 @@ controller.confirmBooking = catchAsync(async (req, res, next) => {
   const appliedOffer = pricing.appliedOffer || null;
   const totalTravelers = travelerCount(travelers);
 
-  // Dedup: prevent duplicate bookings on retry (slot-scoped when one is chosen)
-  const existingBooking = await prisma.booking.findFirst({
-    where: {
-      customerId,
-      tourId,
-      travelDate: new Date(travelDate),
-      ...(selectedTime ? { selectedTime } : {}),
-      status: { in: ['PENDING', 'CONFIRMED'] },
-    },
-    select: { id: true, status: true, bookingNumber: true },
+  // Dedup across identities: a booking made under the same contact email is
+  // the same person even if one side is a guest checkout.
+  const contactEmails = [req.user?.email, leadEmail].filter(Boolean);
+  const existingBooking = await findConflictingBooking({
+    customerId,
+    emails: contactEmails,
+    tourId,
+    travelDate,
+    selectedTime,
   });
   if (existingBooking) {
-    return next(new AppError(
-      `You already have a ${existingBooking.status.toLowerCase()} booking (${existingBooking.bookingNumber}) for this tour on this date`,
-      409
-    ));
+    const conflict = await resolveCheckoutConflict({
+      existing: existingBooking,
+      user: req.user,
+      emails: contactEmails,
+    });
+    return next(new AppError(conflict.message, 409, {
+      code: 'BOOKING_ALREADY_EXISTS',
+      reasonCode: 'BOOKING_ALREADY_EXISTS',
+      details: {
+        bookingId: existingBooking.id,
+        bookingNumber: existingBooking.bookingNumber,
+        claimed: Boolean(conflict.claimed),
+      },
+    }));
   }
 
   // Reserve-now-pay-later captures the card (uncharged) so the pay-later sweep
@@ -2127,6 +2147,7 @@ controller.confirmBooking = catchAsync(async (req, res, next) => {
   try {
     holdResult = await acquireHold({
       customerId,
+      contactEmail: req.user?.email || leadEmail,
       tourId,
       tour,
       travelDate: new Date(travelDate),

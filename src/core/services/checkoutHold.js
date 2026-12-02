@@ -2,6 +2,7 @@ const prisma = require('./prismaClient');
 const { evaluateBookingAvailability, travelerCount, parseBlob } = require('./availabilityCore');
 const { generateBookingNumber } = require('./bookingHelpers');
 const { resolvePickupSelection, normalizePickupSnapshot } = require('./geoUtils');
+const { canonicalEmail } = require('./bookingEmail');
 
 const HOLD_MINUTES = parseInt(process.env.CHECKOUT_HOLD_MINUTES, 10) || 30;
 
@@ -19,6 +20,11 @@ const HOLD_MINUTES = parseInt(process.env.CHECKOUT_HOLD_MINUTES, 10) || 30;
  */
 async function acquireHold({
   customerId,
+  // Canonical contact email. For a guest this is the only identity; for a
+  // signed-in customer it lets an account hold supersede a guest hold created
+  // earlier with the same address (and vice versa) instead of leaving two
+  // holds on one slot.
+  contactEmail = null,
   // Guest checkout: the contact captured at checkout when there is no account.
   // `customerId` is null in that case and the guest's email is what scopes the
   // hold — two different guests on the same slot must not collide, and one
@@ -39,11 +45,12 @@ async function acquireHold({
   optionScope,
 }) {
   const seats = travelerCount(travelers);
+  const normalizedContact = canonicalEmail(contactEmail || guest?.email || '');
 
   // A hold must be attributable to somebody: an account, or a guest the
   // storefront captured a contact for. Without either the "one active hold per
   // customer per slot" rule below would be keyed on nothing.
-  if (!customerId && !guest?.email) {
+  if (!customerId && !normalizedContact) {
     throw new Error('A signed-in customer or a guest email is required to hold a spot');
   }
 
@@ -84,7 +91,7 @@ async function acquireHold({
     // can ever be paid. An advisory lock is transaction-scoped and releases
     // on commit/rollback, so it serializes just this customer+slot and takes
     // no row locks that another path could deadlock against.
-    const holdKey = `checkout-hold:${customerId || (guest?.email ? `guest:${guest.email}` : 'guest:anon')}:${tourId}`
+    const holdKey = `checkout-hold:${normalizedContact || customerId || 'guest:anon'}:${tourId}`
       + `:${new Date(travelDate).toISOString().slice(0, 10)}:${selectedTime || 'any'}`;
     // The ::text cast is required: the lock function returns `void`, and
     // Prisma's $queryRaw cannot deserialize a void column (it fails at
@@ -106,7 +113,19 @@ async function acquireHold({
     // an amount mismatch and be auto-refunded.
     const existingHold = await tx.checkoutDraft.findFirst({
       where: {
-        ...(customerId ? { customerId } : { guestEmail: guest.email }),
+        ...(customerId || normalizedContact
+          ? {
+              OR: [
+                ...(customerId ? [{ customerId }] : []),
+                ...(normalizedContact
+                  ? [
+                      { guestEmail: { equals: normalizedContact, mode: 'insensitive' } },
+                      { customer: { email: { equals: normalizedContact, mode: 'insensitive' } } },
+                    ]
+                  : []),
+              ],
+            }
+          : {}),
         tourId,
         travelDate: new Date(travelDate),
         ...(selectedTime ? { selectedTime } : {}),
@@ -161,7 +180,7 @@ async function acquireHold({
           ? {}
           : {
               guestName: guest?.name || null,
-              guestEmail: guest.email,
+              guestEmail: normalizedContact || guest.email,
               guestPhone: guest?.phone || null,
             }),
         tourId,
