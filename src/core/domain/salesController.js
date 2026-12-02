@@ -430,8 +430,103 @@ function buildWhere(query, person) {
     if (to) where.bookingDate.lte = new Date(`${to}T00:00:00.000Z`);
   }
 
-  if (!(isManager(person.roles) && query.includeVoided === 'true')) {
+  const state = typeof query.state === 'string' ? query.state : null;
+  const paidBooking = {
+    OR: [
+      { paymentStatus: { in: ['SUCCEEDED', 'REFUNDED'] } },
+      { refundStatus: 'SUCCEEDED' },
+    ],
+  };
+  const riskyBooking = {
+    OR: [
+      { status: { in: ['CANCELLED', 'REFUNDED', 'NO_SHOW'] } },
+      { refundStatus: { in: ['PENDING', 'SUCCEEDED'] } },
+      {
+        refundClaims: {
+          some: {
+            status: {
+              in: ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING', 'RELEASED'],
+            },
+          },
+        },
+      },
+      { disputes: { some: { status: { in: OPEN_DISPUTE_STATUSES } } } },
+    ],
+  };
+  const refundPending = {
+    OR: [
+      { refundStatus: 'PENDING' },
+      {
+        refundClaims: {
+          some: { status: { in: ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING'] } },
+        },
+      },
+    ],
+  };
+  const refunded = {
+    OR: [
+      { status: 'REFUNDED' },
+      { refundStatus: 'SUCCEEDED' },
+      { paymentStatus: 'REFUNDED' },
+      { refundClaims: { some: { status: 'RELEASED' } } },
+    ],
+  };
+
+  if (state === 'voided') {
+    where.status = 'VOIDED';
+  } else if (!(isManager(person.roles) && query.includeVoided === 'true')) {
     where.status = 'ACTIVE';
+  }
+
+  const stateFilters = [];
+  switch (state) {
+    case 'refund_pending':
+      stateFilters.push({ booking: { is: refundPending } });
+      break;
+    case 'refunded':
+      stateFilters.push({ booking: { is: refunded } });
+      break;
+    case 'cancelled':
+      stateFilters.push({ booking: { is: { status: 'CANCELLED' } } });
+      break;
+    case 'no_show':
+      stateFilters.push({ booking: { is: { status: 'NO_SHOW' } } });
+      break;
+    case 'unpaid':
+      stateFilters.push({ booking: { is: { NOT: paidBooking } } });
+      break;
+    case 'unset':
+      stateFilters.push({ commissionAmount: null }, { booking: { is: paidBooking } });
+      break;
+    case 'commission_pending':
+      stateFilters.push(
+        { commissionAmount: { not: null } },
+        { booking: { is: { NOT: paidBooking } } },
+      );
+      break;
+    case 'at_risk':
+      stateFilters.push(
+        { commissionAmount: { not: null } },
+        { booking: { is: { AND: [paidBooking, riskyBooking] } } },
+      );
+      break;
+    case 'payable':
+      stateFilters.push(
+        { commissionAmount: { not: null } },
+        { booking: { is: { AND: [paidBooking, { NOT: riskyBooking }] } } },
+      );
+      break;
+    case 'commission_paid':
+      stateFilters.push({ commissionPaidUsd: { gt: 0 } });
+      break;
+    case 'forfeited':
+      stateFilters.push({ commissionForfeited: true });
+      break;
+    default:
+      break;
+  }
+  if (stateFilters.length > 0) {
+    where.AND = [...(Array.isArray(where.AND) ? where.AND : []), ...stateFilters];
   }
 
   return where;
