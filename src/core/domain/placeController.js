@@ -144,6 +144,21 @@ exports.detail = catchAsync(async (req, res) => {
       .slice(0, 8)
       .map(({ _sameTown, ...row }) => row);
 
+    // Gallery — attached library media whose rights are clear enough to show.
+    // Unresolved and review-queue rows stay out of the public response; the
+    // hero is already place.heroImage, so only library rows are listed here.
+    const gallery = await prisma.placeMedia.findMany({
+      where: {
+        attractionId: place.id,
+        kind: 'library',
+        mappingStatus: 'matched',
+        rightsStatus: 'cc-attribution-required',
+      },
+      orderBy: { sortOrder: 'asc' },
+      select: { url: true, credit: true, license: true },
+      take: 12,
+    });
+
     return {
       place: {
         id: place.id,
@@ -163,6 +178,7 @@ exports.detail = catchAsync(async (req, res) => {
         totalBookings: place.totalBookings,
         startingPrice: place.startingPrice,
         tags: computePlaceTags(place, {}),
+        gallery,
       },
       nearby: sorted,
     };
