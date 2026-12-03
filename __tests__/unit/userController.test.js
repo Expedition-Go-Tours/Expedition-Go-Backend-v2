@@ -4,6 +4,8 @@ jest.mock('../../src/core/services/prismaClient', () => ({
   wishlistItem: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
   restaurantWishlistItem: { findMany: jest.fn(), findUnique: jest.fn(), create: jest.fn(), deleteMany: jest.fn() },
   restaurantVenue: { findFirst: jest.fn() },
+  placeWishlistItem: { findMany: jest.fn(), findUnique: jest.fn(), upsert: jest.fn(), deleteMany: jest.fn() },
+  attraction: { findFirst: jest.fn() },
   media: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
 }));
 
@@ -89,6 +91,7 @@ describe('userController', () => {
     prisma.user.create.mockResolvedValue(mockUser);
     prisma.user.delete.mockResolvedValue(mockUser);
     prisma.restaurantWishlistItem.findMany.mockResolvedValue([]);
+    prisma.placeWishlistItem.findMany.mockResolvedValue([]);
     deleteCloudinaryImage.mockResolvedValue();
     logActivity.mockResolvedValue();
     cloudinaryUrl.mockImplementation((url, size) => `https://cdn.example.com/${size}/${url}`);
@@ -247,6 +250,7 @@ describe('userController', () => {
       expect(body.data.tours[0]).toEqual(expect.objectContaining({ id: 't1', addedAt: added1 }));
       expect(body.data.tours[1]).toEqual(expect.objectContaining({ id: 't2', addedAt: added2 }));
       expect(body.data.restaurants).toEqual([]);
+      expect(body.data.places).toEqual([]);
     });
 
     it('returns saved restaurants shaped like venue rows, newest first', async () => {
@@ -311,8 +315,45 @@ describe('userController', () => {
       expect(res.json).toHaveBeenCalledWith({
         status: 'success',
         results: 0,
-        data: { tours: [], restaurants: [] }
+        data: { tours: [], restaurants: [], places: [] }
       });
+    });
+
+    it('returns saved places shaped like place cards', async () => {
+      const addedAt = new Date('2026-01-02T10:00:00Z');
+      prisma.wishlistItem.findMany.mockResolvedValue([]);
+      prisma.placeWishlistItem.findMany.mockResolvedValue([
+        {
+          id: 'pwi1',
+          addedAt,
+          place: {
+            id: 'p1',
+            name: 'Cape Coast Castle',
+            slug: 'cape-coast-castle',
+            town: 'Cape Coast',
+            region: 'Central',
+            category: 'Heritage & History',
+            placeType: 'Attraction',
+            about: 'A UNESCO-listed castle.',
+            heroImage: 'https://cdn.example.com/castle.jpg',
+            latitude: 5.1,
+            longitude: -1.2,
+            tourCount: 2,
+            avgRating: 4.9,
+            startingPrice: 110,
+          },
+        },
+      ]);
+
+      await controller.getWishlist(req, res, next);
+
+      const body = res.json.mock.calls[0][0];
+      expect(body.results).toBe(1);
+      expect(body.data.places[0]).toEqual(expect.objectContaining({
+        id: 'p1',
+        slug: 'cape-coast-castle',
+        addedAt,
+      }));
     });
 
     it('drops wishlist items whose tour is missing', async () => {

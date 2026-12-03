@@ -464,6 +464,10 @@ router.get('/wishlist', userController.getWishlist);
 router.post('/wishlist/restaurants/:venueId', userController.addRestaurantWishlist);
 router.delete('/wishlist/restaurants/:venueId', userController.removeRestaurantWishlist);
 
+// Place wishlist — the attraction/city-shaped third of the same list.
+router.post('/wishlist/places/:placeId', userController.addPlaceWishlist);
+router.delete('/wishlist/places/:placeId', userController.removePlaceWishlist);
+
 router.post('/wishlist/:tourId', userController.addWishlist);
 router.patch('/wishlist/:tourId', userController.toggleWishlist);
 router.delete('/wishlist/:tourId', userController.removeWishlist);

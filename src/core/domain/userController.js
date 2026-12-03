@@ -270,6 +270,33 @@ async function restaurantWishlistRows(userId, brand) {
     .map((i) => ({ ...toPublicVenue(i.venue, { brand }), addedAt: i.addedAt }));
 }
 
+const PLACE_WISHLIST_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  town: true,
+  region: true,
+  category: true,
+  placeType: true,
+  about: true,
+  heroImage: true,
+  latitude: true,
+  longitude: true,
+  tourCount: true,
+  avgRating: true,
+  startingPrice: true,
+};
+
+/** Saved places shaped like the Places index cards, newest first. */
+async function placeWishlistRows(userId) {
+  const items = await prisma.placeWishlistItem.findMany({
+    where: { userId, place: { status: 'ACTIVE' } },
+    orderBy: { addedAt: 'desc' },
+    include: { place: { select: PLACE_WISHLIST_SELECT } },
+  });
+  return items.filter((i) => i.place).map((i) => ({ ...i.place, addedAt: i.addedAt }));
+}
+
 exports.getWishlist = catchAsync(async (req, res, next) => {
   const items = await prisma.wishlistItem.findMany({
     where: {
@@ -287,12 +314,39 @@ exports.getWishlist = catchAsync(async (req, res, next) => {
   // Additive: `data.restaurants` is the venue-shaped half of the same
   // wishlist. Clients that only know tours keep reading `data.tours`.
   const restaurants = await restaurantWishlistRows(req.user.id, restaurantWishlistBrand(req));
+  const places = await placeWishlistRows(req.user.id);
 
   res.status(200).json({
     status: 'success',
-    results: tours.length + restaurants.length,
-    data: { tours, restaurants }
+    results: tours.length + restaurants.length + places.length,
+    data: { tours, restaurants, places }
   });
+});
+
+exports.addPlaceWishlist = catchAsync(async (req, res, next) => {
+  const { placeId } = req.params;
+
+  const place = await prisma.attraction.findFirst({
+    where: { id: placeId, status: 'ACTIVE' },
+    select: { id: true },
+  });
+  if (!place) return next(new AppError('Place not found', 404));
+
+  await prisma.placeWishlistItem.upsert({
+    where: { userId_placeId: { userId: req.user.id, placeId } },
+    create: { userId: req.user.id, placeId },
+    update: {},
+  });
+
+  res.status(200).json({ status: 'success', data: { isWishlisted: true } });
+});
+
+exports.removePlaceWishlist = catchAsync(async (req, res, next) => {
+  const { placeId } = req.params;
+  await prisma.placeWishlistItem.deleteMany({
+    where: { userId: req.user.id, placeId },
+  });
+  res.status(200).json({ status: 'success', data: { isWishlisted: false } });
 });
 
 exports.addWishlist = catchAsync(async (req, res, next) => {
