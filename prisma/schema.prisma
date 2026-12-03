@@ -3326,6 +3326,30 @@ model Attraction {
   @@index([town])
 
   placeWishlistItems PlaceWishlistItem[]
+  media              PlaceMedia[]
+}
+
+// Gallery media attached to a place. Existing storefront cards still use
+// Attraction.heroImage; this table is the multi-image gallery and carries the
+// per-image credit/licence/rights state so unresolved images never need to be
+// surfaced on the storefront.
+model PlaceMedia {
+  id           String     @id @default(cuid())
+  attractionId String
+  attraction   Attraction @relation(fields: [attractionId], references: [id], onDelete: Cascade)
+  publicId     String     @unique
+  url          String
+  sourceFile   String?
+  kind         String     @default("library")
+  credit       String?
+  license      String?
+  rightsStatus String?
+  bytes        Int?
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([attractionId])
+  @@index([kind])
 }
 
 // Place wishlist — the place/attraction-shaped third of the one wishlist.
