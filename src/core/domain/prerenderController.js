@@ -1210,6 +1210,110 @@ ${HOME_FAQS.map((f) => `          <dt>${escapeHtml(f.q)}</dt>\n          <dd>${e
   });
 }
 
+/**
+ * Crawler render for /places/<slug> — the storefront's Places detail page.
+ *
+ * The SPA owns the interactive page; this branch exists so a crawler following
+ * a place link gets real copy, internal links to the tours that visit it and
+ * TouristAttraction structured data instead of the catch-all 404.
+ */
+async function handlePlacePage(site, slug) {
+  let body;
+  try {
+    body = await fetchJson(`${apiBase()}/api/${site.apiBrand}/places/${encodeURIComponent(slug)}`);
+  } catch (err) {
+    if (err instanceof HttpError && err.statusCode === 404) return null;
+    throw err;
+  }
+
+  const place = body && body.data && body.data.place;
+  if (!place || !place.name) return null;
+  const nearby = Array.isArray(body.data.nearby) ? body.data.nearby.filter((p) => p && p.slug).slice(0, 8) : [];
+  const canonical = `${site.url}/places/${place.slug || slug}`;
+  const region = place.region ? `${place.region} Region` : null;
+  const location = [place.town, region].filter(Boolean).join(', ');
+  const category = place.category || 'place';
+  const about = place.about || `${place.name} is a ${category.toLowerCase()}${location ? ` in ${location}` : ''} and one of the places travellers build a Ghana itinerary around.`;
+
+  // "Tours that include this place" — the same association the SPA renders.
+  let tours = [];
+  try {
+    const endpoint = place.placeType === 'Major City' || place.category === 'City / Town'
+      ? `${apiBase()}/api/${site.apiBrand}/tours?place=${encodeURIComponent(place.name)}&limit=6`
+      : `${apiBase()}/api/${site.apiBrand}/homepage/attractions/tours?name=${encodeURIComponent(place.name)}&limit=6`;
+    const toursBody = await fetchJson(endpoint);
+    tours = (toursBody && toursBody.data && toursBody.data.tours) || [];
+  } catch {
+    /* a tours failure must not hide the place page */
+  }
+  const bookable = tours.filter((t) => t && (t.slug || t.id)).slice(0, 6);
+
+  const toursHtml = bookable.length
+    ? `<section aria-label="Tours and experiences">
+        <h2>Tours and experiences in ${escapeHtml(place.name)}</h2>
+        <ul>
+          ${bookable.map((t) => `<li><a href="${tourUrl(site, t)}">${escapeHtml(String(t.title || 'Experience'))}</a>${priceLabel(t)}</li>`).join('\n          ')}
+        </ul>
+      </section>`
+    : `<p><a href="${site.url}/tours?place=${encodeURIComponent(place.name)}">Browse tours in ${escapeHtml(place.name)}</a></p>`;
+
+  const nearbyHtml = nearby.length
+    ? `<section aria-label="Nearby places">
+        <h2>Nearby places</h2>
+        <ul>
+          ${nearby.map((p) => `<li><a href="${site.url}/places/${escapeHtml(p.slug)}">${escapeHtml(p.name)}</a>${p.town ? ` &middot; ${escapeHtml(p.town)}` : ''}</li>`).join('\n          ')}
+        </ul>
+      </section>`
+    : '';
+
+  const bodyHtml = `
+      <p><strong>${escapeHtml(about)}</strong></p>
+      <p>${escapeHtml(place.name)}${location ? ` sits in ${escapeHtml(location)}` : ''}${place.category ? ` and is listed as ${escapeHtml(place.category)}` : ''}. ${place.tourCount ? `${place.tourCount} bookable ${place.tourCount === 1 ? 'experience visits' : 'experiences visit'} this place.` : 'New experiences are added to this place as guides join the platform.'}</p>
+      ${toursHtml}
+      ${nearbyHtml}
+      <p><a href="${site.url}/places">See all places in Ghana</a></p>`;
+
+  const description = about.slice(0, 155);
+  const jsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'TouristAttraction',
+      name: place.name,
+      description,
+      url: canonical,
+      ...(place.heroImage ? { image: place.heroImage } : {}),
+      ...(place.latitude != null && place.longitude != null
+        ? { geo: { '@type': 'GeoCoordinates', latitude: place.latitude, longitude: place.longitude } }
+        : {}),
+      address: {
+        '@type': 'PostalAddress',
+        addressLocality: place.town || undefined,
+        addressRegion: region || undefined,
+        addressCountry: 'GH',
+      },
+    },
+    buildBreadcrumbSchema([
+      { name: 'Home', url: `${site.url}/` },
+      { name: 'Places', url: `${site.url}/places` },
+      ...(region ? [{ name: region, url: `${site.url}/places?region=${encodeURIComponent(place.region)}` }] : []),
+      { name: place.name, url: canonical },
+    ]),
+  ];
+
+  return buildHtml(site, {
+    title: `${place.name} | Places to Visit in Ghana`,
+    description,
+    keywords: [place.name, place.category, place.town, region, 'Ghana places', 'Ghana attractions']
+      .filter(Boolean)
+      .join(', '),
+    image: place.heroImage || site.defaultImage.url,
+    url: canonical,
+    canonical,
+    bodyHtml,
+    jsonLd,
+  });
+}
+
 function handleStaticPage(site, path) {
   // Copy is brand-neutral on purpose: `{brand}` resolves to the requesting
   // brand, so one table serves every storefront.
@@ -1243,6 +1347,11 @@ function handleStaticPage(site, path) {
       title: 'Reviews & Testimonials',
       description: 'Read reviews from travelers who booked Ghana tours through {brand}.',
       keywords: 'Ghana tours reviews, {brand} reviews',
+    },
+    '/places': {
+      title: 'Places to Visit in Ghana',
+      description: 'Explore Ghana by place — heritage sites, national parks, beaches and cities — then book the tours that take you there with {brand}.',
+      keywords: 'places to visit in Ghana, Ghana attractions, Ghana landmarks, things to see in Ghana',
     },
     '/careers': {
       title: 'Careers',
@@ -1426,6 +1535,10 @@ exports.prerender = async (req, res) => {
           { name: name, url: `${site.url}${path}` },
         ])],
       });
+    } else if (path.startsWith('/places/')) {
+      // Curated place detail — /places/<slug> is the SPA's Places page.
+      const slug = decodeURIComponent(path.replace(/^\/places\//, '').replace(/\/+$/, ''));
+      html = slug ? await handlePlacePage(site, slug) : null;
     } else if (path.startsWith('/blog/')) {
       // Admin-published article — the SPA route /blog/<slug>. The exact /blog
       // hub stays in handleStaticPage; anything beneath it is an article, and
