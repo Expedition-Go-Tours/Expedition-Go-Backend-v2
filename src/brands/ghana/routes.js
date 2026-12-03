@@ -19,6 +19,7 @@ const payLaterPaymentController = require('../../core/domain/payLaterPaymentCont
 const reviewController = require('../../core/domain/reviewController');
 const { uploadReviewPhotos } = require('../../../middleware/uploadMiddleware');
 const travioGhanaHomepageController = require('./homepageController');
+const placeRoutes = require('../../../routes/placeRoutes');
 const validate = require('../../../middleware/validate');
 const {
   getToursSchema,
@@ -182,6 +183,10 @@ router.get('/homepage/mood', travioGhanaHomepageController.getMood);
 router.get('/homepage/destinations', travioGhanaHomepageController.getDestinations);
 router.get('/homepage/offers', travioGhanaHomepageController.getOffers);
 router.get('/homepage', travioGhanaHomepageController.getGhanaHomepage);
+
+// Places — the storefront's Places vertical reads the shared catalog through
+// its brand-scoped base URL, so mount the same read-only routes here.
+router.use('/places', placeRoutes);
 
 router.get('/tours', validate(getToursSchema), travioGhanaController.getTours);
 router.get('/tours/badges', travioGhanaController.getTourBadges);

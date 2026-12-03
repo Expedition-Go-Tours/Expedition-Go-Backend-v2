@@ -1608,6 +1608,7 @@ async function getAttractions(limit = DEFAULT_LIMIT, lat = null, lng = null, gha
 
       let results = ranked.map(a => ({
         name: a.name,
+        slug: a.slug || null,
         tourCount: a.tourCount,
         heroImage: a.heroImage,
         manualOverride: a.manualOverride,

@@ -20,6 +20,8 @@
 
 const prisma = require('./prismaClient');
 const logger = require('./logger');
+const { matchesMood, normalizeMoodKey, computePlaceTags } = require('./placeMoods');
+const { sortPlaceRows } = require('./placesHome');
 const { resolveRegionCentroid } = require('./locationGeo');
 const { normalizeRegion } = require('./placeResolver');
 const { GHANA_REGION_CAPITALS, canonicalGhanaRegion, capitalForRegion } = require('./ghanaRegions');
@@ -285,21 +287,50 @@ function cityForPlace(row, type) {
  * `types` optionally restricts results to a subset of `city` / `town` /
  * `attraction` (e.g. a city picker passes `['city', 'town']`).
  */
-async function searchPlaces(query = '', limit = 25, types = null) {
+async function searchPlaces(query = '', limit = 25, types = null, region = '', category = '', sort = '', opts = {}) {
+  const minRating = Number(opts.minRating) || 0;
+  const meetsRating = (r) => minRating <= 0 || (Number(r.avgRating) || 0) >= minRating;
   const q = normalizePlace(query);
+  const regionFilter = String(region || '').trim()
+    ? { region: { equals: String(region).trim(), mode: 'insensitive' } }
+    : {};
   const take = Math.min(Math.max(Number(limit) || 25, 1), 100);
   const allowed = Array.isArray(types) && types.length > 0 ? new Set(types) : null;
   const inTypes = (type) => !allowed || allowed.has(type);
   const select = {
+    id: true,
     name: true,
+    slug: true,
     town: true,
     region: true,
     category: true,
     placeType: true,
+    about: true,
+    heroImage: true,
     latitude: true,
     longitude: true,
     tourCount: true,
+    avgRating: true,
+    startingPrice: true,
   };
+
+  const summary = (r, type) => ({
+    id: r.id,
+    name: r.name,
+    type,
+    city: cityForPlace(r, type),
+    region: r.region || null,
+    lat: r.latitude ?? null,
+    lng: r.longitude ?? null,
+    slug: r.slug ?? null,
+    image: r.heroImage ?? null,
+    about: r.about ?? null,
+    category: r.category ?? null,
+    tourCount: r.tourCount ?? 0,
+    avgRating: r.avgRating ?? null,
+    startingPrice: r.startingPrice ?? null,
+    tags: computePlaceTags(r, {}),
+  });
 
   // Translate the type filter into a Prisma category constraint so the DB does
   // the heavy lifting (cities/towns share the `City / Town` category).
@@ -312,21 +343,95 @@ async function searchPlaces(query = '', limit = 25, types = null) {
     return {};
   })();
 
+  // Mood/category entry points: the free-text categories cannot be matched in
+  // SQL, so load the (cached, small) catalogue and use the same matcher as the
+  // mood rail. Keeps card counts and filtered results in lockstep.
+  const moodKey = normalizeMoodKey(category);
+  if (moodKey) {
+    const rows = await prisma.attraction.findMany({
+      where: { status: 'ACTIVE', ...typeWhere, ...regionFilter },
+      select,
+      take: 3000,
+    });
+    const matched = rows.filter((r) => meetsRating(r) && matchesMood(r, moodKey));
+    const narrowed = q.length >= 2
+      ? matched.filter((r) => normalizePlace(`${r.name} ${r.town || ''} ${r.aliases || ''}`).includes(q))
+      : matched;
+    return narrowed
+      .map((r) => ({ r, type: placeTypeFor(r) }))
+      .filter(({ type }) => inTypes(type))
+      .sort((a, b) => (b.r.tourCount || 0) - (a.r.tourCount || 0) || (b.r.avgRating || 0) - (a.r.avgRating || 0))
+      .slice(0, take)
+      .map(({ r, type }) => summary(r, type));
+  }
+
+  // View-all rails: rank the whole catalogue the way the home rail does.
+  const SORTS = new Set(['recommended', 'popular', 'hidden-gems', 'nearby']);
+  const sortKey = normalizeMoodKey(sort);
+  if (SORTS.has(sortKey)) {
+    const rows = await prisma.attraction.findMany({
+      where: { status: 'ACTIVE', ...typeWhere, ...regionFilter },
+      select,
+      take: 3000,
+    });
+    const narrowed = (q.length >= 2
+      ? rows.filter((r) => normalizePlace(`${r.name} ${r.town || ''} ${r.aliases || ''}`).includes(q))
+      : rows).filter(meetsRating);
+    return sortPlaceRows(narrowed, sortKey, { lat: opts.lat ?? null, lng: opts.lng ?? null })
+      .map((r) => ({ r, type: placeTypeFor(r) }))
+      .filter(({ type }) => inTypes(type))
+      .slice(0, take)
+      .map(({ r, type }) => summary(r, type));
+  }
+
   // Default list — no usable query yet.
   if (q.length < 2) {
-    const capitals = await listMajorCities();
-    const top = await prisma.attraction.findMany({
-      where: { status: 'ACTIVE', ...typeWhere },
+    const capitals = (await listMajorCities()).filter(
+      (c) => !regionFilter.region || String(c.region || '').toLowerCase() === String(region).trim().toLowerCase(),
+    );
+    const top = (await prisma.attraction.findMany({
+      where: { status: 'ACTIVE', ...typeWhere, ...regionFilter },
       select,
       orderBy: [{ tourCount: 'desc' }, { name: 'asc' }],
       take: 60,
-    });
+    })).filter(meetsRating);
+    // The capital list carries centroids but not the row's slug/image. Look up
+    // the curated rows so every card can link to its Places detail page.
+    const capitalRows = capitals.length > 0
+      ? await prisma.attraction.findMany({
+          where: {
+            status: 'ACTIVE',
+            category: 'City / Town',
+            name: { in: capitals.map((c) => c.name) },
+          },
+          select,
+        })
+      : [];
+    const capitalByName = new Map(capitalRows.map((r) => [normalizePlace(r.name), r]));
+
     const seen = new Set();
     const out = [];
     for (const c of capitals) {
       if (!inTypes('city')) continue;
       seen.add(normalizePlace(c.name));
-      out.push({ name: c.name, type: 'city', city: c.name, region: c.region || null, lat: c.lat ?? null, lng: c.lng ?? null });
+      const row = capitalByName.get(normalizePlace(c.name));
+      out.push({
+        id: row?.id ?? null,
+        name: c.name,
+        type: 'city',
+        city: c.name,
+        region: c.region || null,
+        lat: c.lat ?? null,
+        lng: c.lng ?? null,
+        slug: row?.slug ?? null,
+        image: row?.heroImage ?? null,
+        about: row?.about ?? null,
+        category: row?.category ?? null,
+        tourCount: row?.tourCount ?? 0,
+        avgRating: row?.avgRating ?? null,
+        startingPrice: row?.startingPrice ?? null,
+        tags: row ? computePlaceTags(row, {}) : [],
+      });
     }
     for (const r of top) {
       const key = normalizePlace(r.name);
@@ -334,7 +439,23 @@ async function searchPlaces(query = '', limit = 25, types = null) {
       seen.add(key);
       const type = placeTypeFor(r);
       if (!inTypes(type)) continue;
-      out.push({ name: r.name, type, city: cityForPlace(r, type), region: r.region || null, lat: r.latitude ?? null, lng: r.longitude ?? null });
+      out.push({
+        id: r.id,
+        name: r.name,
+        type,
+        city: cityForPlace(r, type),
+        region: r.region || null,
+        lat: r.latitude ?? null,
+        lng: r.longitude ?? null,
+        slug: r.slug ?? null,
+        image: r.heroImage ?? null,
+        about: r.about ?? null,
+        category: r.category ?? null,
+        tourCount: r.tourCount ?? 0,
+        avgRating: r.avgRating ?? null,
+        startingPrice: r.startingPrice ?? null,
+        tags: computePlaceTags(r, {}),
+      });
     }
     return out.slice(0, take);
   }
@@ -355,6 +476,7 @@ async function searchPlaces(query = '', limit = 25, types = null) {
   });
 
   const ranked = candidates
+    .filter(meetsRating)
     .map((r) => {
       const nameN = normalizePlace(r.name);
       const townN = normalizePlace(r.town);
@@ -376,14 +498,7 @@ async function searchPlaces(query = '', limit = 25, types = null) {
       return (b.r.tourCount || 0) - (a.r.tourCount || 0);
     });
 
-  return ranked.slice(0, take).map(({ r, type }) => ({
-    name: r.name,
-    type,
-    city: cityForPlace(r, type),
-    region: r.region || null,
-    lat: r.latitude ?? null,
-    lng: r.longitude ?? null,
-  }));
+  return ranked.slice(0, take).map(({ r, type }) => summary(r, type));
 }
 
 module.exports = {

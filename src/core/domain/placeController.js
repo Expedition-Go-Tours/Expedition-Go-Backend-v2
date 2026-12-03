@@ -13,6 +13,8 @@ const cache = require('../services/cacheHelper');
 const catchAsync = require('../services/catchAsync');
 const { resolvePlace } = require('../services/placeResolver');
 const { listMajorCities, searchPlaces } = require('../services/destinationCities');
+const { getPlacesHome } = require('../services/placesHome');
+const { computePlaceTags } = require('../services/placeMoods');
 
 /** Map the `scope` query param to a resolver scope. */
 function parseScope(req) {
@@ -28,6 +30,149 @@ function scopeWhere(scope) {
   if (scope.expeditionOnly) return { expeditionTour: { isActive: true } };
   return {};
 }
+
+/**
+ * GET /api/places/home?lat=&lng=
+ *
+ * The eight scored rails behind the storefront's Places index. Cached; the
+ * location is bucketed so GPS jitter does not fragment the cache.
+ */
+exports.home = catchAsync(async (req, res) => {
+  const lat = req.query.lat != null && req.query.lat !== '' ? Number(req.query.lat) : null;
+  const lng = req.query.lng != null && req.query.lng !== '' ? Number(req.query.lng) : null;
+  const data = await getPlacesHome({
+    lat: Number.isFinite(lat) ? lat : null,
+    lng: Number.isFinite(lng) ? lng : null,
+  });
+  res.json({ status: 'success', data });
+});
+
+/**
+ * GET /api/places/sitemap
+ *
+ * Every active place slug (plus its last update) for the storefront sitemap.
+ * The directory endpoint caps at 100 rows, which silently dropped most of the
+ * catalogue from the sitemap; this returns all of them.
+ */
+exports.sitemap = catchAsync(async (req, res) => {
+  const rows = await prisma.attraction.findMany({
+    where: { status: 'ACTIVE' },
+    select: { slug: true, updatedAt: true, lastComputedAt: true },
+    orderBy: [{ tourCount: 'desc' }, { name: 'asc' }],
+    take: 5000,
+  });
+  res.json({
+    status: 'success',
+    data: {
+      places: rows
+        .filter((r) => r.slug)
+        .map((r) => ({
+          slug: r.slug,
+          updatedAt: r.updatedAt || r.lastComputedAt || null,
+        })),
+    },
+  });
+});
+
+/**
+ * GET /api/places/:slug
+ *
+ * One curated place (city, town or attraction) plus nearby places for the
+ * storefront's Places detail page. Slug-first so URLs are stable when a name
+ * changes; falls back to a name match for links created before slugs shipped.
+ */
+exports.detail = catchAsync(async (req, res) => {
+  const slug = String(req.params.slug || '').trim();
+  const name = String(req.query.name || '').trim();
+  if (!slug && !name) {
+    return res.status(400).json({ status: 'error', message: 'slug is required' });
+  }
+
+  const cacheKey = `hp:place:detail:${slug || name}`;
+  const data = await cache.getOrSet(cacheKey, async () => {
+    const place = slug
+      ? await prisma.attraction.findFirst({
+          where: {
+            status: 'ACTIVE',
+            OR: [
+              { slug },
+              { slug: { equals: slug, mode: 'insensitive' } },
+              ...(name ? [{ name: { equals: name, mode: 'insensitive' } }] : []),
+            ],
+          },
+        })
+      : await prisma.attraction.findFirst({
+          where: { status: 'ACTIVE', name: { equals: name, mode: 'insensitive' } },
+        });
+
+    if (!place) return { place: null, nearby: [] };
+
+    // Nearby = same town first, then the rest of the region. Sorted in JS so
+    // the town rows are not crowded out by a popular region-wide attraction.
+    const nearby = await prisma.attraction.findMany({
+      where: {
+        status: 'ACTIVE',
+        id: { not: place.id },
+        OR: [
+          ...(place.town ? [{ town: { equals: place.town, mode: 'insensitive' } }] : []),
+          ...(place.region ? [{ region: { equals: place.region, mode: 'insensitive' } }] : []),
+        ],
+      },
+      select: {
+        name: true,
+        slug: true,
+        town: true,
+        region: true,
+        category: true,
+        placeType: true,
+        heroImage: true,
+        tourCount: true,
+        avgRating: true,
+        startingPrice: true,
+      },
+      orderBy: [{ tourCount: 'desc' }, { avgRating: 'desc' }],
+      take: 24,
+    });
+
+    const town = String(place.town || '').toLowerCase();
+    const sorted = nearby
+      .map((row) => ({
+        ...row,
+        _sameTown: town && String(row.town || '').toLowerCase() === town ? 1 : 0,
+      }))
+      .sort((a, b) => b._sameTown - a._sameTown)
+      .slice(0, 8)
+      .map(({ _sameTown, ...row }) => row);
+
+    return {
+      place: {
+        id: place.id,
+        name: place.name,
+        slug: place.slug,
+        town: place.town,
+        region: place.region,
+        category: place.category,
+        placeType: place.placeType,
+        about: place.about,
+        aliases: place.aliases,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        heroImage: place.heroImage,
+        tourCount: place.tourCount,
+        avgRating: place.avgRating,
+        totalBookings: place.totalBookings,
+        startingPrice: place.startingPrice,
+        tags: computePlaceTags(place, {}),
+      },
+      nearby: sorted,
+    };
+  }, 600);
+
+  if (!data.place) {
+    return res.status(404).json({ status: 'error', message: 'Place not found' });
+  }
+  res.json({ status: 'success', data });
+});
 
 /**
  * GET /api/places/resolve?q=&scope=
@@ -64,16 +209,42 @@ exports.cities = catchAsync(async (req, res) => {
  */
 exports.search = catchAsync(async (req, res) => {
   const q = String(req.query.q || '').trim();
+  const region = String(req.query.region || '').trim();
+  const category = String(req.query.category || '').trim();
+  const sort = String(req.query.sort || '').trim();
+  const minRating = Number(req.query.minRating) || 0;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const paging = req.query.page != null && req.query.page !== '';
+  const lat = req.query.lat != null && req.query.lat !== '' ? Number(req.query.lat) : null;
+  const lng = req.query.lng != null && req.query.lng !== '' ? Number(req.query.lng) : null;
   const limit = Math.min(Math.max(parseInt(req.query.limit) || 25, 1), 100);
+  // With paging, fetch the full filtered set once and slice per page below.
+  const fetchLimit = paging ? 3000 : limit;
   const allowedTypes = new Set(['city', 'town', 'attraction']);
   const types = String(req.query.types || '')
     .split(',')
     .map((t) => t.trim().toLowerCase())
     .filter((t) => allowedTypes.has(t));
   const typesKey = types.length > 0 ? [...types].sort().join(',') : 'all';
-  const key = `hp:place:search:${crypto.createHash('md5').update(`${q.toLowerCase()}:${limit}:${typesKey}`).digest('hex')}`;
-  const places = await cache.getOrSet(key, () => searchPlaces(q, limit, types.length > 0 ? types : null), 3600);
-  res.json({ status: 'success', data: { places } });
+  const key = `hp:place:search:${crypto.createHash('md5').update(`${q.toLowerCase()}:${paging ? 'all' : limit}:${typesKey}:${region.toLowerCase()}:${category.toLowerCase()}:${sort.toLowerCase()}:${minRating}:${Number.isFinite(lat) ? lat : ''}:${Number.isFinite(lng) ? lng : ''}`).digest('hex')}`;
+  const all = await cache.getOrSet(key, () => searchPlaces(q, fetchLimit, types.length > 0 ? types : null, region, category, sort, {
+      lat: Number.isFinite(lat) ? lat : null,
+      lng: Number.isFinite(lng) ? lng : null,
+      minRating,
+    }), 3600);
+
+  const total = all.length;
+  const places = paging ? all.slice((page - 1) * limit, page * limit) : all;
+  res.json({
+    status: 'success',
+    data: {
+      places,
+      total,
+      page,
+      pageSize: limit,
+      pages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
 });
 
 exports.suggest = catchAsync(async (req, res) => {
@@ -101,7 +272,7 @@ exports.suggest = catchAsync(async (req, res) => {
     // Attractions — curated names matching the query.
     const attractions = await prisma.attraction.findMany({
       where: { status: 'ACTIVE', name: { contains: q, mode: 'insensitive' } },
-      select: { name: true, heroImage: true, tourCount: true, region: true },
+      select: { name: true, slug: true, heroImage: true, tourCount: true, region: true },
       orderBy: [{ tourCount: 'desc' }, { avgRating: 'desc' }],
       take: limit,
     }).catch(() => []);
@@ -151,8 +322,10 @@ exports.suggest = catchAsync(async (req, res) => {
         id: `attr-${a.name}`,
         type: 'attraction',
         name: a.name,
+        slug: a.slug || null,
         city: null,
         country: null,
+        region: a.region || null,
         tourCount: a.tourCount ?? 0,
         image: a.heroImage || null,
       })),
