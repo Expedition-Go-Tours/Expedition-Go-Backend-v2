@@ -3334,22 +3334,33 @@ model Attraction {
 // per-image credit/licence/rights state so unresolved images never need to be
 // surfaced on the storefront.
 model PlaceMedia {
-  id           String     @id @default(cuid())
-  attractionId String
-  attraction   Attraction @relation(fields: [attractionId], references: [id], onDelete: Cascade)
-  publicId     String     @unique
+  id           String      @id @default(cuid())
+  // Nullable: review-queue assets belong to the Places workspace but are not
+  // attached to an invented place until a human resolves the mapping.
+  attractionId String?
+  attraction   Attraction? @relation(fields: [attractionId], references: [id], onDelete: Cascade)
+  publicId     String      @unique
   url          String
   sourceFile   String?
-  kind         String     @default("library")
+  kind         String      @default("library")
   credit       String?
   license      String?
   rightsStatus String?
   bytes        Int?
-  sortOrder    Int        @default(0)
-  createdAt    DateTime   @default(now())
+  sortOrder    Int         @default(0)
+  // Place name from the source index; kept for the review queue even when no
+  // Attraction row matches.
+  datasetPlace   String?
+  datasetGroup   String?
+  // matched | review | hero
+  mappingStatus  String  @default("matched")
+  mappingNotes   String?
+  createdAt      DateTime @default(now())
 
   @@index([attractionId])
   @@index([kind])
+  @@index([mappingStatus])
+  @@index([datasetPlace])
 }
 
 // Place wishlist — the place/attraction-shaped third of the one wishlist.
