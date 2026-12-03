@@ -291,13 +291,31 @@ async function main() {
   let updated = 0;
 
   for (const place of PLACES) {
-    const data = rowFor(place);
-    const existing = await prisma.attraction.findUnique({ where: { name: place.name }, select: { id: true } });
+    let data = rowFor(place);
+    // Match by slug first: the live catalogue can hold the same slug under a
+    // different display name, and a blind create would trip the unique index.
+    let existing = await prisma.attraction.findFirst({
+      where: { slug: place.slug },
+      select: { id: true },
+    });
+    if (!existing) {
+      existing = await prisma.attraction.findFirst({
+        where: { name: place.name },
+        select: { id: true },
+      });
+      // Matched by name only: keep the row's existing slug so this update
+      // cannot collide with another place that already owns the demo slug.
+      if (existing) {
+        const { slug, ...rest } = data;
+        data = rest;
+      }
+    }
     if (APPLY) {
       if (existing) {
         await prisma.attraction.update({ where: { id: existing.id }, data });
         updated++;
       } else {
+        console.log(`  + create ${place.name} (${place.slug})`);
         await prisma.attraction.create({ data });
         created++;
       }
@@ -360,8 +378,8 @@ async function main() {
         .map((t) => cheapestRetailPrice(t.schedulesAndPricing))
         .filter((p) => p != null);
       const startingPrice = prices.length ? Math.min(...prices) : null;
-      await prisma.attraction.update({
-        where: { name: place.name },
+      await prisma.attraction.updateMany({
+        where: { OR: [{ name: place.name }, { slug: place.slug }] },
         data: { tourCount: count, avgRating, totalBookings, startingPrice, lastComputedAt: new Date() },
       });
     }
