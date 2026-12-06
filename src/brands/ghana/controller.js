@@ -1002,23 +1002,29 @@ const confirmBooking = catchAsync(async (req, res, next) => {
     const bookingNumber = await generateBookingNumber(BRAND.bookingPrefix);
     const commission = await calculateCommission(pricing.total);
 
+    // Guest checkout: no account, so the contact record is a BookingGuest.
+    // Create it first and pass its scalar `guestId` — a nested `guest` write
+    // alongside `customerId` selects Prisma's unchecked create input, which
+    // has no `guest` relation and rejects with "Unknown argument `guest`".
+    // (Same bug checkoutHold.js already fixed for the pay-now path.)
+    let guestId = null;
+    if (!customerId) {
+      const guest = await tx.bookingGuest.create({
+        data: {
+          name: leadName || 'Guest',
+          email: leadEmail || null,
+          phone: leadPhone || null,
+        },
+        select: { id: true },
+      });
+      guestId = guest.id;
+    }
+
     const booking = await tx.booking.create({
       data: {
         bookingNumber,
         customerId,
-        // Guest booking: no account, so the contact record is a BookingGuest
-        // rather than an invented User (see Booking.customerId's comment).
-        ...(customerId
-          ? {}
-          : {
-              guest: {
-                create: {
-                  name: leadName || 'Guest',
-                  email: leadEmail || null,
-                  phone: leadPhone || null,
-                },
-              },
-            }),
+        guestId,
         tourId,
         source: 'GHANA',
         ...(optionRef ? { optionId: optionRef.optionId, optionTitle: optionRef.optionTitle } : {}),
