@@ -44,6 +44,14 @@ const FIELD_LABELS = {
   reviewerName: 'Reviewer',
   decidedByName: 'Decided By',
   message: 'Message',
+  // System-error incident fields (errorIncidentService → SYSTEM_ALERT).
+  errorId: 'Incident',
+  domain: 'Area',
+  severity: 'Severity',
+  route: 'Endpoint',
+  statusCode: 'HTTP',
+  name: 'Error type',
+  count: 'Occurrences',
 };
 
 function formatFields(data) {
@@ -122,7 +130,9 @@ function mirrorToDiscord(type, title, message, data) {
     title,
     color: cfg.color,
     fields: formatFields(data),
-    cooldownKey: data?.supplierId || data?.tourId || data?.payoutRequestId || data?.disputeId || title,
+    // Key system errors by incident id so two different failures that share a
+    // title still each fire their own alert (never collapsed by cooldown).
+    cooldownKey: data?.errorId || data?.supplierId || data?.tourId || data?.payoutRequestId || data?.disputeId || title,
   }).catch(() => {});
 }
 
