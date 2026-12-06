@@ -5,6 +5,7 @@ jest.mock('../../src/core/services/prismaClient', () => ({
   tour: { findMany: jest.fn(), count: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
   event: { findMany: jest.fn(), count: jest.fn(), groupBy: jest.fn() },
   auditLog: { findMany: jest.fn() },
+  systemError: { count: jest.fn(), findMany: jest.fn() },
   supplierProfile: {},
   $queryRaw: jest.fn(),
 }));
@@ -58,6 +59,8 @@ describe('adminController', () => {
     logActivity.mockResolvedValue();
     cache.invalidateTourCaches.mockResolvedValue();
     prisma.event.findMany.mockResolvedValue([]);
+    prisma.systemError.count.mockResolvedValue(0);
+    prisma.systemError.findMany.mockResolvedValue([]);
     prisma.event.count.mockResolvedValue(0);
     prisma.event.groupBy.mockResolvedValue([]);
     prisma.auditLog.findMany.mockResolvedValue([]);

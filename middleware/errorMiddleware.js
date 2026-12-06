@@ -72,6 +72,16 @@ function logApiError(err, req) {
         query: Object.keys(req.query || {}).length ? req.query : undefined,
       },
     }).catch(() => {});
+
+    // Real (5xx) failures become deduped SystemError incidents and notify the
+    // admin (bell + Discord #incidents) — but only for genuine server errors,
+    // never for the auth/probe noise classified above.
+    if (classification === 'real') {
+      const { buildIncident } = require('../src/core/services/errorClassify');
+      const { recordError } = require('../src/core/services/errorIncidentService');
+      const incident = buildIncident(err, req, err.statusCode || 500);
+      if (incident) recordError(incident).catch(() => {});
+    }
   } catch {
     // swallow — audit logging must never break the error handler
   }

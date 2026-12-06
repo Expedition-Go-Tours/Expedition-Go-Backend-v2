@@ -3111,6 +3111,37 @@ model ArticleTour {
   @@index([tourId])
 }
 
+// ── System error incidents ─────────────────────────────────────────────────
+// One row per *incident*, not per occurrence. The global error handler dedups
+// repeated failures by `key` and bumps `count`, so a single broken endpoint
+// becomes one acknowledged/resolved incident instead of a wall of audit rows.
+// `notifyAdmin`/Discord fire on the first occurrence and on reopen-after-resolve.
+model SystemError {
+  id          String   @id @default(cuid())
+  key         String   @unique // domain:route:errorName:normalizedMessageHash
+  domain      String // payment | booking | stripe | paypal | supplier | auth | tours | places | admin | system
+  severity    String // critical | error
+  name        String // Error.name (e.g. PrismaClientValidationError)
+  message     String // raw message, server-only; the dashboard shows plain copy
+  route       String // method + path that failed
+  statusCode  Int
+  count       Int      @default(1)
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  sampleMeta  Json? // last request metadata (storefront, endpoint, etc.)
+  status      String   @default("open") // open | acknowledged | resolved | ignored
+  acknowledgedBy String?
+  acknowledgedAt DateTime?
+  resolvedBy  String?
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([severity, status])
+  @@index([domain])
+  @@index([lastSeenAt])
+}
+
 model AuditLog {
   id String @id @default(cuid())
 

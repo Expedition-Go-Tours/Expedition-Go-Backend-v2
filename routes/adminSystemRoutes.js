@@ -98,4 +98,9 @@ router.get('/health', adminSystemController.getSystemHealth);
  */
 router.post('/cache/clear', requireSuperAdmin, adminSystemController.clearSystemCache);
 
+// Backend-error incidents (deduped by the global error handler).
+router.get('/errors', adminSystemController.getSystemErrors);
+router.get('/errors/stats', adminSystemController.getSystemErrorStats);
+router.patch('/errors/:id/status', adminSystemController.updateSystemErrorStatus);
+
 module.exports = router;

@@ -215,6 +215,7 @@ exports.getOverview = catchAsync(async (req, res, next) => {
     bookingStatusDist,
     recentEvents,
     recentAuditLogs,
+    systemErrorStats,
   ] = await Promise.all([
 
     /* Revenue + booking volume in a single scan (FILTER aggregation) */
@@ -417,6 +418,13 @@ exports.getOverview = catchAsync(async (req, res, next) => {
         createdAt: true,
       },
     }),
+
+    /* Open backend-error incidents (for the "System errors" card) */
+    Promise.all([
+      prisma.systemError.count({ where: { status: 'open', severity: 'critical' } }),
+      prisma.systemError.count({ where: { status: 'open', severity: 'error' } }),
+      prisma.systemError.findMany({ orderBy: { lastSeenAt: 'desc' }, take: 5 }),
+    ]).then(([openCritical, openErrors, latest]) => ({ openCritical, openErrors, latest })),
   ]);
 
   // Batch-fetch only the users that appear in the event feed (not ALL users)
@@ -477,6 +485,7 @@ exports.getOverview = catchAsync(async (req, res, next) => {
         status: b.status,
         count:  b._count,
       })),
+      systemErrors: systemErrorStats,
       eventFeed: [
         ...recentEvents.map((e) => ({ ...e })),
         ...recentAuditLogs.map((a) => ({
