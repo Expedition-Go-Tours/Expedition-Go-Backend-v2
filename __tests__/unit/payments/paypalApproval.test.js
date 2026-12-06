@@ -142,6 +142,19 @@ describe('getPaypalApproval', () => {
 
     expect(result).toMatchObject({ ok: true, status: 'HOLDING', orderStatus: 'VOIDED', approvalUrl: null });
   });
+
+  it('returns APPROVED with no link so the client captures instead of re-approving', async () => {
+    // Regression: an APPROVED order has no `approve` link (the payer already
+    // approved). The controller must NOT turn this into a 502 — it must pass
+    // orderStatus: APPROVED through so the client captures the order.
+    getOrder.mockResolvedValue({
+      order: { id: 'ORDER-1', status: 'APPROVED', links: [{ rel: 'self', href: 'x' }] },
+    });
+
+    const result = await getPaypalApproval('ORDER-1', { customerId: 'cus_1' });
+
+    expect(result).toMatchObject({ ok: true, status: 'HOLDING', orderStatus: 'APPROVED', approvalUrl: null });
+  });
 });
 
 describe('startPaypalCheckout', () => {

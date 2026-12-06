@@ -1914,7 +1914,10 @@ const getPaypalApproval = catchAsync(async (req, res, next) => {
   // No link is only an error when PayPal still considers the order
   // approvable — a VOIDED/COMPLETED order legitimately has none, and the client
   // needs `orderStatus` to explain that rather than a 502.
-  const approvable = ['CREATED', 'APPROVED', 'PAYER_ACTION_REQUIRED']
+  // Only CREATED / PAYER_ACTION_REQUIRED orders still carry an approval link.
+  // An APPROVED order legitimately has none — the payer already approved and
+  // the client must capture, so it must not be treated as a 502 anomaly.
+  const approvable = ['CREATED', 'PAYER_ACTION_REQUIRED']
     .includes(String(result.orderStatus || '').toUpperCase());
   if (result.status === 'HOLDING' && !result.approvalUrl && approvable) {
     return next(new AppError('PayPal did not return an approval link', 502));
