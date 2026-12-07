@@ -30,10 +30,14 @@ const KUMASI_TOUR = {
   itineraryRegions: ['Ashanti'],
 };
 
-async function search(q) {
+async function searchWith(query) {
   const res = { json: jest.fn() };
-  await searchController.unifiedSearch({ query: { q, limit: 14 } }, res, jest.fn());
+  await searchController.unifiedSearch({ query }, res, jest.fn());
   return res.json.mock.calls[0][0].data;
+}
+
+async function search(q) {
+  return searchWith({ q, limit: 14 });
 }
 
 describe('unifiedSearch — itinerary matching', () => {
@@ -74,5 +78,40 @@ describe('unifiedSearch — itinerary matching', () => {
     const data = await search('ko');
 
     expect(data.results.some((r) => r.kind === 'tour')).toBe(false);
+  });
+});
+
+
+describe('unifiedSearch — kinds filter', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.attraction.findMany.mockResolvedValue([]);
+    prisma.attraction.count.mockResolvedValue(0);
+    prisma.tour.groupBy.mockResolvedValue([]);
+    prisma.tour.findMany.mockResolvedValue([]);
+    prisma.$queryRawUnsafe.mockResolvedValue([]);
+  });
+
+  it('drops tours when the caller asks for places only', async () => {
+    // Tours match every slot by design; a places-only surface must still get a
+    // places/attractions list instead of an empty one.
+    prisma.tour.findMany.mockResolvedValue([KUMASI_TOUR]);
+    prisma.attraction.findMany.mockResolvedValue([
+      {
+        name: 'Kumasi Fort', slug: 'kumasi-fort', town: 'Kumasi', region: 'Ashanti',
+        category: 'Fort', aliases: null, priority: 'High', placeType: null, tourCount: 0, heroImage: null,
+      },
+    ]);
+
+    const data = await searchWith({ q: 'kumasi', limit: 14, kinds: 'place,attraction,region' });
+
+    expect(data.results.every((result) => result.kind !== 'tour')).toBe(true);
+    expect(data.results.some((result) => result.kind === 'attraction')).toBe(true);
+  });
+
+  it('keeps tours for the default callers', async () => {
+    prisma.tour.findMany.mockResolvedValue([KUMASI_TOUR]);
+    const data = await search('kumasi');
+    expect(data.results.some((result) => result.kind === 'tour')).toBe(true);
   });
 });

@@ -360,6 +360,18 @@ exports.unifiedSearch = catchAsync(async (req, res) => {
   const q = (req.query.q || '').trim();
   const limit = Math.min(parseInt(req.query.limit) || 14, 20);
   const scope = (req.query.scope || '').toLowerCase();
+  // This endpoint is "tours first" by design, so a places-only surface (the
+  // Places search bar drops tours) can end up with an empty list when tours
+  // fill every slot — "accra" returned 14 tours and zero places. `kinds`
+  // narrows the result set before the limit is applied.
+  const KNOWN_KINDS = new Set(['place', 'attraction', 'region', 'tour']);
+  const requestedKinds = String(req.query.kinds || '')
+    .toLowerCase()
+    .split(',')
+    .map((kind) => kind.trim())
+    .filter((kind) => KNOWN_KINDS.has(kind));
+  const kinds = requestedKinds.length > 0 ? requestedKinds : null;
+  const kindsKey = kinds ? [...kinds].sort().join(',') : 'all';
 
   if (q.length < 2) {
     return res.json({ status: 'success', data: { query: q, results: [], stats: { places: 0, attractions: 0, regions: 0, tours: 0 } } });
@@ -368,7 +380,7 @@ exports.unifiedSearch = catchAsync(async (req, res) => {
   const nq = normaliseSearch(q);
   const cq = compactSearch(q);
   const scopeKey = scope || 'all';
-  const cacheKey = `hp:search:${scopeKey}:${crypto.createHash('md5').update(`${nq}:${limit}`).digest('hex')}`;
+  const cacheKey = `hp:search:${scopeKey}:${kindsKey}:${crypto.createHash('md5').update(`${nq}:${limit}`).digest('hex')}`;
 
   const data = await cache.getOrSet(cacheKey, async () => {
     const scopeFilter = scopeWhere(scope);
@@ -621,7 +633,8 @@ exports.unifiedSearch = catchAsync(async (req, res) => {
       return (kindOrder[a.kind] ?? 9) - (kindOrder[b.kind] ?? 9);
     });
 
-    const results = scored.slice(0, limit);
+    const filtered = kinds ? scored.filter((result) => kinds.includes(result.kind)) : scored;
+    const results = filtered.slice(0, limit);
 
     // Make the destination "N tours available" match the listing page.
     const placeScope = scope === 'ghana'
