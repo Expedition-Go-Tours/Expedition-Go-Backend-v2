@@ -112,7 +112,9 @@ function normalizeCategories(row, data) {
         ? [row.type]
         : [];
   const values = raw
-    .map((item) => (typeof item === 'string' ? item : item?.name || item?.label || null))
+    .map((item) => (
+      typeof item === 'string' ? item : item?.id || item?.name || item?.label || null
+    ))
     .filter(Boolean);
   return [...new Set(values)].slice(0, 12);
 }
