@@ -99,6 +99,7 @@ function notifyDiscord(channel, content, opts = {}) {
     payload.content = content;
   }
   if (opts.components && opts.components.length) payload.components = opts.components;
+  if (opts.allowedMentions) payload.allowed_mentions = opts.allowedMentions;
   return post(url, payload);
 }
 

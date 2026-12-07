@@ -186,6 +186,83 @@ compose_logs() {
   docker compose -f "$COMPOSE_FILE" logs --tail=120 --no-color "$service" || true
 }
 
+# ── Discord deploy notifications ─────────────────────────────────────────────
+# The CI pipeline announces deploys, but the MANUAL deploy path (these scripts)
+# has always been silent. Post a concise embed to #deploys so the team sees
+# what shipped (and whether it failed) even when someone deploys by hand.
+#
+# Best-effort by design: a notification problem must never affect the deploy,
+# and every command here is guarded so `set -euo pipefail` cannot kill a deploy
+# because Discord was unreachable.
+
+discord_deploy_webhook() {
+  local url="${DISCORD_WEBHOOK_DEPLOYS:-${DISCORD_DEPLOY_WEBHOOK:-}}"
+  if [ -z "$url" ] && [ -f /etc/travio/discord-deploy-webhook ]; then
+    url="$(tr -d '[:space:]' < /etc/travio/discord-deploy-webhook 2>/dev/null || true)"
+  fi
+  printf '%s' "$url"
+}
+
+# Escape a value for inclusion inside a JSON string.
+discord_json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\n'/ }"
+  s="${s//$'\t'/ }"
+  s="${s//$'\r'/ }"
+  printf '%s' "$s"
+}
+
+discord_deploy() {
+  local mode="${1:-unknown}" app="${2:-unknown}" image="${3:-unknown}" detail="${4:-}"
+  local url
+  url="$(discord_deploy_webhook)"
+  [ -n "$url" ] || return 0
+
+  local color title emoji
+  case "$mode" in
+    start)       color=3900086;  title="Deploying";     emoji="🚀" ;;
+    success)     color=2274654;  title="Deployed";      emoji="✅" ;;
+    failure)     color=15682500; title="Deploy failed"; emoji="❌" ;;
+    rollback)    color=16089103; title="Rolling back";  emoji="↩️" ;;
+    rolled-back) color=16089103; title="Rolled back";   emoji="↩️" ;;
+    *)           color=0;        title="$mode";         emoji="•" ;;
+  esac
+
+  local host actor tag
+  host="$(hostname 2>/dev/null || echo unknown)"
+  actor="${DEPLOY_ACTOR:-$(whoami 2>/dev/null || echo unknown)}"
+  tag="${image##*:}"
+
+  local tmp
+  tmp="$(mktemp /tmp/travio-deploy-notify.XXXXXX.json 2>/dev/null || true)"
+  [ -n "$tmp" ] || return 0
+
+  local description
+  description="$(discord_json_escape "$tag")"
+  if [ -n "$detail" ]; then
+    description="$description\\n$(discord_json_escape "$detail")"
+  fi
+
+  if ! printf '{"username":"Travio Deploy","embeds":[{"title":"%s","description":"%s","color":%s,"fields":[{"name":"Application","value":"%s","inline":true},{"name":"Image","value":"%s","inline":true},{"name":"Actor","value":"%s","inline":true},{"name":"Host","value":"%s","inline":true}],"timestamp":"%s"}]}\n' \
+      "$(discord_json_escape "$emoji $title — $app")" \
+      "$description" \
+      "$color" \
+      "$(discord_json_escape "$app")" \
+      "$(discord_json_escape "$image")" \
+      "$(discord_json_escape "$actor")" \
+      "$(discord_json_escape "$host")" \
+      "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      > "$tmp" 2>/dev/null; then
+    rm -f "$tmp" 2>/dev/null || true
+    return 0
+  fi
+
+  bash "$REPO_ROOT/scripts/discordSendEmbed.sh" "$url" "$tmp" >/dev/null 2>&1 || true
+  rm -f "$tmp" 2>/dev/null || true
+}
+
 # ── Deploy one application ──────────────────────────────────────────────────
 deploy_app() {
   local app="$1" image="$2"
@@ -215,6 +292,8 @@ deploy_app() {
   local previous
   previous="$(state_get "$current_key")"
 
+  discord_deploy start "$app" "$image"
+
   log "Pulling $image"
   local images platform stays
   images="$(compose_env_for "$app" "$image")"
@@ -237,6 +316,7 @@ deploy_app() {
     [ -z "$previous" ] || state_set "$previous_key" "$previous"
     state_set "$current_key" "$image"
     log "$service is healthy on image $image"
+    discord_deploy success "$app" "$image"
     return 0
   fi
 
@@ -245,14 +325,18 @@ deploy_app() {
 
   if [ -n "$previous" ]; then
     warn "Rolling back $service to $previous"
+    discord_deploy rollback "$app" "$image" "reverting to $(printf '%s' "$previous" | sed 's#.*/##; s#.*:##')"
     compose_up_one "$app" "$previous" "$service" || true
     if wait_container_healthy "$container" "$previous" 60 2 && wait_ready "$port" /ready 30 2; then
       warn "Rollback of $service succeeded; deployment FAILED. Previous image is running."
+      discord_deploy failure "$app" "$image" "rolled back to previous image"
     else
       warn "Rollback of $service did NOT become ready. Manual intervention required."
+      discord_deploy failure "$app" "$image" "ROLLBACK FAILED — manual intervention required"
     fi
   else
     warn "No previous image recorded for $service; cannot auto-rollback."
+    discord_deploy failure "$app" "$image" "no previous image to roll back to"
   fi
 
   exit 1
@@ -277,10 +361,12 @@ rollback_app() {
   container="$(container_name_for "$app")"
 
   log "Rolling $service back to $target"
+  discord_deploy rollback "$app" "$target"
   compose_up_one "$app" "$target" "$service"
 
   if ! wait_container_healthy "$container" "$target" 75 2 || ! wait_ready "$port" /ready 45 2; then
     compose_logs "$service"
+    discord_deploy failure "$app" "$target" "rollback did not become ready"
     die "$service did not become ready after rollback."
   fi
 
@@ -289,4 +375,5 @@ rollback_app() {
   state_set "$current_key" "$target"
   [ -z "$current" ] || state_set "$previous_key" "$current"
   log "$service rolled back to $target"
+  discord_deploy rolled-back "$app" "$target"
 }

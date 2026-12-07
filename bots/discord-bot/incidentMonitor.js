@@ -372,6 +372,7 @@ const SIGNALS = [
   { id: 'scheduler', label: 'SCHEDULER', fail: FAIL_THRESHOLD, titleDown: '🚨 SCHEDULER STALLED', titleUp: '✅ SCHEDULER OK' },
   { id: 'pm2daemons', label: 'PM2 DAEMON', fail: FAIL_THRESHOLD, titleDown: '🚨 DUPLICATE PM2 DAEMON', titleUp: '✅ PM2 SINGLE DAEMON' },
   { id: 'ssl', label: 'SSL', fail: FAIL_THRESHOLD, titleDown: '🚨 SSL CERT EXPIRING', titleUp: '✅ SSL CERT OK' },
+  { id: 'apperrors', label: 'APP ERRORS', fail: FAIL_THRESHOLD, titleDown: '🚨 ERROR RATE SPIKE', titleUp: '✅ ERROR RATE NORMAL' },
 ];
 
 function stateKey(id) {
@@ -489,6 +490,36 @@ async function probeSignal(id, env) {
         detail: `cert for ${host} expires in ${days}d (${info.validTo.slice(0, 10)}) — alert threshold ${limit}d`,
       };
     }
+    case 'apperrors': {
+      // Query the SystemError dedup table for the number of DISTINCT error types
+      // that fired recently vs. the prior day's baseline. A relative spike (≥4×
+      // baseline) or an absolute storm (≥30) means something just broke — a
+      // deploy or an external dependency — not a slow infra leak the resource
+      // signals already cover.
+      const sql =
+        'SELECT ' +
+        "count(*) FILTER (WHERE \"lastSeenAt\" >= now() - interval '15 minutes')::int AS recent, " +
+        "count(*) FILTER (WHERE \"lastSeenAt\" >= now() - interval '24 hours' AND \"lastSeenAt\" < now() - interval '15 minutes')::int AS prior " +
+        'FROM "SystemError";';
+      const escaped = sql.replace(/"/g, '\\"');
+      try {
+        const out = sh(`psql "${env.databaseUrl}" -tAc "${escaped}" 2>/dev/null`);
+        const parts = String(out).trim().split('|').map((s) => parseInt(s, 10));
+        const recent = Number.isFinite(parts[0]) ? parts[0] : 0;
+        const prior = Number.isFinite(parts[1]) ? parts[1] : 0;
+        const baseline15 = prior / 95; // ~15-min bucket over the prior 23.75h
+        const spike = recent >= 6 && recent >= 4 * Math.max(baseline15, 0.5);
+        const storm = recent >= 30;
+        return {
+          healthy: !(spike || storm),
+          detail: `${recent} distinct error${recent === 1 ? '' : 's'} in 15m (prior day ~${baseline15.toFixed(1)}/15m)`,
+        };
+      } catch {
+        // psql failed → the postgres signal owns "database unreachable"; this
+        // signal is a rate check and must stay quiet when it cannot measure.
+        return { healthy: true, detail: 'SystemError count unavailable (psql failed)' };
+      }
+    }
     default:
       return { healthy: true, detail: 'unknown signal' };
   }
@@ -566,6 +597,16 @@ function buildCauseAndAssessment(signal, detail, diag) {
     cause = `The TLS certificate is approaching expiry.\nObservation: ${detail}`;
     assessment =
       "Let's Encrypt renews automatically ~30 days before expiry (certbot cron + nginx reload post-hook). A cert this close to expiry means renewal is failing — check `certbot renew --dry-run`, that the deploy post-hook reloads nginx, and that ports 80/443 are reachable for the ACME challenge.";
+    return { cause, assessment };
+  }
+
+  if (signal === 'apperrors') {
+    cause = `Application error rate spiked.\nObservation: ${detail}`;
+    if (restartedRecently) {
+      cause += `\nNote: \`expedition-api\` restarted ~${api?.uptimeSec ?? diag?.deploy?.apiUpSinceSec}s ago — a deploy or restart often precedes an error spike.`;
+    }
+    assessment =
+      'A burst of distinct application errors (SystemError rows) in the last 15 minutes. Open the error observability view (admin → system errors) for the top error domains, and correlate with the most recent deploy or an external dependency (Stripe/PayPal) failure.';
     return { cause, assessment };
   }
 
@@ -711,13 +752,30 @@ function startIncidentMonitor({ target, env, redis, logger }) {
     }
   }
 
-  async function post(signalId, payload) {
-    await notifyDiscord('incidents', payload.content, {
+  async function post(signalId, payload, direction) {
+    const opts = {
       title: payload.title,
       color: payload.color,
       fields: payload.fields,
       timestamp: new Date().toISOString(),
-    });
+    };
+    if (direction === 'down') {
+      // Escalation: ping the on-call role so a fresh incident can't scroll by.
+      if (env.oncallRoleId) {
+        payload.content = `<@&${env.oncallRoleId}> ${payload.content}`;
+        opts.allowedMentions = { parse: ['roles'] };
+      }
+      // Acknowledgement: an interactive button so someone can claim ownership.
+      opts.components = [
+        {
+          type: 1,
+          components: [
+            { type: 2, style: 1, label: 'Acknowledge', custom_id: `inc:ack:${signalId}` },
+          ],
+        },
+      ];
+    }
+    await notifyDiscord('incidents', payload.content, opts);
   }
 
   async function checkSignal(id) {
@@ -741,7 +799,7 @@ function startIncidentMonitor({ target, env, redis, logger }) {
           const diag = await collectDiagnostics(env);
           const payload = buildEmbed({ direction: 'down', startedAt: now, signal: id, detail, diag });
           log(`INCIDENT ${id} at ${target} (${c.meta.fail} consecutive failures): ${detail}`);
-          await post(id, payload);
+          await post(id, payload, 'down');
         }
       } else if (healthy && c.state === 'INCIDENT') {
         c.passStreak += 1;
@@ -754,7 +812,7 @@ function startIncidentMonitor({ target, env, redis, logger }) {
           const diag = await collectDiagnostics(env);
           const payload = buildEmbed({ direction: 'up', startedAt: c.downSince, resolvedAt: now, durationSec, signal: id, detail, diag });
           log(`RECOVERED ${id} after ${durationSec}s at ${target}`);
-          await post(id, payload);
+          await post(id, payload, 'up');
         }
       } else if (healthy && c.state === 'HEALTHY') {
         // steady state — reset transient streak noise

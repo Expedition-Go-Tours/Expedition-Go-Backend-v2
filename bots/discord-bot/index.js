@@ -228,6 +228,7 @@ client.once('ready', async () => {
         backupDir: BACKUP_DIR,
         sslHost: process.env.SSL_HOST || 'apiv1.travioafrica.com',
         sslAlertDays: process.env.SSL_ALERT_DAYS,
+        oncallRoleId: process.env.DISCORD_ONCALL_ROLE_ID || '',
       },
       redis: getRedis(),
     });
@@ -282,11 +283,25 @@ async function performApproval(interaction, { type, action, id, outcome, resolut
 async function handleButton(interaction) {
   try {
     const [kind, action, id] = String(interaction.customId || '').split(':');
-    if (kind !== 'pv' && kind !== 'dsp' && kind !== 'tour') return;
+    if (kind !== 'pv' && kind !== 'dsp' && kind !== 'tour' && kind !== 'inc') return;
 
     const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
     if (!(await isAllowed(member))) {
       return interaction.reply({ content: 'You need the Admin role to approve.', ephemeral: true });
+    }
+
+    // Incident acknowledgement: claim an incident card so the team sees someone
+    // owns it, and the Acknowledge button is removed from the card.
+    if (kind === 'inc') {
+      await interaction.deferReply({ ephemeral: true });
+      await interaction.message
+        ?.edit({
+          content: `${interaction.message.content || ''}\n✅ Acknowledged by <@${interaction.user.id}> at ${new Date().toISOString()}`,
+          components: [],
+        })
+        .catch(() => {});
+      await interaction.editReply({ content: 'Acknowledged. The incident is now assigned to you.' });
+      return;
     }
 
     // Tour update buttons: approve goes direct, reject needs reason modal

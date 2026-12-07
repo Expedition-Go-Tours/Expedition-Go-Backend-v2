@@ -278,6 +278,52 @@ describe('startIncidentMonitor', () => {
   it('does not start when apiUrl is missing', () => {
     expect(startIncidentMonitor({ target: 'x', env: {} })).toBeUndefined();
   });
+
+  it('mentions the on-call role and attaches an Acknowledge button on declare', async () => {
+    let healthy = true;
+    global.fetch = jest.fn(async () => ({ status: healthy ? 200 : 503 }));
+    const redis = makeRedis();
+    const { stop, tick, ready } = startIncidentMonitor({
+      target: 'x',
+      env: makeEnv({ oncallRoleId: '1234567890' }),
+      redis,
+    });
+    await ready;
+
+    healthy = false;
+    await tick();
+    await tick(); // declare
+
+    const [chan, content, opts] = notifyDiscord.mock.calls[0];
+    expect(chan).toBe('incidents');
+    expect(content).toContain('<@&1234567890>');
+    expect(opts.allowedMentions).toEqual({ parse: ['roles'] });
+    expect(opts.components).toEqual([
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 1, label: 'Acknowledge', custom_id: 'inc:ack:api' },
+        ],
+      },
+    ]);
+
+    stop();
+  });
+
+  it('does not mention a role when none is configured', async () => {
+    let healthy = true;
+    global.fetch = jest.fn(async () => ({ status: healthy ? 200 : 503 }));
+    const redis = makeRedis();
+    const { stop, tick, ready } = startIncidentMonitor({ target: 'x', env: makeEnv(), redis });
+    await ready;
+    healthy = false;
+    await tick();
+    await tick();
+    const [, content, opts] = notifyDiscord.mock.calls[0];
+    expect(content).not.toContain('<@&');
+    expect(opts.allowedMentions).toBeUndefined();
+    stop();
+  });
 });
 
 describe('SIGNALS (multi-check parity)', () => {
@@ -347,6 +393,14 @@ describe('probeSignal', () => {
     global.fetch = jest.fn().mockResolvedValue({ status: 503 });
     const n = await probeSignal('scheduler', { apiUrl: 'http://x' });
     expect(n.healthy).toBe(true);
+  });
+
+  it('apperrors stays quiet when psql is unavailable (db covered by postgres signal)', async () => {
+    // execSync is mocked to throw in this suite, so the psql query can't run.
+    // The signal must report healthy (unmeasurable → no false alarm).
+    const r = await probeSignal('apperrors', { databaseUrl: 'postgresql://u:p@localhost/db' });
+    expect(r.healthy).toBe(true);
+    expect(r.detail).toContain('unavailable');
   });
 });
 
@@ -474,6 +528,11 @@ describe('resource embeds (parity with API cards)', () => {
 });
 
 describe('per-signal state machines', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    notifyDiscord.mockResolvedValue(undefined);
+  });
+
   it('keeps load and api incidents independent (no cross-signal re-post)', async () => {
     let apiHealthy = true;
     global.fetch = jest.fn(async () => ({ status: apiHealthy ? 200 : 503 }));
