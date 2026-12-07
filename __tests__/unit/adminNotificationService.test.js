@@ -110,6 +110,20 @@ describe('adminNotificationService', () => {
       );
     });
 
+    it('skips the Discord mirror when mirrorDiscord is false (rich embed posted elsewhere)', async () => {
+      const result = await service.notifyAdmin({
+        type: 'PAYMENT_COLLECTION_FAILED',
+        title: 'Charge failed',
+        message: 'Card declined',
+        data: { bookingId: 'b1' },
+        mirrorDiscord: false,
+      });
+      // Still recorded in the admin bell…
+      expect(result.success).toBe(true);
+      // …but #incidents only gets the caller's own rich embed.
+      expect(notifyDiscord).not.toHaveBeenCalled();
+    });
+
     it('mirrors DOCUMENT_EXPIRING to Discord verification channel (yellow)', async () => {
       await service.notifyAdmin({
         type: 'DOCUMENT_EXPIRING',

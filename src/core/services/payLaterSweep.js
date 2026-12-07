@@ -281,6 +281,9 @@ async function escalateToManual(
     title: 'Pay-later needs manual payment',
     message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Auto-charge not possible: ${opsReason}.`,
     data: { bookingId: booking.id, source: 'pay-later-sweep', stripeError: stripeDetail || undefined },
+    // The rich embed below is the single #incidents signal; skip the generic
+    // mirror so this event posts exactly once.
+    mirrorDiscord: false,
   }).catch(() => {});
 
   notifyDiscord(
@@ -319,13 +322,14 @@ async function notifyPaymentFailed(
   booking,
   reason,
   failureCode = 'PAYMENT_DECLINED',
-  stripeDetail = '',
+  _stripeDetail = '',
   customerDetail = '',
 ) {
   await recordPaymentFailure(booking, failureCode);
-  // Provider detail: full version for ops, customer-safe version for the
-  // customer email + in-app notification.
-  const opsReason = withStripeDetail(reason, stripeDetail);
+  // Customer-safe version only. The provider detail (stripeDetail) is carried
+  // by scheduleRetry/escalateToManual's own ops alerts; this function is the
+  // customer/supplier "we will retry" signal and must not double-post admin
+  // alerts for the same decline.
   const customerReasonText = customerReasonClause(customerDetail);
   enqueueEmail({
     type: 'payment-unsuccessful',
@@ -354,29 +358,6 @@ async function notifyPaymentFailed(
     data: { bookingId: booking.id, reasonCode: failureCode },
     dedupeKey: `booking:${booking.id}:supplier-payment-failed:${failureCode}`,
   }).catch(() => {});
-
-  notifyAdmin({
-    type: 'PAYMENT_COLLECTION_FAILED',
-    title: 'Pay-later payment collection failed',
-    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Card charge failed: ${opsReason}`,
-    data: { bookingId: booking.id, stripeError: stripeDetail || undefined },
-  }).catch(() => {});
-
-  notifyDiscord(
-    'incidents',
-    `Pay-later charge failed for booking ${booking.bookingNumber}`,
-    {
-      title: 'Payment Collection Failed',
-      color: 0xff4444,
-      fields: [
-        { name: 'Booking #', value: booking.bookingNumber, inline: true },
-        { name: 'Amount', value: `$${parseFloat(booking.grossAmount).toFixed(2)}`, inline: true },
-        { name: 'Tour', value: booking.tour?.title || '—', inline: true },
-        ...reasonFields(opsReason),
-      ],
-      cooldownKey: `pay-later-fail:${booking.id}`,
-    }
-  ).catch(() => {});
 }
 
 /**
@@ -409,6 +390,9 @@ async function scheduleRetry(booking, reason, stripeDetail = '') {
       nextRetry: nextRetry.toISOString(),
       stripeError: stripeDetail || undefined,
     },
+    // The rich embed below is the single #incidents signal; skip the generic
+    // mirror so a decline posts exactly once.
+    mirrorDiscord: false,
   }).catch(() => {});
 
   notifyDiscord(
@@ -649,15 +633,20 @@ async function chargeBooking(booking) {
         const stripeDetail = stripeErrorDetail(err);
         const customerDetail = customerStripeReason(err);
         console.error('[PayLater] Confirm failed', booking.stripePaymentIntentId, stripeDetail || err.message);
-        await notifyPaymentFailed(
-          booking,
-          'We could not charge your saved card. We will retry automatically.',
-          'AUTO_CHARGE_FAILED',
-          stripeDetail,
-          customerDetail,
-        );
+        // Schedule first, so the customer is only told "we will retry" when a
+        // retry actually exists. On the final attempt the booking escalates to
+        // manual payment instead, and the customer gets "complete your payment".
         const retried = await scheduleRetry(booking, 'Automatic charge failed', stripeDetail);
-        if (retried) return 'retried';
+        if (retried) {
+          await notifyPaymentFailed(
+            booking,
+            'We could not charge your saved card. We will retry automatically.',
+            'AUTO_CHARGE_FAILED',
+            stripeDetail,
+            customerDetail,
+          );
+          return 'retried';
+        }
         await escalateToManual(
           booking,
           'We could not charge your saved card',

@@ -136,7 +136,7 @@ function mirrorToDiscord(type, title, message, data) {
   }).catch(() => {});
 }
 
-async function notifyAdmin({ type, title, message, data = {}, storefront = null }) {
+async function notifyAdmin({ type, title, message, data = {}, storefront = null, mirrorDiscord = true }) {
   // Backstop: a supplier↔customer thread is private to those two parties. No
   // call site may put it in the admin bell, whatever it passes.
   if (type === 'NEW_MESSAGE' && data?.conversationType === 'SUPPLIER_CUSTOMER') {
@@ -197,7 +197,10 @@ async function notifyAdmin({ type, title, message, data = {}, storefront = null 
       });
     }
 
-    mirrorToDiscord(type, title, message, data);
+    // mirrorDiscord:false is the escape hatch for call sites that post their own
+    // richer embed (e.g. the pay-later sweep): the admin bell still records the
+    // event, but #incidents doesn't get a generic mirror alongside the rich one.
+    if (mirrorDiscord !== false) mirrorToDiscord(type, title, message, data);
 
     return { success: true, id: notification.id };
   } catch (error) {

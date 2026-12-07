@@ -289,24 +289,21 @@ describe('chargePayLaterBookings', () => {
   });
 
   describe('Discord notifications', () => {
-    it('sends red embed on initial confirm failure', async () => {
+    it('posts a single retry embed on a decline (no duplicate collection-failed embed)', async () => {
       prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
       getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_confirmation' });
       getStripe().paymentIntents.confirm.mockRejectedValue(new Error('card declined'));
 
       await chargePayLaterBookings();
 
+      // A decline schedules a retry and tells the customer, but must post exactly
+      // one #incidents embed — the yellow "Payment Retry Scheduled" one. The old
+      // red "Payment Collection Failed" embed was a duplicate of it.
+      expect(notifyDiscord).toHaveBeenCalledTimes(1);
       expect(notifyDiscord).toHaveBeenCalledWith(
         'incidents',
-        'Pay-later charge failed for booking LAT-001',
-        expect.objectContaining({
-          title: 'Payment Collection Failed',
-          color: 0xff4444,
-          fields: expect.arrayContaining([
-            expect.objectContaining({ name: 'Booking #', value: 'LAT-001' }),
-            expect.objectContaining({ name: 'Reason', value: 'We could not charge your saved card. We will retry automatically. (Stripe: card declined)' }),
-          ]),
-        })
+        'Pay-later charge failed — retry 1/3',
+        expect.objectContaining({ title: 'Payment Retry Scheduled', color: 0xffaa00 }),
       );
     });
 
@@ -392,7 +389,7 @@ describe('chargePayLaterBookings', () => {
 
       expect(notifyDiscord).toHaveBeenCalledWith(
         'incidents',
-        'Pay-later charge failed for booking LAT-001',
+        'Pay-later charge failed — retry 1/3',
         expect.objectContaining({
           fields: expect.arrayContaining([
             expect.objectContaining({
@@ -457,7 +454,7 @@ describe('chargePayLaterBookings', () => {
       await chargePayLaterBookings();
 
       const [, , opts] = notifyDiscord.mock.calls.find(
-        ([, content]) => content === 'Pay-later charge failed for booking LAT-001'
+        ([, content]) => content === 'Pay-later charge failed — retry 1/3'
       );
       const reasonFields = opts.fields.filter((f) => f.name.startsWith('Reason'));
       expect(reasonFields.map((f) => f.value).join('')).toContain(longMessage);
