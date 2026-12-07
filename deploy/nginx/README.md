@@ -100,7 +100,8 @@ From any machine with public DNS:
 For every configured vhost it asserts:
 
 - `/api/v1/tours` and `/api/tours` → 200 with `X-Served-By: platform-api`
-- both Stays prefixes → 401 with `X-Served-By: stays-api`
+- both supplier Stays prefixes → 401 with `X-Served-By: stays-api`
+- both public Stays catalogue prefixes → 200 with `X-Served-By: stays-api`
 - Socket.IO upgrade → 101
 
 `X-Served-By` is set by each application, so the check proves which upstream
