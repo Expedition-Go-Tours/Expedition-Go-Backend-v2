@@ -286,6 +286,7 @@ exports.search = catchAsync(async (req, res) => {
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,
       minRating,
+      paging,
     }), 3600);
 
   const total = all.length;

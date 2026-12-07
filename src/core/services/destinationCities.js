@@ -294,7 +294,9 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
   const regionFilter = String(region || '').trim()
     ? { region: { equals: String(region).trim(), mode: 'insensitive' } }
     : {};
-  const take = Math.min(Math.max(Number(limit) || 25, 1), 100);
+  const take = opts.paging
+    ? Math.max(Number(limit) || 25, 1)
+    : Math.min(Math.max(Number(limit) || 25, 1), 100);
   const allowed = Array.isArray(types) && types.length > 0 ? new Set(types) : null;
   const inTypes = (type) => !allowed || allowed.has(type);
   const select = {
@@ -404,7 +406,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
       where: { status: 'ACTIVE', ...typeWhere, ...regionFilter },
       select,
       orderBy: [{ tourCount: 'desc' }, { name: 'asc' }],
-      take: 60,
+      take,
     })).filter(meetsRating);
     // The capital list carries centroids but not the row's slug/image. Look up
     // the curated rows so every card can link to its Places detail page.
