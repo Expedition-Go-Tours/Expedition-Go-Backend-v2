@@ -141,6 +141,19 @@ describe('staysPublicBrowse serializer', () => {
     expect(stay.priceUsd).toBe(1.87);
     expect(stay.roomCount).toBe(0);
   });
+
+  it('normalises a USD builder price back to GHS for the storefront bands', () => {
+    const stay = controller._private.serializeStay(row({
+      data: {
+        pricePerNight: 100,
+        currency: 'USD',
+      },
+    }));
+
+    expect(stay.priceGhs).toBe(1550);
+    expect(stay.priceUsd).toBe(100);
+    expect(stay.sourceCurrency).toBe('USD');
+  });
 });
 
 describe('staysPublicBrowse listStays', () => {

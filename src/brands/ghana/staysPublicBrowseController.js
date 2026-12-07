@@ -76,8 +76,12 @@ function priceSnapshot(data, room, plan) {
   // `pricePerNight` is the property-level "from" fallback; a room or rate plan
   // price is always more specific.
   const amount = Number(plan?.price ?? room?.price ?? data.pricePerNight ?? 0);
+  // The storefront stores both currencies and uses `priceGhs` for its GHS
+  // price bands. Normalise a USD-priced builder payload back to GHS so the
+  // field name stays honest.
+  const amountGhs = currency === 'USD' ? amount * rate : amount;
   return {
-    priceGhs: round(amount),
+    priceGhs: round(amountGhs),
     priceUsd: toUsd(amount, currency, rate),
     currency,
     fxRate: rate,
