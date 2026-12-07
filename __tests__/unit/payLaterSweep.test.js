@@ -287,7 +287,7 @@ describe('chargePayLaterBookings', () => {
           color: 0xff4444,
           fields: expect.arrayContaining([
             expect.objectContaining({ name: 'Booking #', value: 'LAT-001' }),
-            expect.objectContaining({ name: 'Reason', value: 'We could not charge your saved card. We will retry automatically.' }),
+            expect.objectContaining({ name: 'Reason', value: 'We could not charge your saved card. We will retry automatically. (Stripe: card declined)' }),
           ]),
         })
       );
@@ -308,7 +308,7 @@ describe('chargePayLaterBookings', () => {
           color: 0xffaa00,
           fields: expect.arrayContaining([
             expect.objectContaining({ name: 'Next Retry' }),
-            expect.objectContaining({ name: 'Reason', value: 'Automatic charge failed' }),
+            expect.objectContaining({ name: 'Reason', value: 'Automatic charge failed (Stripe: insufficient funds)' }),
           ]),
         })
       );
@@ -350,6 +350,104 @@ describe('chargePayLaterBookings', () => {
       await chargePayLaterBookings();
 
       expect(notifyDiscord).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Stripe failure detail', () => {
+    it('surfaces the full Stripe code/decline_code to admin + Discord, not a generic reason', async () => {
+      const stripeErr = Object.assign(new Error('Your card was declined.'), {
+        code: 'card_declined',
+        decline_code: 'generic_decline',
+        type: 'card_error',
+        requestId: 'req_test_123',
+      });
+      prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
+      getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_confirmation' });
+      getStripe().paymentIntents.confirm.mockRejectedValue(stripeErr);
+
+      await chargePayLaterBookings();
+
+      const adminMessage = notifyAdmin.mock.calls.map(([n]) => n.message).join('\n');
+      expect(adminMessage).toContain('Your card was declined.');
+      expect(adminMessage).toContain('code: card_declined');
+      expect(adminMessage).toContain('decline_code: generic_decline');
+      expect(adminMessage).toContain('request_id: req_test_123');
+
+      expect(notifyDiscord).toHaveBeenCalledWith(
+        'incidents',
+        'Pay-later charge failed for booking LAT-001',
+        expect.objectContaining({
+          fields: expect.arrayContaining([
+            expect.objectContaining({
+              name: 'Reason',
+              value: expect.stringContaining('decline_code: generic_decline'),
+            }),
+          ]),
+        })
+      );
+    });
+
+    it('reads last_payment_error from a requires_payment_method intent', async () => {
+      prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
+      getStripe().paymentIntents.retrieve.mockResolvedValue({
+        status: 'requires_payment_method',
+        last_payment_error: {
+          message: 'Your card has insufficient funds.',
+          code: 'card_declined',
+          decline_code: 'insufficient_funds',
+        },
+      });
+
+      await chargePayLaterBookings();
+
+      const adminMessage = notifyAdmin.mock.calls.map(([n]) => n.message).join('\n');
+      expect(adminMessage).toContain('Your card has insufficient funds.');
+      expect(adminMessage).toContain('decline_code: insufficient_funds');
+    });
+
+    it('threads the Stripe reason into the customer email and in-app notification', async () => {
+      const stripeErr = Object.assign(new Error('Your card was declined.'), {
+        code: 'card_declined',
+        decline_code: 'generic_decline',
+      });
+      prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
+      getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_confirmation' });
+      getStripe().paymentIntents.confirm.mockRejectedValue(stripeErr);
+
+      await chargePayLaterBookings();
+
+      const emailJob = enqueueEmail.mock.calls
+        .map(([job]) => job)
+        .find((job) => job.type === 'payment-unsuccessful');
+      expect(emailJob.data.failureReason).toBe(
+        'Your card was declined. (decline code: generic_decline)'
+      );
+
+      const customerNote = enqueueNotification.mock.calls
+        .map(([n]) => n)
+        .find((n) => n.type === 'PAYMENT_FAILED' && n.userId === 'c1');
+      expect(customerNote.message).toContain(
+        'Reason from your card provider: Your card was declined. (decline code: generic_decline).'
+      );
+    });
+
+    it('does not truncate a long Stripe message (splits Discord fields instead)', async () => {
+      const longMessage = 'x'.repeat(2500);
+      prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
+      getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_confirmation' });
+      getStripe().paymentIntents.confirm.mockRejectedValue(new Error(longMessage));
+
+      await chargePayLaterBookings();
+
+      const [, , opts] = notifyDiscord.mock.calls.find(
+        ([, content]) => content === 'Pay-later charge failed for booking LAT-001'
+      );
+      const reasonFields = opts.fields.filter((f) => f.name.startsWith('Reason'));
+      expect(reasonFields.map((f) => f.value).join('')).toContain(longMessage);
+      expect(reasonFields.length).toBeGreaterThan(1);
+
+      const adminMessage = notifyAdmin.mock.calls.map(([n]) => n.message).join('\n');
+      expect(adminMessage).toContain(longMessage);
     });
   });
 });

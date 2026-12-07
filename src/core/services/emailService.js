@@ -29,6 +29,17 @@ const { payLaterChargeAt } = require('./payLaterCharge');
 
 const GENERATED_DIR = path.join(__dirname, '..', '..', '..', 'sendgrid-templates', 'generated');
 
+// The renderer performs plain substitution (no escaping), so any value that
+// can contain user/provider text must be escaped before it reaches a template.
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Lazy Resend client: only initialized when RESEND_API_KEY is present so tests
 // and CI can require this module without a configured provider.
 let resendClient = null;
@@ -1080,13 +1091,14 @@ async function sendAwaitingConfirmationEmail(booking, { paymentReference, paidAt
   });
 }
 
-async function sendPaymentUnsuccessfulEmail(booking, { deadline, amount } = {}) {
+async function sendPaymentUnsuccessfulEmail(booking, { deadline, amount, failureReason } = {}) {
   const b = await resolveBookingContext(booking);
   const base = await buildBookingBase(b);
   const data = {
     ...base,
     paymentAmountLabel: fmt.formatCurrency(amount ?? b.grossAmount, b.currency),
     deadlineLabel: fmt.formatLongDate(deadline || b.travelDate),
+    failureReason: failureReason ? escapeHtml(failureReason) : '',
   };
   return sendRendered({
     to: base.customerEmail,

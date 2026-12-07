@@ -374,6 +374,7 @@ const paymentUnsuccessful = {
         { label: 'Activity date', value: '{{dateLabel}}' },
         { label: 'Booking reference', value: '{{bookingNumber}}' },
         { label: 'Amount due', value: '{{paymentAmountLabel}}' },
+        { label: 'Reason from your card provider', value: '{{failureReason}}', if: '{{failureReason}}' },
       ])}
       ${B.callout('Please update your payment method by <strong>{{deadlineLabel}}</strong> to keep your booking.', 'danger')}
       ${B.paragraph('If payment is not completed before the deadline, the booking may be cancelled automatically.', { muted: true, small: true })}

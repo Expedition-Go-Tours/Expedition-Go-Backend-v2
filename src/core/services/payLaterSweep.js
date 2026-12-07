@@ -45,6 +45,82 @@ const MAX_CHARGE_RETRIES = 3;
 // in-flight webhook to settle before finalizing an unpaid reservation.
 const FINALIZE_AFTER_GRACE_HOURS = 6;
 
+// Discord caps embed field values at 1024 characters. Split a long provider
+// message across fields instead of truncating it, so ops always sees the full
+// Stripe error.
+const DISCORD_FIELD_LIMIT = 1024;
+
+function reasonFields(reason, name = 'Reason') {
+  const text = String(reason || 'Unknown').trim() || 'Unknown';
+  if (text.length <= DISCORD_FIELD_LIMIT) return [{ name, value: text, inline: false }];
+  const chunks = [];
+  for (let i = 0; i < text.length; i += DISCORD_FIELD_LIMIT) {
+    chunks.push(text.slice(i, i + DISCORD_FIELD_LIMIT));
+  }
+  return chunks.map((value, index) => ({
+    name: `${name} (${index + 1}/${chunks.length})`,
+    value,
+    inline: false,
+  }));
+}
+
+/**
+ * Human-readable Stripe failure detail for INTERNAL surfaces (admin bell,
+ * Discord, logs). Never pass this straight into customer/supplier copy — use
+ * the customer-safe `reason` for those.
+ */
+function stripeErrorDetail(err) {
+  if (!err) return '';
+  const source = err.raw && typeof err.raw === 'object' ? err.raw : err;
+  const parts = [];
+  const message = source.message || err.message;
+  if (message) parts.push(message);
+  const code = source.code || err.code;
+  const declineCode = source.decline_code || err.decline_code;
+  const type = source.type || err.type;
+  const requestId = source.requestId || source.request_id || err.requestId || err.request_id;
+  if (code) parts.push(`code: ${code}`);
+  if (declineCode) parts.push(`decline_code: ${declineCode}`);
+  if (type) parts.push(`type: ${type}`);
+  if (requestId) parts.push(`request_id: ${requestId}`);
+  return parts.join(' — ');
+}
+
+function intentErrorDetail(intent) {
+  return stripeErrorDetail(intent?.last_payment_error);
+}
+
+/**
+ * Customer-safe failure reason: the provider's human-readable message plus the
+ * decline code when present. Excludes request ids / internal error types, and
+ * is never truncated.
+ */
+function customerStripeReason(err) {
+  if (!err) return '';
+  const source = err.raw && typeof err.raw === 'object' ? err.raw : err;
+  const message = String(source.message || err.message || '').trim();
+  const declineCode = source.decline_code || err.decline_code;
+  if (message && declineCode) return `${message} (decline code: ${declineCode})`;
+  if (message) return message;
+  if (declineCode) return `Card declined (decline code: ${declineCode})`;
+  return '';
+}
+
+function intentCustomerReason(intent) {
+  return customerStripeReason(intent?.last_payment_error);
+}
+
+function withStripeDetail(reason, detail) {
+  return detail ? `${reason} (Stripe: ${detail})` : reason;
+}
+
+// Turn a provider sentence into a clean clause: drop a trailing period so it
+// can sit inside our own sentence without producing "details.. We will...".
+function customerReasonClause(customerDetail) {
+  const text = String(customerDetail || '').trim().replace(/[.\s]+$/, '');
+  return text ? ` Reason from your card provider: ${text}.` : '';
+}
+
 async function settleBooking(booking, intent) {
   let result;
   try {
@@ -114,8 +190,20 @@ async function settleBooking(booking, intent) {
  * invalid/expired, or retries exhausted). Marks the row and emails the customer
  * once so the sweep never loops auto-confirm attempts on an un-actionable card.
  */
-async function escalateToManual(booking, reason, failureCode = 'PAYMENT_ACTION_REQUIRED') {
+async function escalateToManual(
+  booking,
+  reason,
+  failureCode = 'PAYMENT_ACTION_REQUIRED',
+  stripeDetail = '',
+  customerDetail = '',
+) {
   const prisma = require('./prismaClient');
+  // Provider detail: full version for ops, customer-safe version for the
+  // customer email + in-app notification.
+  const opsReason = withStripeDetail(reason, stripeDetail);
+  const customerReasonText = customerDetail
+    ? customerReasonClause(customerDetail)
+    : ` ${String(reason || '').trim().replace(/[.\s]+$/, '')}.`;
   // updateMany guards: only escalates when still unpaid + not already flagged,
   // so re-runs never double-email.
   const updated = await prisma.booking.updateMany({
@@ -141,21 +229,25 @@ async function escalateToManual(booking, reason, failureCode = 'PAYMENT_ACTION_R
   });
   if (updated.count === 0) return false;
 
-  console.log(`[PayLater] Booking ${booking.bookingNumber} needs manual payment action: ${reason}`);
+  console.log(`[PayLater] Booking ${booking.bookingNumber} needs manual payment action: ${opsReason}`);
 
   // Deep link points at the booking management page, which surfaces the
   // "Complete payment / update card" action on the storefront.
   enqueueEmail({
     type: 'payment-unsuccessful',
     bookingId: booking.id,
-    data: { amount: booking.grossAmount, deadline: booking.travelDate, failureReason: reason },
+    data: {
+      amount: booking.grossAmount,
+      deadline: booking.travelDate,
+      failureReason: customerDetail || reason,
+    },
   }).catch((err) => console.error('[PayLater] Payment action email failed:', err.message));
 
   enqueueNotification({
     userId: booking.customerId,
     type: 'PAYMENT_ACTION_REQUIRED',
     title: 'Complete your payment',
-    message: `We could not automatically charge your card for "${booking.tour?.title || 'your tour'}" (${reason}). Complete your payment to keep your spot.`,
+    message: `We could not automatically charge your card for "${booking.tour?.title || 'your tour'}".${customerReasonText} Complete your payment to keep your spot.`,
     data: { bookingId: booking.id },
     dedupeKey: `booking:${booking.id}:payment-action-required`,
   }).catch(() => {});
@@ -178,8 +270,8 @@ async function escalateToManual(booking, reason, failureCode = 'PAYMENT_ACTION_R
   notifyAdmin({
     type: 'PAYMENT_COLLECTION_FAILED',
     title: 'Pay-later needs manual payment',
-    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Auto-charge not possible: ${reason}.`,
-    data: { bookingId: booking.id, source: 'pay-later-sweep' },
+    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Auto-charge not possible: ${opsReason}.`,
+    data: { bookingId: booking.id, source: 'pay-later-sweep', stripeError: stripeDetail || undefined },
   }).catch(() => {});
 
   notifyDiscord(
@@ -192,7 +284,7 @@ async function escalateToManual(booking, reason, failureCode = 'PAYMENT_ACTION_R
         { name: 'Booking #', value: booking.bookingNumber, inline: true },
         { name: 'Amount', value: `$${parseFloat(booking.grossAmount).toFixed(2)}`, inline: true },
         { name: 'Tour', value: booking.tour?.title || '—', inline: true },
-        { name: 'Reason', value: (reason || 'Unknown').slice(0, 1024), inline: false },
+        ...reasonFields(opsReason),
       ],
       cooldownKey: `pay-later-manual:${booking.id}`,
     }
@@ -214,15 +306,25 @@ async function recordPaymentFailure(booking, failureCode) {
   }).catch(() => {});
 }
 
-async function notifyPaymentFailed(booking, reason, failureCode = 'PAYMENT_DECLINED') {
+async function notifyPaymentFailed(
+  booking,
+  reason,
+  failureCode = 'PAYMENT_DECLINED',
+  stripeDetail = '',
+  customerDetail = '',
+) {
   await recordPaymentFailure(booking, failureCode);
+  // Provider detail: full version for ops, customer-safe version for the
+  // customer email + in-app notification.
+  const opsReason = withStripeDetail(reason, stripeDetail);
+  const customerReasonText = customerReasonClause(customerDetail);
   enqueueEmail({
     type: 'payment-unsuccessful',
     bookingId: booking.id,
     data: {
       amount: booking.grossAmount,
       deadline: booking.travelDate,
-      failureReason: reason,
+      failureReason: customerDetail || reason,
     },
   }).catch((err) => console.error('[PayLater] Payment failed email failed:', err.message));
 
@@ -230,7 +332,7 @@ async function notifyPaymentFailed(booking, reason, failureCode = 'PAYMENT_DECLI
     userId: booking.customerId,
     type: 'PAYMENT_FAILED',
     title: 'Payment Declined',
-    message: `We could not charge your card for "${booking.tour?.title || 'your tour'}". We will retry automatically.`,
+    message: `We could not charge your card for "${booking.tour?.title || 'your tour'}".${customerReasonText} We will retry automatically.`,
     data: { bookingId: booking.id },
     dedupeKey: `booking:${booking.id}:payment-declined:${failureCode}`,
   }).catch(() => {});
@@ -247,8 +349,8 @@ async function notifyPaymentFailed(booking, reason, failureCode = 'PAYMENT_DECLI
   notifyAdmin({
     type: 'PAYMENT_COLLECTION_FAILED',
     title: 'Pay-later payment collection failed',
-    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Card charge failed: ${reason}`,
-    data: { bookingId: booking.id },
+    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} for "${booking.tour?.title || 'a tour'}". Card charge failed: ${opsReason}`,
+    data: { bookingId: booking.id, stripeError: stripeDetail || undefined },
   }).catch(() => {});
 
   notifyDiscord(
@@ -261,7 +363,7 @@ async function notifyPaymentFailed(booking, reason, failureCode = 'PAYMENT_DECLI
         { name: 'Booking #', value: booking.bookingNumber, inline: true },
         { name: 'Amount', value: `$${parseFloat(booking.grossAmount).toFixed(2)}`, inline: true },
         { name: 'Tour', value: booking.tour?.title || '—', inline: true },
-        { name: 'Reason', value: (reason || 'Unknown').slice(0, 1024), inline: false },
+        ...reasonFields(opsReason),
       ],
       cooldownKey: `pay-later-fail:${booking.id}`,
     }
@@ -272,9 +374,10 @@ async function notifyPaymentFailed(booking, reason, failureCode = 'PAYMENT_DECLI
  * Schedule an automatic retry with exponential backoff. Returns true when a
  * retry was scheduled, false when retries are exhausted (caller escalates).
  */
-async function scheduleRetry(booking, reason) {
+async function scheduleRetry(booking, reason, stripeDetail = '') {
   const prisma = require('./prismaClient');
   if ((booking.chargeRetries || 0) >= MAX_CHARGE_RETRIES) return false;
+  const opsReason = withStripeDetail(reason, stripeDetail);
 
   const retryCount = (booking.chargeRetries || 0) + 1;
   const backoffMinutes = Math.pow(2, retryCount) * 30; // 60min, 120min, 240min
@@ -290,8 +393,13 @@ async function scheduleRetry(booking, reason) {
   notifyAdmin({
     type: 'PAYMENT_COLLECTION_FAILED',
     title: `Pay-later charge failed (retry ${retryCount}/${MAX_CHARGE_RETRIES})`,
-    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} charge failed: ${reason}. Next retry at ${nextRetry.toLocaleString()}.`,
-    data: { bookingId: booking.id, retryCount, nextRetry: nextRetry.toISOString() },
+    message: `Booking #${booking.bookingNumber} — $${parseFloat(booking.grossAmount).toFixed(2)} charge failed: ${opsReason}. Next retry at ${nextRetry.toLocaleString()}.`,
+    data: {
+      bookingId: booking.id,
+      retryCount,
+      nextRetry: nextRetry.toISOString(),
+      stripeError: stripeDetail || undefined,
+    },
   }).catch(() => {});
 
   notifyDiscord(
@@ -305,7 +413,7 @@ async function scheduleRetry(booking, reason) {
         { name: 'Amount', value: `$${parseFloat(booking.grossAmount).toFixed(2)}`, inline: true },
         { name: 'Tour', value: booking.tour?.title || '—', inline: true },
         { name: 'Next Retry', value: nextRetry.toLocaleString(), inline: true },
-        { name: 'Reason', value: (reason || 'Unknown').slice(0, 1024), inline: false },
+        ...reasonFields(opsReason),
       ],
       cooldownKey: `pay-later-retry:${booking.id}:${retryCount}`,
     }
@@ -396,7 +504,7 @@ async function finalizeBooking(booking, reason) {
         { name: 'Booking #', value: booking.bookingNumber, inline: true },
         { name: 'Amount', value: `$${parseFloat(booking.grossAmount).toFixed(2)}`, inline: true },
         { name: 'Tour', value: booking.tour?.title || '—', inline: true },
-        { name: 'Reason', value: (reason || 'Payment not collected').slice(0, 1024), inline: false },
+        ...reasonFields(reason || 'Payment not collected'),
       ],
       cooldownKey: `pay-later-cancel:${booking.id}`,
     }
@@ -439,7 +547,11 @@ async function chargeBooking(booking) {
   try {
     intent = await getStripe().paymentIntents.retrieve(booking.stripePaymentIntentId);
   } catch (err) {
-    console.error('[PayLater] Could not retrieve PI', booking.stripePaymentIntentId, err.message);
+    console.error(
+      '[PayLater] Could not retrieve PI',
+      booking.stripePaymentIntentId,
+      stripeErrorDetail(err) || err.message,
+    );
     return 'failed';
   }
 
@@ -454,18 +566,28 @@ async function chargeBooking(booking) {
         booking,
         'Your bank requires extra verification (3D Secure) to complete the charge',
         'AUTHENTICATION_REQUIRED',
+        intentErrorDetail(intent),
+        intentCustomerReason(intent),
       );
       return 'manual';
 
     case 'requires_payment_method': {
       // Card invalid / expired / declined. Retry transient declines with
       // backoff; after MAX retries escalate to manual payment.
-      const retried = await scheduleRetry(booking, 'Card could not be charged (invalid, expired or declined)');
+      const stripeDetail = intentErrorDetail(intent);
+      const customerDetail = intentCustomerReason(intent);
+      const retried = await scheduleRetry(
+        booking,
+        'Card could not be charged (invalid, expired or declined)',
+        stripeDetail,
+      );
       if (retried) {
         await notifyPaymentFailed(
           booking,
           'We could not charge your saved card. We will retry automatically.',
           'CARD_DECLINED_RETRYING',
+          stripeDetail,
+          customerDetail,
         );
         return 'retried';
       }
@@ -473,6 +595,8 @@ async function chargeBooking(booking) {
         booking,
         'We could not charge your saved card after several attempts',
         'CARD_DECLINED',
+        stripeDetail,
+        customerDetail,
       );
       return 'manual';
     }
@@ -482,9 +606,21 @@ async function chargeBooking(booking) {
       return 'processing';
 
     case 'canceled': {
-      const retried = await scheduleRetry(booking, 'Payment could not be collected (intent canceled)');
+      const stripeDetail = intentErrorDetail(intent);
+      const customerDetail = intentCustomerReason(intent);
+      const retried = await scheduleRetry(
+        booking,
+        'Payment could not be collected (intent canceled)',
+        stripeDetail,
+      );
       if (retried) return 'retried';
-      await escalateToManual(booking, 'Payment could not be collected', 'PAYMENT_INTENT_CANCELLED');
+      await escalateToManual(
+        booking,
+        'Payment could not be collected',
+        'PAYMENT_INTENT_CANCELLED',
+        stripeDetail,
+        customerDetail,
+      );
       return 'manual';
     }
 
@@ -499,17 +635,27 @@ async function chargeBooking(booking) {
           return_url: `${process.env.CLIENT_URL}/booking/complete`,
         });
       } catch (err) {
-        // Log the provider detail for operations; never put a raw Stripe error
-        // in customer/supplier copy or in an attention reason.
-        console.error('[PayLater] Confirm failed', booking.stripePaymentIntentId, err.message);
+        // Keep the provider detail on internal surfaces; customer/supplier
+        // copy stays generic.
+        const stripeDetail = stripeErrorDetail(err);
+        const customerDetail = customerStripeReason(err);
+        console.error('[PayLater] Confirm failed', booking.stripePaymentIntentId, stripeDetail || err.message);
         await notifyPaymentFailed(
           booking,
           'We could not charge your saved card. We will retry automatically.',
           'AUTO_CHARGE_FAILED',
+          stripeDetail,
+          customerDetail,
         );
-        const retried = await scheduleRetry(booking, 'Automatic charge failed');
+        const retried = await scheduleRetry(booking, 'Automatic charge failed', stripeDetail);
         if (retried) return 'retried';
-        await escalateToManual(booking, 'We could not charge your saved card', 'AUTO_CHARGE_FAILED');
+        await escalateToManual(
+          booking,
+          'We could not charge your saved card',
+          'AUTO_CHARGE_FAILED',
+          stripeDetail,
+          customerDetail,
+        );
         return 'manual';
       }
 
@@ -522,24 +668,48 @@ async function chargeBooking(booking) {
           booking,
           'Your bank requires extra verification (3D Secure) to complete the charge',
           'AUTHENTICATION_REQUIRED',
+          intentErrorDetail(confirmed),
+          intentCustomerReason(confirmed),
         );
         return 'manual';
       }
       if (confirmed.status === 'requires_payment_method') {
         // Confirm returned control to the payment method (declined). Only tell
         // the customer "we will retry" once the retry is actually scheduled.
-        const retried = await scheduleRetry(booking, 'Card declined');
+        const stripeDetail = intentErrorDetail(confirmed);
+        const customerDetail = intentCustomerReason(confirmed);
+        const retried = await scheduleRetry(booking, 'Card declined', stripeDetail);
         if (retried) {
-          await notifyPaymentFailed(booking, 'Your card was declined', 'CARD_DECLINED_RETRYING');
+          await notifyPaymentFailed(
+            booking,
+            'Your card was declined',
+            'CARD_DECLINED_RETRYING',
+            stripeDetail,
+            customerDetail,
+          );
           return 'retried';
         }
-        await escalateToManual(booking, 'Your card was declined after several attempts', 'CARD_DECLINED');
+        await escalateToManual(
+          booking,
+          'Your card was declined after several attempts',
+          'CARD_DECLINED',
+          stripeDetail,
+          customerDetail,
+        );
         return 'manual';
       }
       if (confirmed.status === 'canceled') {
-        const retried = await scheduleRetry(booking, 'Payment could not be collected');
+        const stripeDetail = intentErrorDetail(confirmed);
+        const customerDetail = intentCustomerReason(confirmed);
+        const retried = await scheduleRetry(booking, 'Payment could not be collected', stripeDetail);
         if (retried) return 'retried';
-        await escalateToManual(booking, 'Payment could not be collected', 'PAYMENT_INTENT_CANCELLED');
+        await escalateToManual(
+          booking,
+          'Payment could not be collected',
+          'PAYMENT_INTENT_CANCELLED',
+          stripeDetail,
+          customerDetail,
+        );
         return 'manual';
       }
       // processing / requires_payment_method — retry on the next sweep.
