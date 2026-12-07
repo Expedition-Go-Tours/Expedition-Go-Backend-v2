@@ -156,12 +156,19 @@ async function main() {
   }
   const planByRow = new Map(plans.map((plan) => [String(plan.row.listingRow), plan]));
   let photoCount = 0;
+  let candidatesWithoutFile = 0;
   for (const photo of photos) {
     const plan = planByRow.get(String(photo.listingRow));
     if (!plan) continue;
+    // Candidate rows without a downloaded file are image leads, not photos.
+    if (!/\.(jpe?g|png|webp)$/i.test(photo.photoFile || "")) {
+      candidatesWithoutFile += 1;
+      continue;
+    }
     plan.photos.push(photo);
     photoCount += 1;
   }
+  if (candidatesWithoutFile > 0) console.log(`[biz] skipped ${candidatesWithoutFile} photo candidates with no downloaded file`);
   console.log(`[biz] matched ${plans.length} / ${details.length} places; ${photoCount} photos resolved to ${plans.filter((p) => p.photos.length > 0).length} places`);
   if (unmatched.length > 0) console.log(`[biz] unmatched: ${unmatched.slice(0, 8).join(' | ')}${unmatched.length > 8 ? ' …' : ''}`);
 
