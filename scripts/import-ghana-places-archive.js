@@ -227,18 +227,22 @@ async function backup() {
 function readUploadManifest() {
   const p = path.join('data', 'ghana-places-uploads.jsonl');
   const seen = new Set();
+  const byFile = new Map(); // file -> { url, publicId }
   if (fs.existsSync(p)) {
     for (const line of fs.readFileSync(p, 'utf8').split('\n')) {
       const t = line.trim();
-      if (t) seen.add(JSON.parse(t).file);
+      if (!t) continue;
+      const rec = JSON.parse(t);
+      seen.add(rec.file);
+      byFile.set(rec.file, { url: rec.url, publicId: rec.publicId });
     }
   }
-  return { p, seen };
+  return { p, seen, byFile };
 }
 
 async function uploadPhotos(places) {
   if (!isConfigured) throw new Error('Cloudinary not configured (CLOUDINARY_* env)');
-  const { p, seen } = readUploadManifest();
+  const { p, seen, byFile } = readUploadManifest();
   const log = fs.createWriteStream(p, { flags: 'a' });
 
   const jobs = [];
@@ -251,9 +255,38 @@ async function uploadPhotos(places) {
 
   console.log(`[upload] ${jobs.length} photos to upload (${seen.size} already done)`);
 
-  const results = new Map(); // file -> { url, publicId }
+  // Seed results with every previously-uploaded photo so the create phase links
+  // ALL images, not just the ones uploaded this run.
+  const results = new Map(byFile); // file -> { url, publicId }
   let done = 0;
   const queue = jobs.slice();
+
+  async function uploadOne(localPath, folder, publicId) {
+    // Cloudinary rate limits surface as HTTP 420/429 with the message on
+    // err.error.message (err.message is undefined there). Retry with a backoff
+    // that grows on rate-limit responses so an intermittent quota window
+    // self-resolves instead of dropping the whole batch.
+    let lastErr;
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      try {
+        return await cloudinary.uploader.upload(localPath, {
+          folder,
+          public_id: publicId,
+          overwrite: false,
+          resource_type: 'image',
+        });
+      } catch (err) {
+        lastErr = err;
+        const http = err?.http_code || err?.error?.http_code || 0;
+        const rateLimited = http === 420 || http === 429;
+        if (attempt === 4 || (!rateLimited && attempt === 2)) break;
+        const wait = rateLimited ? attempt * 3000 : attempt * 800;
+        await new Promise((r) => setTimeout(r, wait));
+      }
+    }
+    throw lastErr;
+  }
+
   async function worker() {
     while (queue.length) {
       const { place, photo } = queue.shift();
@@ -263,18 +296,14 @@ async function uploadPhotos(places) {
         continue;
       }
       try {
-        const res = await cloudinary.uploader.upload(localPath, {
-          folder: `places/ghana/${place.slug}`,
-          public_id: `${photo.number}`,
-          overwrite: false,
-          resource_type: 'image',
-        });
+        const res = await uploadOne(localPath, `places/ghana/${place.slug}`, `${photo.number}`);
         results.set(photo.file, { url: res.secure_url, publicId: res.public_id });
         log.write(`${JSON.stringify({ file: photo.file, url: res.secure_url, publicId: res.public_id })}\n`);
         done += 1;
         if (done % 50 === 0) console.log(`  uploaded ${done}/${jobs.length}`);
       } catch (err) {
-        console.error(`  FAILED ${photo.file}: ${err.message}`);
+        const msg = err?.message || err?.error?.message || JSON.stringify(err);
+        console.error(`  FAILED ${photo.file}: ${msg}`);
       }
     }
   }
@@ -345,31 +374,34 @@ async function main() {
   const uploads = await uploadPhotos(places);
 
   let created = 0;
+  let failedCreates = 0;
   for (const p of places) {
-    const hero = p.photos.length
-      ? uploads.get(p.photos[0].file)?.url || null
-      : null;
-    await prisma.attraction.create({
-      data: {
-        name: p.name,
-        slug: p.slug,
-        region: p.region,
-        town: p.town,
-        category: p.category,
-        about: p.about,
-        latitude: p.lat,
-        longitude: p.lng,
-        priority: p.priority,
-        placeType: p.placeType,
-        heroImage: hero,
-        heroImageSource: hero ? 'manual' : null,
-        status: 'ACTIVE',
-        media: {
-          create: p.photos.map((ph, i) => {
-            const up = uploads.get(ph.file);
-            return {
-              publicId: up?.publicId || ph.file,
-              url: up?.url || '',
+    // Only photos that actually uploaded get a media row — a photo whose upload
+    // failed must not become a PlaceMedia row with an empty url / bogus publicId.
+    const uploadedMedia = p.photos
+      .map((ph) => ({ ph, up: uploads.get(ph.file) }))
+      .filter(({ up }) => up && up.url);
+    const hero = uploadedMedia.length ? uploadedMedia[0].up.url : null;
+    try {
+      await prisma.attraction.create({
+        data: {
+          name: p.name,
+          slug: p.slug,
+          region: p.region,
+          town: p.town,
+          category: p.category,
+          about: p.about,
+          latitude: p.lat,
+          longitude: p.lng,
+          priority: p.priority,
+          placeType: p.placeType,
+          heroImage: hero,
+          heroImageSource: hero ? 'manual' : null,
+          status: 'ACTIVE',
+          media: {
+            create: uploadedMedia.map(({ ph, up }, i) => ({
+              publicId: up.publicId,
+              url: up.url,
               sourceFile: ph.file,
               kind: 'library',
               credit: ph.credit,
@@ -377,15 +409,18 @@ async function main() {
               rightsStatus: (!ph.license || /not been independently verified/i.test(ph.license)) ? 'review' : 'matched',
               sortOrder: i,
               mappingStatus: 'matched',
-            };
-          }),
+            })),
+          },
         },
-      },
-    });
-    created += 1;
-    if (created % 50 === 0) console.log(`  created ${created}/${places.length}`);
+      });
+      created += 1;
+      if (created % 50 === 0) console.log(`  created ${created}/${places.length}`);
+    } catch (err) {
+      failedCreates += 1;
+      console.error(`  CREATE FAILED ${p.name}: ${err.message}`);
+    }
   }
-  console.log(`[create] ${created} attractions created`);
+  console.log(`[create] ${created} attractions created (${failedCreates} failed)`);
 
   const relinked = await recomputeTourCounts();
 
