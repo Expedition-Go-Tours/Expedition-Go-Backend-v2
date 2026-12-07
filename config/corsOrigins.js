@@ -40,7 +40,15 @@ const STAGING_ORIGINS = [STAGING_ORIGIN, STORE_STAGING_ORIGIN];
  * staging hosts above.
  */
 const STAYS_ORIGIN = 'https://stays.travioghana.com';
-const FIXED_ORIGINS = [...STAGING_ORIGINS, STAYS_ORIGIN];
+/** The public storefront calls the Stays API directly for live catalogue data. */
+const STORE_ORIGIN = 'https://travioghana.com';
+const STORE_WWW_ORIGIN = 'https://www.travioghana.com';
+const FIXED_ORIGINS = [
+  ...STAGING_ORIGINS,
+  STAYS_ORIGIN,
+  STORE_ORIGIN,
+  STORE_WWW_ORIGIN,
+];
 
 /** Vercel renders branch previews as `<project>-git-<branch>-<suffix>.vercel.app`. */
 const PREVIEW_HOST_PREFIX = 'travio-ghana-supplier-git-';
@@ -142,6 +150,8 @@ module.exports = {
   STORE_STAGING_ORIGIN,
   STAGING_ORIGINS,
   STAYS_ORIGIN,
+  STORE_ORIGIN,
+  STORE_WWW_ORIGIN,
   FIXED_ORIGINS,
   PREVIEW_HOST_PREFIX,
   STORE_PREVIEW_HOST_PREFIX,

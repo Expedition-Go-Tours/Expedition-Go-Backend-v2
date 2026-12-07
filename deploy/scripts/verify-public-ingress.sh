@@ -119,6 +119,15 @@ for host in $HOSTS; do
   assert_header "https://${host}/api${STAYS_PATH}" "x-served-by" "stays-api" \
     "legacy Stays reached 5100" || true
 
+  assert_status "https://${host}/api/v1/travioghana/stays" 200 \
+    "canonical public Stays catalogue" || true
+  assert_status "https://${host}/api/travioghana/stays" 200 \
+    "legacy public Stays catalogue" || true
+  assert_header "https://${host}/api/v1/travioghana/stays" "x-served-by" "stays-api" \
+    "canonical public Stays reached 5100" || true
+  assert_header "https://${host}/api/travioghana/stays" "x-served-by" "stays-api" \
+    "legacy public Stays reached 5100" || true
+
   assert_websocket "$host" || true
 done
 

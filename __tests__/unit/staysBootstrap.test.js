@@ -23,6 +23,7 @@ const queue = require('../../src/core/services/queue');
 
 const STAYS_APP = require('../../apps/stays-api/app');
 const { buildStaysApp } = require('../../apps/stays-api/app');
+const prisma = require('../../src/core/services/prismaClient');
 
 const repoRoot = path.resolve(__dirname, '../..');
 const read = (relative) => fs.readFileSync(path.join(repoRoot, relative), 'utf8');
@@ -59,15 +60,40 @@ describe('Stays application bootstrap', () => {
     }
   });
 
-  it('mounts the stays router under exactly two prefixes', () => {
+  it('mounts the public and supplier routers under both prefixes', () => {
     const app = buildStaysApp();
     const routerLayers = app._router.stack.filter(
       (layer) => layer.name === 'router' && layer.regexp && /stays/.test(layer.regexp.source),
     );
-    expect(routerLayers).toHaveLength(2);
-    const sources = routerLayers.map((l) => l.regexp.source);
-    expect(sources.some((s) => s.includes('v1'))).toBe(true);
-    expect(sources.some((s) => !s.includes('v1'))).toBe(true);
+    const publicLayers = routerLayers.filter(
+      (layer) => !layer.regexp.source.includes('supplier'),
+    );
+    const supplierLayers = routerLayers.filter(
+      (layer) => layer.regexp.source.includes('supplier'),
+    );
+
+    expect(publicLayers).toHaveLength(2);
+    expect(supplierLayers).toHaveLength(2);
+    const publicSources = publicLayers.map((l) => l.regexp.source);
+    expect(publicSources.some((s) => s.includes('v1'))).toBe(true);
+    expect(publicSources.some((s) => !s.includes('v1'))).toBe(true);
+  });
+
+  it('serves the public catalogue without auth under both prefixes', async () => {
+    const findMany = jest
+      .spyOn(prisma.stayProperty, 'findMany')
+      .mockResolvedValue([]);
+
+    try {
+      for (const path of ['/api/travioghana/stays', '/api/v1/travioghana/stays']) {
+        const response = await request(STAYS_APP).get(path);
+        expect(response.status).toBe(200);
+        expect(response.headers['x-served-by']).toBe('stays-api');
+        expect(response.body.data.stays).toEqual([]);
+      }
+    } finally {
+      findMany.mockRestore();
+    }
   });
 
   it('serves the stays contract and nothing from the platform', async () => {

@@ -65,11 +65,18 @@ const redisClient = require('../../src/core/services/redisClient');
 const logger = require('../../src/core/services/logger');
 
 const staysRoutes = require('../../src/brands/ghana/staysRoutes');
+const staysPublicBrowseRoutes = require('../../src/brands/ghana/staysPublicBrowseRoutes');
 
 const SERVICE_NAME = 'stays-api';
 
 /**
- * The only path this application serves, relative to an API prefix. Both
+ * Public storefront catalogue and detail routes. Mounted before the guarded
+ * supplier router, under both API prefixes, and intentionally unauthenticated.
+ */
+const STAYS_PUBLIC_MOUNT_PATH = '/travioghana/stays';
+
+/**
+ * The supplier path this application serves, relative to an API prefix. Both
  * prefixes append it, so the legacy and canonical URLs reach identical code.
  */
 const STAYS_MOUNT_PATH = '/travioghana/supplier/stays';
@@ -101,6 +108,11 @@ function createLimiters() {
       },
     }),
   };
+}
+
+/** Mount the public storefront router under one API prefix. */
+function mountStaysPublicRoutes(app, prefix) {
+  app.use(`${prefix}${STAYS_PUBLIC_MOUNT_PATH}`, staysPublicBrowseRoutes);
 }
 
 /** Mount the stays router (and its guards) under one API prefix. */
@@ -290,6 +302,7 @@ function buildStaysApp({ prefixes = [LEGACY_API_PREFIX, VERSIONED_API_PREFIX] } 
   // normalises the version segment so both spellings make the same decision.
   app.use(LEGACY_API_PREFIX, maintenanceMode);
 
+  for (const prefix of prefixes) mountStaysPublicRoutes(app, prefix);
   for (const prefix of prefixes) mountStaysRoutes(app, prefix);
 
   Sentry.setupExpressErrorHandler(app);
@@ -307,6 +320,8 @@ const app = buildStaysApp();
 
 module.exports = app;
 module.exports.buildStaysApp = buildStaysApp;
+module.exports.mountStaysPublicRoutes = mountStaysPublicRoutes;
 module.exports.mountStaysRoutes = mountStaysRoutes;
+module.exports.STAYS_PUBLIC_MOUNT_PATH = STAYS_PUBLIC_MOUNT_PATH;
 module.exports.STAYS_MOUNT_PATH = STAYS_MOUNT_PATH;
 module.exports.normalizeWithinApi = normalizeWithinApi;

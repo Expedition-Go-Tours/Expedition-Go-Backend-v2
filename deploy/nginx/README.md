@@ -26,6 +26,10 @@ both deploy jobs.
 
 | Location | Result |
 | --- | --- |
+| `= /api/v1/travioghana/stays` | 5100 |
+| `^~ /api/v1/travioghana/stays/` | 5100 |
+| `= /api/travioghana/stays` | 5100 |
+| `^~ /api/travioghana/stays/` | 5100 |
 | `= /api/v1/travioghana/supplier/stays` | 5100 |
 | `^~ /api/v1/travioghana/supplier/stays/` | 5100 |
 | `= /api/travioghana/supplier/stays` | 5100 |
@@ -33,9 +37,13 @@ both deploy jobs.
 | everything else | 5000 |
 
 Both API prefixes are listed on purpose. `/api` remains the live contract for
-the supplier dashboard; `/api/v1` is canonical and points at the same router.
-Routing only one of them would send half the traffic to a process that is about
-to be retired from that path.
+the supplier dashboard and the public storefront; `/api/v1` is canonical and
+points at the same routers. Routing only one of them would send half the
+traffic to a process that is about to be retired from that path.
+
+The public `/travioghana/stays` routes are read-only and unauthenticated. They
+must reach the Stays service because the public catalogue/detail controller is
+mounted by `apps/stays-api`, not the Platform API.
 
 The `^~` modifier suppresses regex-location evaluation for these prefixes. If a
 site later adds a regex location, Stays traffic cannot silently fall back to the
