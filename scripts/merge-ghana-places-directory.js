@@ -126,20 +126,33 @@ async function main() {
   console.log(`[merge] mode: ${apply ? 'APPLY' : 'dry run'}`);
 
   const { checkedOn, places } = loadDirectory(filePath);
-  const curated = places.filter((record) => Array.isArray(record.curatedIds) && record.curatedIds.length > 0);
-  console.log(`[merge] ${places.length} records, ${curated.length} curated, checkedOn=${checkedOn || 'unknown'}`);
+  console.log(`[merge] ${places.length} records, checkedOn=${checkedOn || 'unknown'}`);
 
-  // One directory record per curated place name.
-  const byName = new Map();
-  const duplicates = [];
-  for (const record of curated) {
+  // One place can appear twice (a curated record plus a raw listing — "Cape
+  // Coast Castle"). Group by name and merge non-null fields, curated record
+  // last so it wins conflicts.
+  const groups = new Map();
+  for (const record of places) {
     const key = normaliseName(record.curatedName || record.name);
-    if (byName.has(key)) duplicates.push(`${record.curatedName || record.name} (${key})`);
-    else byName.set(key, record);
+    if (!key) continue;
+    const group = groups.get(key) || { key, name: record.curatedName || record.name, records: [] };
+    group.records.push(record);
+    groups.set(key, group);
   }
-  if (duplicates.length > 0) {
-    throw new Error(`Duplicate curated names in the directory: ${duplicates.join(', ')}`);
+  const byName = new Map();
+  for (const [key, group] of groups) {
+    const ordered = [...group.records].sort(
+      (a, b) => Number(Boolean(a.curatedIds)) - Number(Boolean(b.curatedIds)),
+    );
+    const merged = {};
+    for (const record of ordered) {
+      for (const [field, value] of Object.entries(record)) {
+        if (value != null && String(value).trim() !== '') merged[field] = value;
+      }
+    }
+    byName.set(key, merged);
   }
+  console.log(`[merge] ${byName.size} distinct places`);
 
   const attractions = await prisma.attraction.findMany({
     where: { status: 'ACTIVE' },
@@ -156,11 +169,11 @@ async function main() {
   }
 
   const matchedNames = new Set([...matched.values()].map(({ attraction }) => normaliseName(attraction.name)));
-  const unmatchedRecords = curated
-    .filter((record) => !matchedNames.has(normaliseName(record.curatedName || record.name)))
-    .map((record) => record.curatedName || record.name);
+  const unmatchedRecords = [...byName.entries()]
+    .filter(([key]) => !matchedNames.has(key))
+    .map(([, record]) => record.curatedName || record.name);
 
-  console.log(`[merge] matched ${matched.size} / ${curated.length} curated places`);
+  console.log(`[merge] matched ${matched.size} / ${byName.size} directory places`);
   if (unmatchedAttractions.length > 0) {
     console.log(`[merge] attractions with no directory record (${unmatchedAttractions.length}): ${unmatchedAttractions.slice(0, 10).join(' | ')}${unmatchedAttractions.length > 10 ? ' …' : ''}`);
   }
@@ -168,10 +181,11 @@ async function main() {
     console.log(`[merge] directory records with no attraction (${unmatchedRecords.length}): ${unmatchedRecords.slice(0, 10).join(' | ')}${unmatchedRecords.length > 10 ? ' …' : ''}`);
   }
 
-  if (matched.size !== curated.length) {
+  if (matched.size !== byName.size) {
     throw new Error(
-      `Refusing to write: ${matched.size} of ${curated.length} curated records matched. ` +
-        'The directory and the Attraction table have drifted — resolve names before merging.',
+      `Refusing to write: ${matched.size} of ${byName.size} directory places matched. ` +
+        'The directory and the Attraction table have drifted — run ' +
+        'scripts/import-ghana-places-directory.js first.',
     );
   }
 

@@ -12,7 +12,7 @@
 const prisma = require('./prismaClient');
 const cache = require('./cacheHelper');
 const { haversineKm } = require('./locationGeo');
-const { MOODS, matchesMood, computePlaceTags } = require('./placeMoods');
+const { MOODS, matchesMood, computePlaceTags, computeCardChips } = require('./placeMoods');
 
 const CACHE_TTL = 600;
 const RAIL_SIZE = 10;
@@ -131,6 +131,9 @@ function quantile(values, q) {
 }
 
 function toCard(place, extra = {}, tagCtx = {}) {
+  const photos = [place.heroImage, ...(place.media || []).map((m) => m && m.url)]
+    .filter((url, i, arr) => Boolean(url) && arr.indexOf(url) === i)
+    .slice(0, 6);
   return {
     id: place.id,
     name: place.name,
@@ -146,12 +149,14 @@ function toCard(place, extra = {}, tagCtx = {}) {
     lat: place.latitude,
     lng: place.longitude,
     image: place.heroImage,
+    photos,
     about: place.about,
     category: place.category,
     tourCount: place.tourCount || 0,
     avgRating: place.avgRating,
     startingPrice: place.startingPrice,
     tags: computePlaceTags(place, tagCtx),
+    chips: computeCardChips(place, tagCtx),
     ...extra,
   };
 }
@@ -475,6 +480,13 @@ async function computePlacesHome(lat, lng) {
         isFeatured: true,
         priority: true,
         createdAt: true,
+        // Card carousels: hero first, then the place's own gallery photos.
+        media: {
+          where: { kind: 'library', mappingStatus: 'matched' },
+          orderBy: { sortOrder: 'asc' },
+          take: 5,
+          select: { url: true },
+        },
       },
       orderBy: [{ tourCount: 'desc' }, { avgRating: 'desc' }],
     }),

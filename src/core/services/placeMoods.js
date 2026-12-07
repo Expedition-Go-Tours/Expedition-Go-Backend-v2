@@ -111,4 +111,54 @@ function computePlaceTags(place, ctx = {}) {
     .slice(0, 2);
 }
 
-module.exports = { MOODS, matchesMood, moodLabel, normalizeMoodKey, computePlaceTags, TAG_LABELS };
+/**
+ * Compact card chips in the prototype's badge style: up to three short labels
+ * — a category descriptor, a highlight pulled from the description, and a
+ * signal tag ("Top rated"). Kept short so a chip row never becomes chunky.
+ */
+const CHIP_CATEGORY_RULES = [
+  { re: /\b(fort|castle|palace|mosque|memorial|heritage|ruins|landmark|slave|theatre|monument)\b/i, label: 'Historic site' },
+  { re: /\b(museum|gallery|art space|art centre|art district)\b/i, label: 'Museum & art' },
+  { re: /\bwaterfall/i, label: 'Waterfall' },
+  { re: /\b(park|reserve|sanctuary|forest|garden|zoo|conservation|wildlife)\b/i, label: 'Nature & wildlife' },
+  { re: /\b(craft|kente|weaving|pottery|carving|creative workshop)\b/i, label: 'Arts & craft' },
+  { re: /\b(market|shopping|mall)\b/i, label: 'Local market' },
+  { re: /\b(beach|waterfront|estuary|coast|island)\b/i, label: 'Beach & coast' },
+  { re: /\b(dining|food|music|bar|grill|café|cafe|restaurant|night)\b/i, label: 'Food & nightlife' },
+  { re: /\b(adventure|games|raceway|zipline|quad|amusement|water park|splash|cinema)\b/i, label: 'Adventure & fun' },
+  { re: /\b(family outing|marina|resort|pleasure)\b/i, label: 'Family fun' },
+  { re: /\b(mountain|hill|lake|river|dam|viewpoint|scenic|waterfall|bridge)\b/i, label: 'Scenic views' },
+];
+
+const CHIP_ABOUT_RULES = [
+  { re: /canopy/i, label: 'Canopy walkway' },
+  { re: /(slave trade|colonial|independence|history|historic)/i, label: 'History' },
+  { re: /(wildlife|monkeys?|birds?|elephants?|antelope|butterfl)/i, label: 'Wildlife viewing' },
+  { re: /(hik|trail|nature walk|walking)/i, label: 'Walking trails' },
+  { re: /(kente|weav|craft|pottery|carving)/i, label: 'Kente & craft' },
+  { re: /(waterfall|falls)/i, label: 'Waterfall views' },
+  { re: /(beach|swim|ocean|coast|boat)/i, label: 'Beach time' },
+  { re: /(market|trading|vendor|produce)/i, label: 'Local market' },
+  { re: /(photograph|panoram|sunrise|sunset|viewpoint)/i, label: 'Photo spot' },
+  { re: /(picnic|playground|kids|children|family)/i, label: 'Family-friendly' },
+];
+
+function computeCardChips(place, ctx = {}) {
+  const chips = [];
+  const where = `${place.category || ''} ${place.name || ''}`;
+  const first = CHIP_CATEGORY_RULES.find((rule) => rule.re.test(where));
+  if (first) chips.push(first.label);
+
+  const about = place.about || '';
+  const second = CHIP_ABOUT_RULES.find((rule) => rule.re.test(about) && rule.label !== chips[0]);
+  if (second) chips.push(second.label);
+
+  const signal = computePlaceTags(place, ctx)
+    .map((tag) => TAG_LABELS[tag])
+    .find((label) => label && !chips.includes(label));
+  if (signal) chips.push(signal);
+
+  return chips.slice(0, 3);
+}
+
+module.exports = { MOODS, matchesMood, moodLabel, normalizeMoodKey, computePlaceTags, computeCardChips, TAG_LABELS };

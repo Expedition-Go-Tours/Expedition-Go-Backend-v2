@@ -20,7 +20,7 @@
 
 const prisma = require('./prismaClient');
 const logger = require('./logger');
-const { matchesMood, normalizeMoodKey, computePlaceTags } = require('./placeMoods');
+const { matchesMood, normalizeMoodKey, computePlaceTags, computeCardChips } = require('./placeMoods');
 const { sortPlaceRows } = require('./placesHome');
 const { resolveRegionCentroid } = require('./locationGeo');
 const { normalizeRegion } = require('./placeResolver');
@@ -312,6 +312,13 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     tourCount: true,
     avgRating: true,
     startingPrice: true,
+    // Card carousels: hero first, then the place's own gallery photos.
+    media: {
+      where: { kind: 'library', mappingStatus: 'matched' },
+      orderBy: { sortOrder: 'asc' },
+      take: 5,
+      select: { url: true },
+    },
   };
 
   const summary = (r, type) => ({
@@ -324,12 +331,16 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     lng: r.longitude ?? null,
     slug: r.slug ?? null,
     image: r.heroImage ?? null,
+    photos: [r.heroImage, ...(r.media || []).map((m) => m && m.url)]
+      .filter((url, i, arr) => Boolean(url) && arr.indexOf(url) === i)
+      .slice(0, 6),
     about: r.about ?? null,
     category: r.category ?? null,
     tourCount: r.tourCount ?? 0,
     avgRating: r.avgRating ?? null,
     startingPrice: r.startingPrice ?? null,
     tags: computePlaceTags(r, {}),
+    chips: computeCardChips(r, {}),
   });
 
   // Translate the type filter into a Prisma category constraint so the DB does
@@ -431,6 +442,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         avgRating: row?.avgRating ?? null,
         startingPrice: row?.startingPrice ?? null,
         tags: row ? computePlaceTags(row, {}) : [],
+        chips: row ? computeCardChips(row, {}) : [],
       });
     }
     for (const r of top) {
@@ -455,6 +467,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         avgRating: r.avgRating ?? null,
         startingPrice: r.startingPrice ?? null,
         tags: computePlaceTags(r, {}),
+    chips: computeCardChips(r, {}),
       });
     }
     return out.slice(0, take);
