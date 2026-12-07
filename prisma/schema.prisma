@@ -3358,6 +3358,61 @@ model Attraction {
 
   placeWishlistItems PlaceWishlistItem[]
   media              PlaceMedia[]
+  visitInfo          AttractionVisitInfo?
+}
+
+// Visit information merged from the Ghana Places Directory: contact details,
+// opening hours and the editorial notes the place detail page renders. Kept in
+// its own 1:1 table so browse/index queries over Attraction stay lean.
+model AttractionVisitInfo {
+  id           String     @id @default(cuid())
+  attractionId String     @unique
+  attraction   Attraction @relation(fields: [attractionId], references: [id], onDelete: Cascade)
+
+  // Contact
+  phone            String?
+  alternativePhone String?
+  email            String?
+  website          String?
+  address          String?
+  postalCode       String?
+  googleMapsUrl    String?
+
+  // Opening hours — free text as published by the source, plus the source's
+  // own confidence note so the storefront can caveat unverified timetables.
+  hours            String?
+  alternativeHours String?
+  hoursAdvisory    String?
+  hoursStatus      String?
+
+  // Social links (only the profiles the directory confirmed)
+  facebook  String?
+  instagram String?
+  tiktok    String?
+  youtube   String?
+  x         String?
+  linkedin  String?
+
+  // Editorial notes
+  background   String?
+  visitorNotes String?
+  accessNote   String?
+  bookingNotes String?
+
+  // Tripadvisor snapshot (the rating Attraction.avgRating came from the same
+  // source; the review count is only available here).
+  tripadvisorRating      Float?
+  tripadvisorReviewCount Int?
+
+  // Provenance: which curated directory record this came from and when the
+  // source last checked it.
+  curatedId          String?
+  directoryCheckedOn DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([curatedId])
 }
 
 // Gallery media attached to a place. Existing storefront cards still use

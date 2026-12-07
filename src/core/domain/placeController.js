@@ -31,6 +31,42 @@ function scopeWhere(scope) {
   return {};
 }
 
+const SOCIAL_KEYS = ['facebook', 'instagram', 'tiktok', 'youtube', 'x', 'linkedin'];
+
+/**
+ * Shape the visit-info row for the storefront. Nulls are kept (the UI decides
+ * what to hide) but the social object and Tripadvisor block are only present
+ * when they carry something.
+ */
+function buildVisitInfo(visitInfo) {
+  if (!visitInfo) return null;
+  const social = {};
+  for (const key of SOCIAL_KEYS) {
+    if (visitInfo[key]) social[key] = visitInfo[key];
+  }
+  return {
+    phone: visitInfo.phone || null,
+    email: visitInfo.email || null,
+    website: visitInfo.website || null,
+    address: visitInfo.address || null,
+    postalCode: visitInfo.postalCode || null,
+    hours: visitInfo.hours || null,
+    alternativeHours: visitInfo.alternativeHours || null,
+    hoursAdvisory: visitInfo.hoursAdvisory || null,
+    hoursStatus: visitInfo.hoursStatus || null,
+    background: visitInfo.background || null,
+    visitorNotes: visitInfo.visitorNotes || null,
+    accessNote: visitInfo.accessNote || null,
+    bookingNotes: visitInfo.bookingNotes || null,
+    mapsUrl: visitInfo.googleMapsUrl || null,
+    social: Object.keys(social).length > 0 ? social : null,
+    tripadvisor:
+      visitInfo.tripadvisorRating != null
+        ? { rating: visitInfo.tripadvisorRating, reviews: visitInfo.tripadvisorReviewCount }
+        : null,
+  };
+}
+
 /**
  * GET /api/places/home?lat=&lng=
  *
@@ -100,9 +136,11 @@ exports.detail = catchAsync(async (req, res) => {
               ...(name ? [{ name: { equals: name, mode: 'insensitive' } }] : []),
             ],
           },
+          include: { visitInfo: true },
         })
       : await prisma.attraction.findFirst({
           where: { status: 'ACTIVE', name: { equals: name, mode: 'insensitive' } },
+          include: { visitInfo: true },
         });
 
     if (!place) return { place: null, nearby: [] };
@@ -179,6 +217,7 @@ exports.detail = catchAsync(async (req, res) => {
         startingPrice: place.startingPrice,
         tags: computePlaceTags(place, {}),
         gallery,
+        visit: buildVisitInfo(place.visitInfo),
       },
       nearby: sorted,
     };
