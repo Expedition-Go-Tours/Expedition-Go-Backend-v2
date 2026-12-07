@@ -67,6 +67,27 @@ const FAMILY_EXCLUDE = /\b(bar|bars|club|clubs|nightlife|party|pub|casino|adult|
 const FAMILY_TOUR_PATTERN = /\b(family|kid|kids|child|children|child-friendly|family-friendly)\b/i;
 const SCENIC_PATTERN = /\b(waterfall|waterfalls|falls|lake|mountain|mountains|beach|beaches|coast|coastal|forest|rainforest|river|garden|gardens|national park|viewpoint|hill|hills|island|lagoon|volta|scenic)\b/i;
 
+// Editorial taxonomy classifiers. Each scores 0..1 from how strongly a place's
+// category + name + about match the theme. Two-or-more keyword hits saturate.
+const HISTORY_PATTERN = /\b(castle|castles|fort|forts|museum|museums|memorial|mosque|mosques|palace|heritage|lighthouse|lighthouses|mausoleum|monument|temple|shrine|cathedral|basilica|slave|history|historic|colonial|trading|craft market|culture|cultural|landmark|gate|arch|monastery|tomb|kente|palace museum|prempeh|mystic stone|defence wall)\b/i;
+const NATURE_PATTERN = /\b(national park|park|parks|waterfall|waterfalls|falls|forest|rainforest|wildlife|reserve|garden|gardens|botanical|beach|beaches|lagoon|lake|river|mountain|mountains|hill|hills|canopy|sanctuary|safari|nature|rapids|spring|island|coast|coastal|hippo|crocodile|elephant|bird|baobab|grove|wetland|delta|valley|falls)\b/i;
+const FREE_PATTERN = /\b(market|markets|landmark|bridge|square|street|neighbourhood|neighborhood|beach|beaches|monument|gate|arch|statue|lighthouse|mosque|cathedral|basilica|shrine|garden|gardens|park|parks|walkway|fountain|plaza|town|village|cemetery|mausoleum)\b/i;
+const LOCAL_PATTERN = /\b(market|markets|craft|artisan|weaving|pottery|textile|kente|bead|beads|fishing|fisher|village|community|street food|food|drum|dance|clan|chief|festival|herbal|spice|shea|carving|carpentry|smith|dyeing)\b/i;
+const DIFFERENT_PATTERN = /\b(mystic stone|stilt village|crocodile pond|defence wall|sacred|grove|eco village|slave wells|baobab|cave|caves|salt|ostrich|hippo|weaving|dyeing|shea|witch|camp|mushroom|snail|surf|raceway|zip|canopy walk|hammock|floating)\b/i;
+
+function classifierScore(place, pattern) {
+  const text = `${place.category || ''} ${place.name || ''} ${place.about || ''}`;
+  const hits = String(text).match(new RegExp(pattern.source, 'gi'));
+  return clamp01((hits ? hits.length : 0) / 2);
+}
+
+/** Newer places score higher; 0 after ~6 months. Drives "Newly Added" + "Trending". */
+function recencyScore(place, now = Date.now()) {
+  if (!place.createdAt) return 0;
+  const ageDays = (now - new Date(place.createdAt).getTime()) / 86400000;
+  return clamp01(1 - ageDays / 180);
+}
+
 function normalize(value) {
   return String(value || '')
     .toLowerCase()
@@ -209,9 +230,18 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const familyShareFor = buildFamilyIndex(tours);
   const enriched = places.map((place) => {
     const s = signals(place, lat, lng);
-    const family = familyScore(place, familyShareFor(place));
-    const scenic = scenicScore(place);
-    return { place, s, family, scenic };
+    return {
+      place,
+      s,
+      family: familyScore(place, familyShareFor(place)),
+      scenic: scenicScore(place),
+      history: classifierScore(place, HISTORY_PATTERN),
+      nature: classifierScore(place, NATURE_PATTERN),
+      free: classifierScore(place, FREE_PATTERN),
+      local: classifierScore(place, LOCAL_PATTERN),
+      different: classifierScore(place, DIFFERENT_PATTERN),
+      recency: recencyScore(place),
+    };
   });
 
   const tagCtx = (() => {
@@ -222,120 +252,134 @@ function buildSections({ places, cities, tours, lat, lng }) {
     };
   })();
 
-  // 1. Recommended — quality-led, editorially balanced, location-aware.
-  const recommended = pickDiverse(
-    [...enriched].sort((a, b) => {
-      const score = (x) => (lat != null && lng != null
-        ? 0.28 * x.s.q + 0.23 * x.s.d + 0.18 * x.s.e + 0.13 * x.s.r + 0.08 * x.s.i + 0.10 * x.s.p
-        : 0.32 * x.s.q + 0.26 * x.s.d + 0.20 * x.s.e + 0.14 * x.s.r + 0.08 * x.s.i);
-      return score(b) - score(a);
-    }),
-    RAIL_SIZE,
-    2,
+  const card = (x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx);
+  const byScore = (scoreFn) => (a, b) => scoreFn(b) - scoreFn(a);
+
+  // ── 1. Top Attractions — editorial quality + rating + supply, region-diverse.
+  const topAttractions = pickDiverse(
+    [...enriched].sort(byScore((x) => 0.30 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.15 * x.s.d + 0.10 * x.s.i)),
+    RAIL_SIZE, 2,
   );
 
-  // 2. Popular — what people actually book.
+  // ── 2. Popular — demand + supply + rating.
   const popular = [...enriched]
-    .sort((a, b) => {
-      const score = (x) => 0.40 * x.s.d + 0.30 * x.s.r + 0.20 * x.s.q + 0.10 * x.s.e;
-      return score(b) - score(a);
-    })
+    .sort(byScore((x) => 0.40 * x.s.d + 0.30 * x.s.r + 0.20 * x.s.q + 0.10 * x.s.e))
     .slice(0, RAIL_SIZE);
 
-  // 3. Hidden gems — strong rating, small but real supply, outside the capitals.
+  // ── 3. Hidden Gems — strong rating, small but real supply, outside capitals.
   const hiddenGems = pickDiverse(
     enriched
-      .filter((x) => (x.place.avgRating || 0) >= 4.3)
-      .filter((x) => (x.place.tourCount || 0) >= 1 && (x.place.tourCount || 0) <= 8)
+      .filter((x) => (x.place.avgRating || 0) >= 4.2)
+      .filter((x) => (x.place.tourCount || 0) <= 8)
       .filter((x) => !MAJOR_CITIES.has(normalize(x.place.town)))
-      .sort((a, b) => {
-        const score = (x) => 0.45 * x.s.q + 0.25 * x.s.i + 0.20 * (1 - x.s.d) + 0.10 * x.s.e;
-        return score(b) - score(a);
-      }),
-    RAIL_SIZE,
-    1,
+      .sort(byScore((x) => 0.45 * x.s.q + 0.25 * x.s.i + 0.20 * (1 - x.s.d) + 0.10 * x.s.e)),
+    RAIL_SIZE, 1,
   );
 
-  // 4. Family-friendly — category classifier + tour family signals.
-  const family = enriched
-    .filter((x) => x.family > 0)
-    .sort((a, b) => {
-      const score = (x) => 0.35 * x.s.q + 0.25 * x.family + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.e;
-      return score(b) - score(a);
-    })
+  // ── 4. Historical & Cultural Landmarks — theme classifier.
+  const history = enriched
+    .filter((x) => x.history > 0)
+    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.history + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
     .slice(0, RAIL_SIZE);
 
-  // 5. Scenic — image-led, landscape keywords.
-  const scenic = enriched
-    .filter((x) => x.place.heroImage && x.scenic > 0)
-    .sort((a, b) => {
-      const score = (x) => 0.35 * x.s.i + 0.30 * x.s.q + 0.20 * x.scenic + 0.15 * x.s.r;
-      return score(b) - score(a);
-    })
+  // ── 5. Explore Nature & Wildlife — theme classifier.
+  const nature = enriched
+    .filter((x) => x.nature > 0)
+    .sort(byScore((x) => 0.30 * x.s.q + 0.25 * x.nature + 0.20 * x.s.r + 0.15 * x.s.i + 0.10 * x.s.e))
     .slice(0, RAIL_SIZE);
 
-  // 6. Nearby — distance first, quality as the tie-break. Radius widens only
-  // when the close ring cannot fill the rail. Without a location (or with too
-  // few close results) fall back to the national shortlist so the section —
-  // and its Top Attractions card UI — is never missing from the page.
-  // Nearby mixes place hubs (cities/towns) with attractions, which is what the
-  // section is for: somewhere to stay plus something to see.
+  // ── 6. Nearby — distance first; national fallback keeps it non-empty.
   const enrichedCities = cities.map((place) => ({
-    place,
-    s: signals(place, lat, lng),
-    family: 0,
-    scenic: 0,
+    place, s: signals(place, lat, lng), family: 0, scenic: 0,
+    history: 0, nature: 0, free: 0, local: 0, different: 0, recency: 0,
   }));
   const nearbyPool = [...enriched, ...enrichedCities];
-
   const nationalFallback = () => {
     const score = (x) => 0.45 * x.s.q + 0.30 * x.s.i + 0.15 * x.s.r + 0.10 * x.s.e;
     const rank = (rows) => [...rows].sort((a, b) => score(b) - score(a));
-    const attractions = rank(enriched);
-    const towns = rank(enrichedCities);
     const mixed = [];
-    for (let i = 0; i < Math.max(attractions.length, towns.length); i += 1) {
-      if (attractions[i]) mixed.push(attractions[i]);
+    const att = rank(enriched);
+    const towns = rank(enrichedCities);
+    for (let i = 0; i < Math.max(att.length, towns.length); i += 1) {
+      if (att[i]) mixed.push(att[i]);
       if (towns[i]) mixed.push(towns[i]);
     }
     return pickDiverse(mixed, RAIL_SIZE, 2);
   };
-
   let nearby = [];
   if (lat != null && lng != null) {
     const withDistance = nearbyPool.filter((x) => x.s.distanceKm != null);
     const close = withDistance.filter((x) => x.s.distanceKm <= 50);
     const pool = close.length >= 6 ? close : withDistance.filter((x) => x.s.distanceKm <= 150);
-    nearby = pool
-      .sort((a, b) => a.s.distanceKm - b.s.distanceKm || b.s.q - a.s.q)
-      .slice(0, RAIL_SIZE);
+    nearby = pool.sort((a, b) => a.s.distanceKm - b.s.distanceKm || b.s.q - a.s.q).slice(0, RAIL_SIZE);
     if (nearby.length < 3) nearby = nationalFallback();
   } else {
     nearby = nationalFallback();
   }
 
-  // 7. Cities and towns.
-  const cityCards = cities
-    .map((place) => {
-      const s = signals(place, lat, lng);
-      return { place, score: 0.40 * s.r + 0.30 * s.d + 0.20 * s.e + 0.10 * s.i };
-    })
-    .sort((a, b) => b.score - a.score)
-    .slice(0, CITY_SIZE);
+  // ── 7. Trending — recently active + supply + rating (momentum proxy).
+  const trending = enriched
+    .sort(byScore((x) => 0.35 * x.s.r + 0.25 * x.recency + 0.20 * x.s.q + 0.20 * x.s.d))
+    .slice(0, RAIL_SIZE);
 
-  // 8. Regions — grouped totals, one representative image per region.
+  // ── 8. Free Places — free-entry classifier, quality-ordered.
+  const free = enriched
+    .filter((x) => x.free > 0)
+    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.free + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
+    .slice(0, RAIL_SIZE);
+
+  // ── 9. Most Loved — highest rating, rating then supply.
+  const mostLoved = enriched
+    .filter((x) => (x.place.avgRating || 0) >= 4)
+    .sort(byScore((x) => 0.60 * x.s.q + 0.20 * x.s.r + 0.10 * x.s.d + 0.10 * x.s.e))
+    .slice(0, RAIL_SIZE);
+
+  // ── 10. Newly Added — newest first, quality tie-break.
+  const newlyAdded = [...enriched]
+    .sort(byScore((x) => 0.60 * x.recency + 0.20 * x.s.q + 0.20 * x.s.e))
+    .slice(0, RAIL_SIZE);
+
+  // ── 11. Perfect for Families — category + tour family signals.
+  const family = enriched
+    .filter((x) => x.family > 0)
+    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.family + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.e))
+    .slice(0, RAIL_SIZE);
+
+  // ── 13. Beautiful Places for Photography — image-led, landscape keywords.
+  const photography = enriched
+    .filter((x) => x.place.heroImage && x.scenic > 0)
+    .sort(byScore((x) => 0.35 * x.s.i + 0.30 * x.s.q + 0.20 * x.scenic + 0.15 * x.s.r))
+    .slice(0, RAIL_SIZE);
+
+  // ── 14. Recommended by Locals — local-culture classifier.
+  const localFavourites = enriched
+    .filter((x) => x.local > 0)
+    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.local + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
+    .slice(0, RAIL_SIZE);
+
+  // ── 15. Places Worth Exploring — diverse quality fallback (not already top).
+  const topIds = new Set(topAttractions.map((x) => x.place.id));
+  const explore = pickDiverse(
+    enriched
+      .filter((x) => !topIds.has(x.place.id))
+      .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.d)),
+    RAIL_SIZE, 2,
+  );
+
+  // ── 16. Discover Something Different — off-beat classifier, region-diverse.
+  const different = pickDiverse(
+    enriched
+      .filter((x) => x.different > 0)
+      .sort(byScore((x) => 0.35 * x.different + 0.25 * x.s.q + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i)),
+    RAIL_SIZE, 1,
+  );
+
+  // ── Regions (section 12) — grouped totals, curated regional imagery.
   const regionMap = new Map();
   for (const x of enriched) {
     const region = x.place.region;
     if (!region) continue;
-    const entry = regionMap.get(region) || {
-      region,
-      count: 0,
-      tourCount: 0,
-      image: null,
-      top: null,
-      places: [],
-    };
+    const entry = regionMap.get(region) || { region, count: 0, tourCount: 0, image: null, top: null, places: [] };
     entry.count += 1;
     entry.tourCount += x.place.tourCount || 0;
     entry.places.push(x.place);
@@ -346,15 +390,12 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const regions = [...regionMap.values()]
     .map((entry) => {
       const ranked = [...entry.places].sort(
-        (a, b) => (b.tourCount || 0) - (a.tourCount || 0)
-          || (b.avgRating || 0) - (a.avgRating || 0),
+        (a, b) => (b.tourCount || 0) - (a.tourCount || 0) || (b.avgRating || 0) - (a.avgRating || 0),
       );
       return {
         name: entry.region,
         count: entry.count,
         tourCount: entry.tourCount,
-        // Curated regional photography beats a place's stock fallback (snow in
-        // Volta, a beach in Ashanti) at card size.
         image: regionImage(entry.region, entry.top?.heroImage || entry.image),
         slug: entry.top?.slug || null,
         topPlace: entry.top?.name || null,
@@ -363,8 +404,7 @@ function buildSections({ places, cities, tours, lat, lng }) {
     })
     .sort((a, b) => b.tourCount - a.tourCount || b.count - a.count);
 
-  // 9. Moods — one card per entry point, with the count and a representative
-  // image from the catalogue so the counts always match ?category= results.
+  // ── Moods — category entry points for the filter rail (?category=).
   const usedMoodImages = new Set();
   const moods = MOODS.map((mood) => {
     const pool = mood.key === 'cities'
@@ -372,33 +412,43 @@ function buildSections({ places, cities, tours, lat, lng }) {
       : places.filter((place) => matchesMood(place, mood.key));
     if (pool.length === 0) return null;
     const ranked = [...pool].sort(
-      (a, b) => (b.tourCount || 0) - (a.tourCount || 0)
-        || (b.avgRating || 0) - (a.avgRating || 0),
+      (a, b) => (b.tourCount || 0) - (a.tourCount || 0) || (b.avgRating || 0) - (a.avgRating || 0),
     );
-    // Prefer an image no other mood card is already using, so the rail does
-    // not show the same castle photo three times.
     const withImage = ranked.find((place) => place.heroImage && !usedMoodImages.has(place.heroImage))
       || ranked.find((place) => place.heroImage);
     if (withImage?.heroImage) usedMoodImages.add(withImage.heroImage);
-    return {
-      key: mood.key,
-      label: mood.label,
-      count: pool.length,
-      image: withImage?.heroImage || null,
-    };
+    return { key: mood.key, label: mood.label, count: pool.length, image: withImage?.heroImage || null };
   }).filter(Boolean);
 
-  return {
-    moods,
-    recommended: recommended.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    popular: popular.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    hiddenGems: hiddenGems.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    family: family.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    scenic: scenic.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    nearby: nearby.map((x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx)),
-    cities: cityCards.map((x) => toCard(x.place, {}, tagCtx)),
-    regions,
-  };
+  const cityCards = cities
+    .map((place) => {
+      const s = signals(place, lat, lng);
+      return { place, score: 0.40 * s.r + 0.30 * s.d + 0.20 * s.e + 0.10 * s.i };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, CITY_SIZE);
+
+  // Ordered rails, one per requested section header (regions is rendered as
+  // tiles by the storefront, so it stays a sibling of `rails`).
+  const rails = [
+    { key: 'topAttractions', title: 'Top Attractions in Ghana', places: topAttractions.map(card) },
+    { key: 'popular', title: 'Popular Places to Visit', places: popular.map(card) },
+    { key: 'hiddenGems', title: 'Discover Hidden Gems', places: hiddenGems.map(card) },
+    { key: 'history', title: 'Historical & Cultural Landmarks', places: history.map(card) },
+    { key: 'nature', title: 'Explore Nature & Wildlife', places: nature.map(card) },
+    { key: 'nearby', title: 'Places Nearby', places: nearby.map(card) },
+    { key: 'trending', title: 'Trending Places', places: trending.map(card) },
+    { key: 'free', title: 'Free Places to Explore', places: free.map(card) },
+    { key: 'mostLoved', title: 'Most Loved by Travellers', places: mostLoved.map(card) },
+    { key: 'newlyAdded', title: 'Newly Added Places', places: newlyAdded.map(card) },
+    { key: 'family', title: 'Perfect for Families', places: family.map(card) },
+    { key: 'photography', title: 'Beautiful Places for Photography', places: photography.map(card) },
+    { key: 'localFavourites', title: 'Recommended by Locals', places: localFavourites.map(card) },
+    { key: 'explore', title: 'Places Worth Exploring', places: explore.map(card) },
+    { key: 'different', title: 'Discover Something Different', places: different.map(card) },
+  ];
+
+  return { rails, regions, moods, cities: cityCards.map((x) => toCard(x.place, {}, tagCtx)) };
 }
 
 async function computePlacesHome(lat, lng) {
@@ -424,6 +474,7 @@ async function computePlacesHome(lat, lng) {
         startingPrice: true,
         isFeatured: true,
         priority: true,
+        createdAt: true,
       },
       orderBy: [{ tourCount: 'desc' }, { avgRating: 'desc' }],
     }),

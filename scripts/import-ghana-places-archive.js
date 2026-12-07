@@ -34,7 +34,6 @@ dotenv.config({ path: './.env' });
 const prisma = require('../src/core/services/prismaClient');
 const { cloudinary, isConfigured } = require('../config/cloudinary');
 const { normalizeName, variantsFor } = require('../src/core/services/attractionMatch');
-const { GHANA_REGION_CAPITALS: REGION_CAPITALS } = require('../src/core/services/ghanaRegions');
 
 const ARCHIVE_DIR = process.env.ARCHIVE_DIR
   || '/Users/expediton-gotours/Documents/Default Project/ghana-travel-master';
@@ -191,9 +190,8 @@ function buildPlaces(a) {
 
 function buildPlace({ name, key, region, town, category, about, lat, lng, photos }) {
   const slug = slugify(name);
-  const townHead = String(town || '').split(/[,/]/)[0].replace(/^near\s+/i, '').trim().toLowerCase();
-  const capital = REGION_CAPITALS[region] ? REGION_CAPITALS[region].toLowerCase() : null;
-  const placeType = capital && townHead === capital ? 'Major City' : 'Town';
+  // These are attractions/fun-places, not destination towns — placeType stays
+  // null so the home service classifies them as attractions (not city hubs).
   return {
     key,
     name,
@@ -205,7 +203,7 @@ function buildPlace({ name, key, region, town, category, about, lat, lng, photos
     lat: Number.isFinite(lat) ? lat : null,
     lng: Number.isFinite(lng) ? lng : null,
     priority: REGION_PRIORITY[region] || 'Standard',
-    placeType,
+    placeType: null,
     photos,
   };
 }
