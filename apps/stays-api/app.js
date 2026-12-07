@@ -110,7 +110,13 @@ function createLimiters() {
   };
 }
 
-/** Mount the public storefront router under one API prefix. */
+/**
+ * Mount the public storefront router under one API prefix.
+ *
+ * Read-only rollout: the full marketplace router replaces this mount when the
+ * checkout/payment phase ships. Keeping the browse router separate makes the
+ * migration explicit and keeps this release free of payment endpoints.
+ */
 function mountStaysPublicRoutes(app, prefix) {
   app.use(`${prefix}${STAYS_PUBLIC_MOUNT_PATH}`, staysPublicBrowseRoutes);
 }
