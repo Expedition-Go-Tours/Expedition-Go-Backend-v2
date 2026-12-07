@@ -1493,6 +1493,47 @@ const supplierPayLaterCharged = {
   },
 };
 
+const supplierPaymentActionRequired = {
+  key: 'supplier-payment-action-required',
+  name: 'Supplier · Payment action required',
+  build() {
+    return B.shell('Payment not collected — action required', `
+      ${B.mediaHeader({
+        imageVar: 'tourImageUrl',
+        badgeText: '&#9203;&nbsp;&nbsp;Payment needed',
+        badgeColor: 'warning',
+        heading: 'Payment not collected',
+        subtitle: '{{tourTitle}} &middot; {{travelersLabel}}',
+      })}
+      ${B.referenceBar({ reference: '{{bookingNumber}}', right: '{{dateLabel}}' })}
+      ${B.callout('Payment for this booking <strong>could not be collected</strong>. We have emailed the customer a secure payment link — <strong>please contact them and ask them to check their inbox and complete payment</strong> before the activity, otherwise the seat may be released.', 'danger')}
+      ${B.sectionTitle('What happened')}
+      ${B.paragraph('{{paymentFailureReason}}')}
+      ${B.sectionTitle('Booking details')}
+      ${supplierBookingDetailsRows()}
+      ${B.sectionTitle('Lead traveller')}
+      ${customerContactRows()}
+      ${B.sectionTitle('Amount at risk')}
+      ${B.detailCard([
+        { label: 'Booking total', value: '{{totalLabel}}' },
+        { label: 'Payment status', value: 'Not collected' },
+      ])}
+      ${B.divider()}
+      ${B.sectionTitle('What to do')}
+      ${B.stepList([
+        { title: 'Contact the customer', body: 'Their name, email and phone are above. A quick message is usually all it takes to get the payment moving.' },
+        { title: 'Ask them to check their inbox', body: 'We sent the customer a secure payment link by email. Ask them to open it and complete payment.' },
+        { title: 'If they cannot pay', body: 'Contact {{supportEmail}} before the activity date to agree next steps.' },
+      ])}
+      ${B.divider()}
+      ${B.buttons([
+        { label: 'View booking', href: '{{supplierBookingUrl}}' },
+        { label: 'Open dashboard', href: '{{dashboardUrl}}', kind: 'secondary' },
+      ])}
+    `);
+  },
+};
+
 const supplierBookingChanged = {
   key: 'supplier-booking-changed',
   name: 'Supplier · Customer changed booking',
@@ -2215,6 +2256,7 @@ const TEMPLATE_DEFS = [
   supplierBookingRecorded,
   supplierReserveLater,
   supplierPayLaterCharged,
+  supplierPaymentActionRequired,
   supplierBookingChanged,
   supplierContactUpdated,
   supplierPickupUpdated,

@@ -169,6 +169,23 @@ describe('chargePayLaterBookings', () => {
     expect(result.manual).toBe(1);
   });
 
+  it('emails the supplier when a charge escalates to manual payment', async () => {
+    prisma.booking.findMany.mockResolvedValueOnce([dueBooking({ chargeRetries: 3 })]).mockResolvedValueOnce([]);
+    getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_payment_method' });
+
+    await chargePayLaterBookings();
+
+    const supplierEmail = enqueueEmail.mock.calls
+      .map(([job]) => job)
+      .find((job) => job.type === 'supplier-payment-action-required');
+    expect(supplierEmail).toBeDefined();
+    expect(supplierEmail.bookingId).toBe('b-later-1');
+    expect(supplierEmail.data).toEqual({
+      failureCode: 'CARD_DECLINED',
+      failureReason: 'We could not charge your saved card after several attempts',
+    });
+  });
+
   it('retries later when the charge is declined (under max retries)', async () => {
     prisma.booking.findMany.mockResolvedValueOnce([dueBooking()]).mockResolvedValueOnce([]);
     getStripe().paymentIntents.retrieve.mockResolvedValue({ status: 'requires_confirmation' });

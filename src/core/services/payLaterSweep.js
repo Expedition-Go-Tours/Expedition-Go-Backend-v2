@@ -267,6 +267,15 @@ async function escalateToManual(
     dedupeKey: `booking:${booking.id}:supplier-payment-action:${failureCode}`,
   }).catch(() => {});
 
+  // The supplier also gets a real email — the in-app bell is easy to miss and
+  // the supplier is the one holding a seat they may not get paid for. Sent
+  // from the same once-per-booking guard as the notification above.
+  enqueueEmail({
+    type: 'supplier-payment-action-required',
+    bookingId: booking.id,
+    data: { failureCode, failureReason: reason },
+  }).catch((err) => console.error('[PayLater] Supplier payment-action email failed:', err.message));
+
   notifyAdmin({
     type: 'PAYMENT_COLLECTION_FAILED',
     title: 'Pay-later needs manual payment',

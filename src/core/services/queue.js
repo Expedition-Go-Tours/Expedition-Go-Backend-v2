@@ -501,6 +501,7 @@ const EMAIL_JOB_DISPATCH = {
   'supplier-booking-recorded': ['sendSupplierBookingRecordedEmail', true],
   'supplier-reserve-later': ['sendSupplierReserveLaterEmail', true],
   'supplier-pay-later-charged': ['sendSupplierPayLaterChargedEmail', true],
+  'supplier-payment-action-required': ['sendSupplierPaymentActionRequiredEmail', true],
   'supplier-booking-changed': ['sendSupplierBookingChangedEmail', true],
   'supplier-customer-contact-updated': ['sendSupplierContactUpdatedEmail', true],
   'supplier-pickup-updated': ['sendSupplierPickupUpdatedEmail', true],

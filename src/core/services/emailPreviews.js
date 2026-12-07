@@ -233,6 +233,7 @@ const CHANGED = new Set([
   'supplier-booking-recorded',
   'supplier-new-booking',
   'supplier-pay-later-charged',
+  'supplier-payment-action-required',
   'supplier-review-invite',
   'refund-processing',
   'refund-completed',
@@ -359,6 +360,10 @@ const SAMPLE_OVERRIDES = {
     cancelledAtLabel: '4 Nov 2026, 08:01 GMT',
   },
   'supplier-platform-cancelled': { payoutAmountLabel: '$0.00' },
+  'supplier-payment-action-required': {
+    paymentFailureReason: 'The saved card was declined. We retried the charge automatically and it still failed.',
+    preheader: 'The card could not be charged — please contact the customer to complete payment.',
+  },
 
   // Sprint 1 conversion emails. Same fabricated booking, different intent.
   'checkout-abandoned': {

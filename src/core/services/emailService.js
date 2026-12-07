@@ -2190,6 +2190,53 @@ async function sendSupplierPayLaterChargedEmail(booking, { paymentReference, cha
   });
 }
 
+/**
+ * Supplier-safe, one-sentence explanation of WHY a pay-later charge ended up
+ * needing manual payment. Kept independent of the raw Stripe error (which is
+ * ops-only) — the supplier gets the plain cause, not the decline code.
+ */
+function supplierPaymentFailureReason(failureCode, fallback = '') {
+  const reasons = {
+    AUTHENTICATION_REQUIRED:
+      "The customer's bank required extra verification (3D Secure), which cannot be completed automatically.",
+    CARD_DECLINED:
+      'The saved card was declined. We retried the charge automatically and it still failed.',
+    PAYMENT_INTENT_CANCELLED:
+      'The saved payment method could not be charged.',
+    AUTO_CHARGE_FAILED:
+      'The automatic charge failed after several attempts.',
+    PAYMENT_ACTION_REQUIRED:
+      'There is no valid payment method on file to charge.',
+  };
+  return reasons[failureCode] || (fallback ? String(fallback).trim() : reasons.PAYMENT_ACTION_REQUIRED);
+}
+
+/**
+ * Supplier: a pay-later charge could not be collected automatically and the
+ * customer has been asked to complete payment. This is the "outcome" email the
+ * `supplier-reserve-later` template promises when the charge fails — it turns a
+ * vague in-app signal into an actionable inbox item the supplier can chase.
+ */
+async function sendSupplierPaymentActionRequiredEmail(booking, { failureCode = 'PAYMENT_ACTION_REQUIRED', failureReason = '' } = {}) {
+  const b = await resolveBookingContext(booking);
+  const base = await buildBookingBase(b);
+  const supplier = b.tour?.supplier || {};
+  const data = {
+    ...base,
+    supplierName: supplier.name || 'Supplier',
+    paymentFailureReason: supplierPaymentFailureReason(failureCode, failureReason),
+  };
+  return sendRendered({
+    ...await supplierRecipientList(supplier, "bookings"),
+    subject: `Payment needed: ${base.tourTitle} (Ref: ${base.bookingNumber})`,
+    key: 'supplier-payment-action-required',
+    data,
+    opts: {
+      preheader: 'The card could not be charged — please contact the customer to complete payment.',
+    },
+  });
+}
+
 async function sendSupplierBookingChangedEmail(booking, { changes = [], previousPayout, newPayout, payoutAdjustment } = {}) {
   const b = await resolveBookingContext(booking);
   const base = await buildBookingBase(b);
@@ -3463,6 +3510,7 @@ module.exports = {
   sendSupplierBookingRecordedEmail,
   sendSupplierReserveLaterEmail,
   sendSupplierPayLaterChargedEmail,
+  sendSupplierPaymentActionRequiredEmail,
   sendSupplierBookingChangedEmail,
   sendSupplierContactUpdatedEmail,
   sendSupplierPickupUpdatedEmail,
