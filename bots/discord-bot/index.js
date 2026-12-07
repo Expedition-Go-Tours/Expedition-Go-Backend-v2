@@ -635,7 +635,7 @@ client.on('interactionCreate', async (interaction) => {
                     coalesce(sum(amount),0)::float as total,
                     currency
              FROM "PayoutRequest"
-             WHERE status IN ('PENDING','UNDER_REVIEW')
+             WHERE status IN ('PROCESSING','APPROVED')
              GROUP BY currency`
           )
           .catch(() => null);
