@@ -34,6 +34,11 @@ const CHANNEL_IDS = {
 // No cooldown by default so every meaningful event notifies. Callers that
 // expect high-frequency/less-important events can pass cooldownMs.
 const DEFAULT_COOLDOWN_MS = 0;
+// A `cooldownKey` without an explicit `cooldownMs` still means "dedupe this
+// entity". Before this default, a key alone produced zero suppression (the
+// 0 default), so a burst could re-post the same card. Keyed callers now get a
+// short dedupe window; callers that pass cooldownMs explicitly keep their own.
+const DEFAULT_KEYED_COOLDOWN_MS = 60 * 1000;
 
 const cooldowns = new Map();
 
@@ -79,7 +84,8 @@ function notifyDiscord(channel, content, opts = {}) {
   const url = WEBHOOKS[channel];
   if (!url || typeof content !== 'string' || !content.trim()) return Promise.resolve();
 
-  const cooldownMs = Number(opts.cooldownMs) || DEFAULT_COOLDOWN_MS;
+  const cooldownMs =
+    Number(opts.cooldownMs) || (opts.cooldownKey ? DEFAULT_KEYED_COOLDOWN_MS : DEFAULT_COOLDOWN_MS);
   const key = `discord:${channel}:${opts.cooldownKey || 'default'}`;
   if (inCooldown(key, cooldownMs)) return Promise.resolve();
 

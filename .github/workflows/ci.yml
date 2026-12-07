@@ -1116,6 +1116,7 @@ jobs:
           DEPLOY_SHORT_SHA: ${{ steps.commit.outputs.SHORT_SHA }}
           DEPLOY_DURATION: ${{ steps.dur.outputs.sec }}
           DISCORD_DEPLOY_WEBHOOK: ${{ secrets.DISCORD_DEPLOY_WEBHOOK }}
+          DISCORD_ONCALL_ROLE_ID: ${{ vars.DISCORD_ONCALL_ROLE_ID }}
         run: node scripts/deployNotify.js
 
   # ── Post-deploy verification (main only) ──────────────────────────
@@ -1220,6 +1221,7 @@ jobs:
           DEPLOY_SHORT_SHA: ${{ needs.deploy.outputs.shortSha }}
           DEPLOY_DURATION: ${{ steps.dur.outputs.total }}
           DISCORD_DEPLOY_WEBHOOK: ${{ secrets.DISCORD_DEPLOY_WEBHOOK }}
+          DISCORD_ONCALL_ROLE_ID: ${{ vars.DISCORD_ONCALL_ROLE_ID }}
         run: node scripts/deployNotify.js
 
   # ── CI failure notification (runs after all test jobs) ──────────
@@ -1294,6 +1296,7 @@ jobs:
           TESTS_E2E_FAILED: ${{ needs.e2e-tests.outputs.failed }}
           TESTS_E2E_SKIPPED: ${{ needs.e2e-tests.outputs.skipped }}
           DISCORD_DEPLOY_WEBHOOK: ${{ secrets.DISCORD_DEPLOY_WEBHOOK }}
+          DISCORD_ONCALL_ROLE_ID: ${{ vars.DISCORD_ONCALL_ROLE_ID }}
         run: |
           # Collect failed job names.
           #

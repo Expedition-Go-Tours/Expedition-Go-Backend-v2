@@ -212,7 +212,17 @@ function buildPayload(state, env) {
     throw new Error(`Unknown STATE: ${state}`);
   }
 
-  return { embeds: [embed] };
+  const payload = { embeds: [embed] };
+
+  // Escalation: a failed deploy pages the on-call role (same behaviour as
+  // release/notify.js). The role ping lives in `content` alongside the embed.
+  const oncall = env.DISCORD_ONCALL_ROLE_ID || env.ONCALL_ROLE_ID || '';
+  if ((state === 'failed' || state === 'ci_failed') && oncall) {
+    payload.content = `<@&${oncall}> ${embed.title}`;
+    payload.allowed_mentions = { parse: ['roles'] };
+  }
+
+  return payload;
 }
 
 /**

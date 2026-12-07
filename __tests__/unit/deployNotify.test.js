@@ -111,6 +111,17 @@ describe('deployNotify.buildPayload', () => {
     expect(em.description).not.toContain('success');
   });
 
+  it('mentions the on-call role on failure when DISCORD_ONCALL_ROLE_ID is set', () => {
+    const p = buildPayload('failed', env({ DISCORD_ONCALL_ROLE_ID: '1234567890', DEPLOY_SHORT_SHA: 'a81f92c' }));
+    expect(p.content).toBe('<@&1234567890> ❌ Deployment Failed');
+    expect(p.allowed_mentions).toEqual({ parse: ['roles'] });
+  });
+
+  it('does not mention a role on success or when none is configured', () => {
+    expect(buildPayload('started', env())).not.toHaveProperty('content');
+    expect(buildPayload('failed', env())).not.toHaveProperty('content');
+  });
+
   it('builds a concise CI failure embed with failed jobs', () => {
     const e = env({
       FAILED_JOBS: '`unit-tests` `deploy` ',

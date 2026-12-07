@@ -38,6 +38,9 @@ const mockPrisma = {
   payout: {
     aggregate: jest.fn().mockResolvedValue({ _count: 3, _sum: { amount: 900 } }),
   },
+  payoutRequest: {
+    aggregate: jest.fn().mockResolvedValue({ _count: 1, _sum: { amount: 250 } }),
+  },
   tour: {
     findUnique: jest.fn().mockImplementation(({ where }) => {
       const tours = { t1: { title: 'Serengeti Safari' }, t2: { title: 'Zanzibar Beach' } };
@@ -92,6 +95,7 @@ function resetMocks() {
   mockPrisma.supplierProfile.count.mockResolvedValue(2);
   mockPrisma.review.aggregate.mockResolvedValue({ _count: 9, _avg: { rating: 4.6 } });
   mockPrisma.payout.aggregate.mockResolvedValue({ _count: 3, _sum: { amount: 900 } });
+  mockPrisma.payoutRequest.aggregate.mockResolvedValue({ _count: 1, _sum: { amount: 250 } });
   mockPrisma.dispute.count.mockResolvedValue(1);
 
   // fake /health + incidents

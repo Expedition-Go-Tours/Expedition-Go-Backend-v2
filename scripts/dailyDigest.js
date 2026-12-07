@@ -410,6 +410,52 @@ async function collectDigest() {
     disputes.open = await prisma.dispute.count({ where: { status: { in: ['OPEN', 'UNDER_REVIEW'] } } });
   } catch { /* unavailable */ }
 
+  // ── Payment health (money at risk / awaiting action) ──────────────
+  // Three leading indicators a finance leak is brewing, distinct from the
+  // "money already moved" counts above:
+  //   uncollected  reserve-now-pay-later still unpaid with the activity ahead
+  //   manual       pay-later escalated to manual payment (customer chased)
+  //   backlog      payout requests submitted/approved but not yet settled
+  const paymentHealth = { ok: false };
+  try {
+    const [uncollected, manual, backlog] = await Promise.all([
+      prisma.booking.aggregate({
+        where: {
+          paymentTiming: 'later',
+          paymentStatus: 'PENDING',
+          paidAt: null,
+          status: { in: ['PENDING', 'CONFIRMED'] },
+          travelDate: { gt: new Date() },
+        },
+        _count: true,
+        _sum: { grossAmount: true },
+      }),
+      prisma.booking.aggregate({
+        where: {
+          paymentTiming: 'later',
+          paymentStatus: 'PENDING',
+          paidAt: null,
+          requiresPaymentActionAt: { not: null },
+          status: { in: ['PENDING', 'CONFIRMED'] },
+        },
+        _count: true,
+        _sum: { grossAmount: true },
+      }),
+      prisma.payoutRequest.aggregate({
+        where: { status: { in: ['PROCESSING', 'APPROVED'] } },
+        _count: true,
+        _sum: { amount: true },
+      }),
+    ]);
+    paymentHealth.ok = true;
+    paymentHealth.uncollectedCount = uncollected._count;
+    paymentHealth.uncollectedAmount = Number(uncollected._sum.grossAmount || 0);
+    paymentHealth.manualCount = manual._count;
+    paymentHealth.manualAmount = Number(manual._sum.grossAmount || 0);
+    paymentHealth.payoutBacklogCount = backlog._count;
+    paymentHealth.payoutBacklogAmount = Number(backlog._sum.amount || 0);
+  } catch { /* unavailable */ }
+
   const topTours = [];
   try {
     const byTour = await prisma.booking.groupBy({
@@ -457,7 +503,7 @@ async function collectDigest() {
   // ── Assemble data model ───────────────────────────────────────────
   const allOk =
     biz.ok && signups.ok && refunds.ok && reviews.ok && payouts.ok && disputes.ok &&
-    incidents.ok && deploys.ok && activeSuppliers.ok && newSuppliers.ok;
+    paymentHealth.ok && incidents.ok && deploys.ok && activeSuppliers.ok && newSuppliers.ok;
 
   return {
     label,
@@ -478,6 +524,7 @@ async function collectDigest() {
       refunds: refunds.ok ? { count: refunds.count, amount: refunds.amount } : null,
       payouts: payouts.ok ? { count: payouts.count, amount: payouts.amount } : null,
       disputes: disputes.ok ? { opened: disputes.opened, open: disputes.open } : null,
+      paymentHealth: paymentHealth.ok ? paymentHealth : null,
       topTours,
       health: {
         api: health.api,
@@ -500,6 +547,7 @@ async function collectDigest() {
       reviews: reviews.ok ? { count: reviews.count, avg: reviews.avg } : null,
       payouts: payouts.ok ? { count: payouts.count, amount: payouts.amount } : null,
       disputes: disputes.ok ? { opened: disputes.opened, open: disputes.open } : null,
+      paymentHealth: paymentHealth.ok ? paymentHealth : null,
       topTours,
       incidents,
       deploys,
@@ -509,7 +557,7 @@ async function collectDigest() {
   };
 }
 
-function buildFactLines({ biz, signups, refunds, reviews, payouts, disputes, topTours, incidents, deploys, weekly, periodLabel }) {
+function buildFactLines({ biz, signups, refunds, reviews, payouts, disputes, paymentHealth, topTours, incidents, deploys, weekly, periodLabel }) {
   const L = [];
   if (biz) {
     L.push(`Period: ${periodLabel}`);
@@ -535,6 +583,11 @@ function buildFactLines({ biz, signups, refunds, reviews, payouts, disputes, top
   if (refunds) L.push(`Refunds: ${refunds.count} · ${money(refunds.amount)}`);
   if (payouts) L.push(`Payouts processed: ${payouts.count} · ${money(payouts.amount)}`);
   if (disputes) L.push(`Disputes opened: ${disputes.opened} · open: ${disputes.open}`);
+  if (paymentHealth) {
+    L.push(`Pay-later uncollected: ${paymentHealth.uncollectedCount} · ${money(paymentHealth.uncollectedAmount)}`);
+    L.push(`Pay-later awaiting customer payment: ${paymentHealth.manualCount} · ${money(paymentHealth.manualAmount)}`);
+    L.push(`Payout backlog: ${paymentHealth.payoutBacklogCount} requests · ${money(paymentHealth.payoutBacklogAmount)}`);
+  }
   if (topTours.length) L.push(`Top tour: ${topTours[0].title} · ${money(topTours[0].revenue)}`);
   if (incidents && incidents.ok) L.push(`Incidents: ${incidents.count} · downtime ${(incidents.downtimeMs / 60000).toFixed(1)}m`);
   else L.push('Incidents: unavailable');
@@ -605,6 +658,17 @@ function customersValue(S) {
   return lines.join('\n');
 }
 
+function paymentsValue(S) {
+  if (!S.paymentHealth) return 'Payment health ⚠ unavailable';
+  const p = S.paymentHealth;
+  const lines = [
+    `Pay-later uncollected ${p.uncollectedCount} · ${money(p.uncollectedAmount)}`,
+    `Pay-later awaiting payment ${p.manualCount} · ${money(p.manualAmount)}`,
+    `Payout backlog ${p.payoutBacklogCount} · ${money(p.payoutBacklogAmount)}`,
+  ];
+  return lines.join('\n');
+}
+
 function healthValue(health, st) {
   const mark = (x) => (x === 'ok' ? '✓' : x === 'bad' ? '⚠' : '·');
   const lines = [
@@ -662,6 +726,7 @@ function renderer(data, model) {
     { name: 'Business', value: businessValue(biz), inline: true },
     { name: 'Customers', value: customersValue(S), inline: true },
     { name: 'Platform health', value: healthValue(S.health, st), inline: true },
+    { name: 'Payment health', value: paymentsValue(S), inline: true },
     { name: 'Operations', value: opsValue(S), inline: true },
     { name: 'Backups', value: backupsValue(S), inline: true },
     { name: 'Top tour', value: S.topTours.length ? `${S.topTours[0].title} — ${money(S.topTours[0].revenue)}` : 'None this period', inline: true },
