@@ -144,15 +144,15 @@ exports.detail = catchAsync(async (req, res) => {
       .slice(0, 8)
       .map(({ _sameTown, ...row }) => row);
 
-    // Gallery — attached library media whose rights are clear enough to show.
-    // Unresolved and review-queue rows stay out of the public response; the
-    // hero is already place.heroImage, so only library rows are listed here.
+    // Gallery — the place's own attached library images. All matched rows are
+    // shown (rights are surfaced as credit/license under the gallery, not used
+    // to hide the place's own photos), so a place never falls back to tour or
+    // nearby images on the storefront.
     const gallery = await prisma.placeMedia.findMany({
       where: {
         attractionId: place.id,
         kind: 'library',
         mappingStatus: 'matched',
-        rightsStatus: 'cc-attribution-required',
       },
       orderBy: { sortOrder: 'asc' },
       select: { url: true, credit: true, license: true },
