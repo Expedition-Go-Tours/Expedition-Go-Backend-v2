@@ -487,7 +487,9 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     },
     select,
     orderBy: [{ tourCount: 'desc' }, { name: 'asc' }],
-    take: 300,
+    // Only paged browsing needs the full candidate set; the plain picker
+    // stays at the original 300-row cap.
+    take: opts.paging ? 3000 : 300,
   });
 
   const ranked = candidates
