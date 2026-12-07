@@ -3,6 +3,8 @@ const {
   STAGING_ORIGIN,
   STORE_STAGING_ORIGIN,
   STAYS_ORIGIN,
+  STORE_ORIGIN,
+  STORE_WWW_ORIGIN,
   httpOrigins,
   socketOrigins,
   isAllowedOrigin,
@@ -106,6 +108,18 @@ describe('fixed staging hosts', () => {
     expect(isTrustedPreviewOrigin('https://staging.travioghana.com')).toBe(false);
     expect(isTrustedPreviewOrigin('http://supplier-staging.travioghana.com')).toBe(false);
     expect(isTrustedPreviewOrigin('http://store-staging.travioghana.com')).toBe(false);
+  });
+});
+
+describe('fixed storefront host', () => {
+  it('authorises the public storefront regardless of ALLOWED_ORIGINS', () => {
+    delete process.env.ALLOWED_ORIGINS;
+    expect(isAllowedOrigin(STORE_ORIGIN, httpOrigins())).toBe(true);
+    expect(isAllowedOrigin(STORE_WWW_ORIGIN, httpOrigins())).toBe(true);
+
+    process.env.ALLOWED_ORIGINS = PRODUCTION;
+    expect(isAllowedOrigin(STORE_ORIGIN, httpOrigins())).toBe(true);
+    expect(isAllowedOrigin(STORE_WWW_ORIGIN, httpOrigins())).toBe(true);
   });
 });
 
