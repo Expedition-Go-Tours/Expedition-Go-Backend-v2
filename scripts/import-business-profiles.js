@@ -298,7 +298,7 @@ async function main() {
 
 main()
   .catch((error) => {
-    console.error(`[biz] failed: ${error.message}`);
+    console.error(`[biz] failed: ${error?.error?.message || error?.message || JSON.stringify(error)}`);
     process.exitCode = 1;
   })
   .finally(() => prisma.$disconnect());
