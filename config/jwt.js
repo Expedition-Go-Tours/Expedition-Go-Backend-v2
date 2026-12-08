@@ -23,7 +23,12 @@ const BOOKING_ACCESS_SECRET = process.env.JWT_BOOKING_ACCESS_SECRET || (process.
 const EMAIL_VERIFY_SECRET = process.env.JWT_EMAIL_VERIFY_SECRET || (process.env.JWT_SECRET || 'fallback-email-verify-secret') + '_email_verify';
 
 const ACCESS_TOKEN_EXPIRY = '1h';
-const REFRESH_TOKEN_EXPIRY = '7d';
+// "Remember me" for a consumer booking site is a long-lived session: the
+// customer expects to come back weeks later already signed in. Every refresh
+// mints a new 30-day token, so an active customer never expires; only one who
+// goes a full month without visiting signs in again. Override with
+// REFRESH_TOKEN_EXPIRY (e.g. "14d") if the policy ever tightens.
+const REFRESH_TOKEN_EXPIRY = process.env.REFRESH_TOKEN_EXPIRY || '30d';
 const PASSWORD_RESET_EXPIRY = '15m';
 // Short by design: the ticket exists only to cross an origin boundary, so it
 // should be dead before anyone can find it in a browser history entry.
@@ -54,6 +59,15 @@ function verifyAccessToken(token) {
 
 function verifyRefreshToken(token) {
   return jwt.verify(token, REFRESH_TOKEN_SECRET);
+}
+
+/** "30d" / "12h" / "45m" / "90s" → milliseconds. */
+function durationToMs(value, fallbackMs) {
+  const match = /^(\d+)\s*([smhd])$/i.exec(String(value || '').trim());
+  if (!match) return fallbackMs;
+  const amount = Number(match[1]);
+  const unit = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2].toLowerCase()];
+  return amount * unit;
 }
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -90,7 +104,9 @@ const COOKIE_OPTIONS = Object.freeze({
     sameSite: isProduction ? 'none' : 'lax',
     domain: isProduction ? COOKIE_DOMAIN : undefined,
     path: '/api/auth',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    // Matches REFRESH_TOKEN_EXPIRY so the cookie never outlives (or dies
+    // before) the token it carries.
+    maxAge: durationToMs(REFRESH_TOKEN_EXPIRY, 30 * 24 * 60 * 60 * 1000),
   },
 });
 
