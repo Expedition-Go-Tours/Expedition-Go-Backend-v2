@@ -249,7 +249,12 @@ jobs:
   migrate:
     name: Apply migrations
     needs: [changes, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.changes.outputs.migrations == 'true' && vars.DOCKER_DEPLOY_ENABLED == 'true' }}
+    # Run before ANY app deploy, not only when the tip commit touches prisma/.
+    # A schema change can land in an earlier commit whose release was skipped;
+    # a later image then expects columns the database does not have (2026-12-08:
+    # Attraction.reviewCount 500'd the homepage for that reason). prisma migrate
+    # deploy is idempotent, so the extra run costs seconds.
+    if: ${{ !cancelled() && needs.build.result == 'success' && vars.DOCKER_DEPLOY_ENABLED == 'true' && (needs.changes.outputs.migrations == 'true' || needs.changes.outputs.platform == 'true' || needs.changes.outputs.stays == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Repository-wide serialisation for schema changes. A second release waits
@@ -337,7 +342,7 @@ jobs:
   deploy-platform:
     name: Deploy platform-api
     needs: [changes, build, migrate]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrate.result != 'failure' && vars.DOCKER_DEPLOY_ENABLED == 'true' && needs.changes.outputs.platform == 'true' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrate.result == 'success' && vars.DOCKER_DEPLOY_ENABLED == 'true' && needs.changes.outputs.platform == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -429,7 +434,7 @@ jobs:
   deploy-stays:
     name: Deploy stays-api
     needs: [changes, build, migrate]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrate.result != 'failure' && vars.DOCKER_DEPLOY_ENABLED == 'true' && needs.changes.outputs.stays == 'true' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.migrate.result == 'success' && vars.DOCKER_DEPLOY_ENABLED == 'true' && needs.changes.outputs.stays == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
