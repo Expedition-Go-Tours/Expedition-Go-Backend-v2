@@ -320,6 +320,61 @@ exports.getStay = catchAsync(async (req, res) => {
   res.status(200).json({ status: 'success', data: { stay: serializePublicStay(row, { detail: true }) } });
 });
 
+/**
+ * The traveller's saved stays. Kept in the Stays vertical rather than the
+ * platform User.wishlist so saving a property never mixes with saved tours,
+ * restaurants or places.
+ */
+exports.listWishlist = catchAsync(async (req, res) => {
+  const items = await prisma.stayWishlistItem.findMany({
+    where: {
+      userId: req.user.id,
+      property: { status: 'ACTIVE' },
+    },
+    orderBy: { addedAt: 'desc' },
+    include: { property: true },
+  });
+  const stays = items
+    .filter((item) => item.property)
+    .map((item) => ({
+      ...serializePublicStay(item.property),
+      addedAt: item.addedAt,
+    }));
+
+  res.status(200).json({
+    status: 'success',
+    results: stays.length,
+    data: { stays },
+  });
+});
+
+exports.addWishlist = catchAsync(async (req, res, next) => {
+  const propertyId = String(req.params.propertyId || '').trim();
+  const property = await prisma.stayProperty.findFirst({
+    where: { id: propertyId, status: 'ACTIVE' },
+    select: { id: true },
+  });
+  if (!property) return next(new AppError('Stay not found', 404));
+
+  await prisma.stayWishlistItem.upsert({
+    where: { userId_propertyId: { userId: req.user.id, propertyId } },
+    create: { userId: req.user.id, propertyId },
+    update: {},
+  });
+
+  res.status(200).json({ status: 'success', data: { isWishlisted: true } });
+});
+
+// Idempotent: an already-removed stay is not an error, so a replayed delete
+// never surfaces to the traveller.
+exports.removeWishlist = catchAsync(async (req, res) => {
+  const propertyId = String(req.params.propertyId || '').trim();
+  await prisma.stayWishlistItem.deleteMany({
+    where: { userId: req.user.id, propertyId },
+  });
+  res.status(200).json({ status: 'success', data: { isWishlisted: false } });
+});
+
 exports.getAvailability = catchAsync(async (req, res) => {
   const row = await findPublicProperty(req.params.slug);
   const { checkIn, checkOut, nights } = parseStayDates(req.query);

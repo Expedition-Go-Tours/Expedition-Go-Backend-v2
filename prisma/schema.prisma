@@ -544,6 +544,7 @@ model User {
   keywordRequests               KeywordRequest[]
   wishlistItems                 WishlistItem[]
   placeWishlistItems            PlaceWishlistItem[]
+  stayWishlistItems             StayWishlistItem[]
   wishlistShares                WishlistShare[]
   waitlistEntries               WaitlistEntry[]
   supplierRefundRequests        SupplierRefundRequest[]
@@ -3674,6 +3675,7 @@ model StayProperty {
   offerTargets          StayOfferTarget[]
   verificationDocuments StayVerificationDocument[]
   conversations         Conversation[]
+  wishlistItems         StayWishlistItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3681,6 +3683,23 @@ model StayProperty {
   @@index([supplierId, status])
   @@index([supplierId, updatedAt])
   @@index([name])
+}
+
+/// Saved stays wishlist. Kept in the Stays vertical rather than the platform
+/// User.wishlist so tours and stays stay independent while still syncing to the
+/// traveller's account. One row per (user, property), real addedAt ordering and
+/// cascade cleanup on either side.
+model StayWishlistItem {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   StayProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  addedAt    DateTime     @default(now())
+
+  @@unique([userId, propertyId])
+  @@index([userId, addedAt])
+  @@index([propertyId])
 }
 
 /// Room × date inventory override for the stays calendar. Defaults live on the

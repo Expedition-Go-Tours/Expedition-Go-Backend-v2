@@ -10,6 +10,12 @@ const router = express.Router();
 router.get('/', controller.listStays);
 router.post('/quote', controller.quote);
 
+// Saved stays. Registered before the dynamic property route so `/wishlist`
+// can never be read as a property slug.
+router.get('/wishlist', protect, controller.listWishlist);
+router.post('/wishlist/:propertyId', protect, controller.addWishlist);
+router.delete('/wishlist/:propertyId', protect, controller.removeWishlist);
+
 // Authenticated customer booking area.
 router.get('/bookings', protect, controller.listMyBookings);
 router.post('/bookings', protect, validate(createBookingSchema), controller.createBooking);
