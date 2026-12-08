@@ -15,6 +15,7 @@ const guestCapable = [optionalAuth, attachGuestAccess];
 const { resolveSupplier, requireTeamPermission } = require('../../../middleware/teamRoleMiddleware');
 const { restrictTo } = require('../../../middleware/authMiddleware');
 const travioGhanaController = require('./controller');
+const bookingSearchController = require('./bookingSearchController');
 const payLaterPaymentController = require('../../core/domain/payLaterPaymentController');
 const reviewController = require('../../core/domain/reviewController');
 const { uploadReviewPhotos } = require('../../../middleware/uploadMiddleware');
@@ -188,6 +189,15 @@ router.get('/homepage', travioGhanaHomepageController.getGhanaHomepage);
 // Places — the storefront's Places vertical reads the shared catalog through
 // its brand-scoped base URL, so mount the same read-only routes here.
 router.use('/places', placeRoutes);
+
+// Server-side fallback for the storefront's Booking.com live search. The
+// Vercel middleware normally handles this, but its runtime may not carry the
+// SerpApi key; this route uses the platform's key instead.
+router.get(
+  '/booking-search',
+  createLimiter({ name: 'booking-search', defaultMax: 60, defaultWindowMs: 60 * 1000 }),
+  bookingSearchController.search,
+);
 
 router.get('/tours', validate(getToursSchema), travioGhanaController.getTours);
 router.get('/tours/badges', travioGhanaController.getTourBadges);
