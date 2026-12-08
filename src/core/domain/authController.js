@@ -11,7 +11,7 @@ const { logAuthEvent } = require('../services/auditLogger');
 const passport = require('passport');
 const { OAuth2Client } = require('google-auth-library');
 const { resolveBrand } = require('../services/brandResolver');
-const { googleStrategyFor, googleClientIdFor, isGoogleBrandConfigured } = require('../../../config/googleBrands');
+const { googleStrategyFor, googleClientIdFor, isGoogleBrandConfigured, BRAND_GOOGLE_ENV } = require('../../../config/googleBrands');
 const {
   sendVerificationEmail: sendVerificationEmailForUser,
   confirmEmailVerificationToken,
@@ -580,7 +580,14 @@ function resolveOAuthReturnOrigin(req) {
 
 exports.googleAuth = catchAsync(async (req, res, next) => {
   const origin = resolveOAuthReturnOrigin(req);
-  const brand = resolveBrand(origin);
+  // Local development origins are not storefront domains, so hostname brand
+  // resolution falls back to the old default client. The frontend can pin the
+  // storefront brand explicitly so localhost uses the same Google app and
+  // consent screen as production.
+  const requestedBrand = typeof req.query.brand === 'string' ? req.query.brand.trim().toLowerCase() : '';
+  const brand = requestedBrand && BRAND_GOOGLE_ENV[requestedBrand]
+    ? requestedBrand
+    : resolveBrand(origin);
 
   if (!isGoogleBrandConfigured(brand) && !isGoogleBrandConfigured('default')) {
     return res.redirect(`${getClientOrigin(req)}/login?error=Google sign-in is not configured. Contact an administrator.`);

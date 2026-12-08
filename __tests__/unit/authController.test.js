@@ -974,6 +974,23 @@ describe('googleAuth brand routing', () => {
     );
   });
 
+  it('lets localhost pin the Ghana client instead of falling back to the default app', () => {
+    process.env.ALLOWED_ORIGINS = 'http://localhost:5173';
+    process.env.GOOGLE_CLIENT_ID_GHANA = 'ghana-id';
+    process.env.GOOGLE_CLIENT_SECRET_GHANA = 'ghana-secret';
+
+    controller.googleAuth(
+      mockReq({ query: { state: 'http://localhost:5173', brand: 'ghana' } }),
+      mockRes(),
+      mockNext(),
+    );
+
+    expect(passport.authenticate).toHaveBeenCalledWith(
+      'google-ghana',
+      expect.objectContaining({ state: 'http://localhost:5173' })
+    );
+  });
+
   it('uses the Expedition client for an Expedition storefront origin', () => {
     process.env.ALLOWED_ORIGINS = 'https://expeditiongotours.com';
     process.env.GOOGLE_CLIENT_ID_EXPEDITION = 'exp-id';
