@@ -8,11 +8,15 @@ const { Client: Pg } = require('pg');
 const { callMimo } = require('../../src/core/services/mimoClient');
 const { answerQuestion } = require('./queryAgent');
 const { startIncidentMonitor } = require('./incidentMonitor');
+const { startSystemIncidentMonitor, handleIncidentButton, handleIncidentModal, handleIncidentSelect } = require('./systemIncidents');
 const { buildDigestMessage } = require('../../scripts/dailyDigest');
 
 const TOKEN = process.env.DISCORD_BOT_TOKEN;
 const GUILD_ID = process.env.DISCORD_GUILD_ID;
 const ADMIN_ROLE_ID = process.env.DISCORD_ADMIN_ROLE_ID;
+// Anyone with this role can claim an incident. Admins can always claim,
+// resolve, ignore and reassign. Unset falls back to admins only.
+const DEV_ROLE_ID = process.env.DISCORD_DEV_ROLE_ID || '';
 const API_URL = process.env.API_URL || 'http://127.0.0.1:5000';
 const BACKUP_DIR = process.env.BACKUP_DIR || '/var/backups/travio';
 const AI_CHANNEL_ID = process.env.DISCORD_AI_CHANNEL_ID || null;
@@ -214,6 +218,11 @@ client.once('ready', async () => {
   } catch (e) {
     console.error('[bot] command registration failed:', e.message);
   }
+
+  startSystemIncidentMonitor(client, {
+    adminRoleId: ADMIN_ROLE_ID,
+    devRoleId: DEV_ROLE_ID,
+  });
 
   if (INCIDENTS_WEBHOOK) {
     startIncidentMonitor({
@@ -469,10 +478,17 @@ if (AI_CHANNEL_ID) {
 
 client.on('interactionCreate', async (interaction) => {
   if (interaction.isButton()) {
+    // System-error cards own their own claim/resolve/ignore actions.
+    if (await handleIncidentButton(interaction, { adminRoleId: ADMIN_ROLE_ID, devRoleId: DEV_ROLE_ID })) return;
     return handleButton(interaction);
   }
   if (interaction.isModalSubmit()) {
+    if (await handleIncidentModal(interaction)) return;
     return handleModal(interaction);
+  }
+  if (interaction.isUserSelectMenu && interaction.isUserSelectMenu()) {
+    if (await handleIncidentSelect(interaction)) return;
+    return;
   }
   if (!interaction.isChatInputCommand()) return;
   try {

@@ -30,6 +30,9 @@ const { resolveWindow, CUSTOMER_ROLE, TOP_TOURS_DATE_COLUMN } = require('../../s
  * ranking, not a revenue total).
  */
 const SPECIFIC_RULES = [
+  // Operational incidents are answered from SystemError, never from the SQL
+  // agent: the card workflow owns the same rows, so both surfaces must agree.
+  { metric: 'systemErrors', kw: ['system error', 'system errors', 'open incident', 'open incidents', 'anything failing', 'what is failing', "what's failing", 'what is broken', 'unclaimed incident', 'unclaimed incidents', 'claimed incident', 'claimed incidents'] },
   // Every phrase names a TOUR. Entity-agnostic phrases ("top selling") are
   // deliberately absent: "our top selling suppliers" would otherwise be ranked
   // as tours. A ranking with an explicit count ("top 3 tours") is covered by

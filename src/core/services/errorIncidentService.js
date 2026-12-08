@@ -10,6 +10,14 @@
 
 const prisma = require('./prismaClient');
 const { notifyAdmin } = require('./adminNotificationService');
+const { reopen } = require('./systemErrorWorkflow');
+const { upsertCard, archiveThread, isConfigured } = require('./systemErrorCard');
+
+// Card edits are throttled: a flood of the same 500 should not hit Discord on
+// every request. The count/last-seen refresh at most once a minute; claims and
+// resolutions always edit immediately (they come from interactions).
+const CARD_EDIT_COOLDOWN_MS = 60 * 1000;
+const lastCardEdit = new Map();
 
 const INCIDENT_DATA_KEYS = ['domain', 'severity', 'name', 'route', 'statusCode', 'count', 'errorId'];
 
@@ -25,7 +33,7 @@ function notificationData(incident, errorId) {
   };
 }
 
-async function notifyForIncident(incident, errorId) {
+async function notifyForIncident(incident, errorId, row) {
   try {
     await notifyAdmin({
       type: 'SYSTEM_ALERT',
@@ -33,9 +41,16 @@ async function notifyForIncident(incident, errorId) {
       message: incident.messagePlain,
       data: notificationData(incident, errorId),
       storefront: incident.storefront || null,
+      // The bot owns the incident card (claim/resolve buttons, thread). The
+      // generic webhook mirror would post a second, un-actionable copy. If the
+      // bot card is not configured, keep the webhook as the fallback alert.
+      mirrorDiscord: !isConfigured(),
     });
   } catch (err) {
     console.error('[ErrorIncident] notifyAdmin failed:', err.message);
+  }
+  if (row) {
+    try { await upsertCard(row); } catch (err) { console.error('[ErrorIncident] card failed:', err.message); }
   }
 }
 
@@ -63,7 +78,7 @@ async function recordError(incident) {
           sampleMeta: { storefront: incident.storefront || null },
         },
       });
-      await notifyForIncident({ ...incident, count: 1 }, created.id);
+      await notifyForIncident({ ...incident, count: 1 }, created.id, created);
       return true;
     }
 
@@ -74,15 +89,26 @@ async function recordError(incident) {
         count: { increment: 1 },
         lastSeenAt: new Date(),
         sampleMeta: { storefront: incident.storefront || null },
-        ...(reopened
-          ? { status: 'open', resolvedBy: null, resolvedAt: null, acknowledgedBy: null, acknowledgedAt: null }
-          : {}),
       },
     });
 
     if (reopened) {
-      await notifyForIncident({ ...incident, count: existing.count + 1 }, existing.id);
+      // Reopen keeps the previous owner for context and counts the recurrence;
+      // the same card/thread comes back to life instead of a new one.
+      const { incident: row } = await reopen(existing.id, 'recurred');
+      await notifyForIncident({ ...incident, count: existing.count + 1 }, existing.id, row);
+      if (row) await archiveThread(row, false);
       return true;
+    }
+
+    // Same open incident: refresh the card's count/last-seen, throttled.
+    const last = lastCardEdit.get(existing.id) || 0;
+    if (Date.now() - last > CARD_EDIT_COOLDOWN_MS) {
+      lastCardEdit.set(existing.id, Date.now());
+      prisma.systemError
+        .findUnique({ where: { id: existing.id } })
+        .then((row) => (row ? upsertCard(row) : null))
+        .catch(() => {});
     }
 
     return false;

@@ -497,13 +497,40 @@ async function collectDigest() {
   // ── Backups ───────────────────────────────────────────────────────
   const backupText = sh("grep -E '=== Backup complete ===|Dump OK:|FAIL:' /var/log/travio-backup.log | tail -8");
   const drillText = sh("grep -E '=== Restore drill COMPLETE:|RESTORE DRILL FAIL' /var/log/travio-backup.log | tail -2");
+  // ── System errors (app 5xx incidents from the Discord workflow) ───
+  const systemErrors = { ok: false };
+  try {
+    const [critical, errors, unclaimed, ignored, oldest] = await Promise.all([
+      prisma.systemError.count({ where: { status: 'open', severity: 'critical' } }),
+      prisma.systemError.count({ where: { status: 'open', severity: 'error' } }),
+      prisma.systemError.count({ where: { status: 'open', claimedByDiscordId: null } }),
+      prisma.systemError.count({ where: { status: 'ignored', ignoredUntil: { gt: new Date() } } }),
+      prisma.systemError.findFirst({
+        where: { status: 'open' },
+        orderBy: { firstSeenAt: 'asc' },
+        select: { firstSeenAt: true },
+      }),
+    ]);
+    systemErrors.ok = true;
+    systemErrors.critical = critical;
+    systemErrors.errors = errors;
+    systemErrors.unclaimed = unclaimed;
+    systemErrors.ignored = ignored;
+    systemErrors.oldestHours = oldest?.firstSeenAt
+      ? Math.round((Date.now() - new Date(oldest.firstSeenAt).getTime()) / 3600000)
+      : null;
+  } catch (err) {
+    console.error('[digest] systemErrors query failed:', err.message);
+  }
+
   const backup = parseBackupLog(backupText);
   const drill = parseDrillLog(drillText);
 
   // ── Assemble data model ───────────────────────────────────────────
   const allOk =
     biz.ok && signups.ok && refunds.ok && reviews.ok && payouts.ok && disputes.ok &&
-    paymentHealth.ok && incidents.ok && deploys.ok && activeSuppliers.ok && newSuppliers.ok;
+    paymentHealth.ok && incidents.ok && deploys.ok && activeSuppliers.ok && newSuppliers.ok &&
+    systemErrors.ok;
 
   return {
     label,
@@ -536,6 +563,7 @@ async function collectDigest() {
       },
       incidents,
       deploys,
+      systemErrors,
       backup,
       drill,
     },
@@ -703,12 +731,26 @@ function backupsValue(S) {
   return lines.join('\n');
 }
 
+function systemErrorsValue(systemErrors) {
+  if (!systemErrors || !systemErrors.ok) return '⚠ unavailable';
+  const { critical, errors, unclaimed, ignored, oldestHours } = systemErrors;
+  const open = critical + errors;
+  if (open === 0) return ignored > 0 ? `✓ None open · ${ignored} ignored` : '✓ None open';
+  const bits = [];
+  if (critical) bits.push(`${critical} critical`);
+  if (errors) bits.push(`${errors} error`);
+  const oldest = oldestHours == null ? '' : ` · oldest ${oldestHours < 48 ? `${oldestHours}h` : `${Math.round(oldestHours / 24)}d`}`;
+  const claim = unclaimed ? ` · ${unclaimed} unclaimed` : ' · all claimed';
+  return `⚠ ${bits.join(' + ')} open${oldest}${claim}`;
+}
+
 function dataQualityValue(model, S) {
   const missing = [];
   if (!S.biz) missing.push('business');
   if (!S.signups) missing.push('customers');
   if (S.incidents && !S.incidents.ok) missing.push('incidents');
   if (S.deploys && !S.deploys.ok) missing.push('deployments');
+  if (S.systemErrors && !S.systemErrors.ok) missing.push('system errors');
   return missing.length ? `⚠ unavailable: ${missing.join(', ')}` : '✓ All queries succeeded';
 }
 
@@ -728,6 +770,7 @@ function renderer(data, model) {
     { name: 'Platform health', value: healthValue(S.health, st), inline: true },
     { name: 'Payment health', value: paymentsValue(S), inline: true },
     { name: 'Operations', value: opsValue(S), inline: true },
+    { name: 'System errors', value: systemErrorsValue(S.systemErrors), inline: true },
     { name: 'Backups', value: backupsValue(S), inline: true },
     { name: 'Top tour', value: S.topTours.length ? `${S.topTours[0].title} — ${money(S.topTours[0].revenue)}` : 'None this period', inline: true },
     { name: 'Data quality', value: dataQualityValue(model, S), inline: false },

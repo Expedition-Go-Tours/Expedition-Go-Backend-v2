@@ -445,6 +445,35 @@ async function getBusinessFacts(metric, opts = {}) {
         };
       }
 
+      // ── SYSTEM ERRORS (operations) ────────────────────────────────────
+      // Snapshot, not a window: an incident is open now or it is not. The
+      // card workflow writes these rows, so the answer agrees with Discord.
+      case 'systemErrors': {
+        const sql =
+          'SELECT ' +
+          '(SELECT COUNT(*)::int FROM "SystemError" WHERE "status" = \'open\' AND "severity" = \'critical\') AS critical, ' +
+          '(SELECT COUNT(*)::int FROM "SystemError" WHERE "status" = \'open\' AND "severity" = \'error\') AS errors, ' +
+          '(SELECT COUNT(*)::int FROM "SystemError" WHERE "status" = \'open\' AND "claimedByDiscordId" IS NULL) AS unclaimed, ' +
+          '(SELECT COUNT(*)::int FROM "SystemError" WHERE "status" = \'open\' AND "claimedByDiscordId" IS NOT NULL) AS claimed, ' +
+          '(SELECT MIN("firstSeenAt") FROM "SystemError" WHERE "status" = \'open\') AS oldest';
+        const rows = await run(sql, []);
+        const r = first(rows);
+        const oldestHours = r.oldest
+          ? Math.round((Date.now() - new Date(r.oldest).getTime()) / 3600000)
+          : null;
+        return {
+          ok: true, metric, window: 'current snapshot', sql,
+          definition: 'open system-error incidents (app 5xx)',
+          facts: {
+            critical: r.critical,
+            errors: r.errors,
+            unclaimed: r.unclaimed,
+            claimed: r.claimed,
+            oldestHours,
+          },
+        };
+      }
+
       // ── PAYOUTS ────────────────────────────────────────────────────────
       case 'payouts': {
         if (statusFilter) q.add('"status"::text = ?', [statusFilter]);
@@ -805,6 +834,20 @@ function renderReviewedTemplate(route, fact) {
         return body(`${win}: ${nouns[1]} by status — ${parts.join('; ')}.`);
       }
       return null;
+    }
+
+    case 'systemErrors': {
+      if (!isNum(f.critical) || !isNum(f.errors) || !isNum(f.unclaimed) || !isNum(f.claimed)) return null;
+      const open = f.critical + f.errors;
+      if (open === 0) return body('Right now: no system-error incidents are open.');
+      const parts = [];
+      if (f.critical) parts.push(`${f.critical} critical`);
+      if (f.errors) parts.push(`${f.errors} error`);
+      const age = isNum(f.oldestHours) ? ` Oldest has been open ${f.oldestHours}h.` : '';
+      return body(
+        `Right now: ${open} system-error incident${open === 1 ? '' : 's'} open (${parts.join(', ')}) — ` +
+          `${f.claimed} claimed, ${f.unclaimed} unclaimed.${age}`,
+      );
     }
 
     case 'signups': {

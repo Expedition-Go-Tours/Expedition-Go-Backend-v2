@@ -3140,6 +3140,22 @@ model SystemError {
   acknowledgedAt DateTime?
   resolvedBy  String?
   resolvedAt  DateTime?
+
+  // ── Discord incident workflow ────────────────────────────────────
+  // Ownership is a Discord identity (a dev may not have an admin account).
+  // The admin API and the bot read the same fields, so a claim made in
+  // Discord is visible to any future admin screen.
+  claimedByDiscordId String?
+  claimedByName      String?
+  claimedAt          DateTime?
+  resolutionNote     String?
+  ignoredUntil       DateTime?
+  // The card the bot owns (webhook messages cannot be edited or threaded).
+  discordChannelId   String?
+  discordMessageId   String?
+  discordThreadId    String?
+  reopenCount        Int      @default(0)
+  reopenedAt         DateTime?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

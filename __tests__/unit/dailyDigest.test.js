@@ -50,6 +50,11 @@ const mockPrisma = {
   dispute: {
     count: jest.fn().mockResolvedValue(1),
   },
+  // App-error incidents (the Discord workflow rows). None open in the fixture.
+  systemError: {
+    count: jest.fn().mockResolvedValue(0),
+    findFirst: jest.fn().mockResolvedValue(null),
+  },
   $disconnect: jest.fn().mockResolvedValue(undefined),
 };
 
