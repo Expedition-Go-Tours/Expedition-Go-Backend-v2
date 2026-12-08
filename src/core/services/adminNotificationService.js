@@ -26,6 +26,13 @@ const DISCORD_MAP = {
   // decisions land in #incidents so ops sees them without opening the admin.
   SUPPLIER_CANCELLATION_REQUEST: { channel: 'incidents', color: 0xffa500 },
   SUPPLIER_CANCELLATION_DECIDED:  { channel: 'incidents', color: 0x00c853 },
+  // Places + restaurant moderation mirrors (previously bell-only).
+  PLACE_REVIEW_NEEDS_MODERATION:      { channel: 'sales', color: 0xffa500 },
+  PLACE_REVIEW_REPORTED:              { channel: 'incidents', color: 0xffa500 },
+  RESTAURANT_REVIEW_NEEDS_MODERATION: { channel: 'sales', color: 0xffa500 },
+  RESTAURANT_REVIEW_REPORTED:         { channel: 'incidents', color: 0xffa500 },
+  RESTAURANT_PHOTOS_NEED_MODERATION:  { channel: 'verification', color: 0xffaa00 },
+  RESTAURANT_REVIEW_RESPONSE_PENDING: { channel: 'verification', color: 0xffaa00 },
 };
 
 // Human-friendly field labels for common keys, in display order.

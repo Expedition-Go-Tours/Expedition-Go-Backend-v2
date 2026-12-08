@@ -1,5 +1,17 @@
 const express = require('express');
 const placeController = require('../src/core/domain/placeController');
+const placeReviewController = require('../src/core/domain/placeReviewController');
+const { protect } = require('../middleware/authMiddleware');
+const { uploadReviewPhotos } = require('../middleware/uploadMiddleware');
+const { createUserLimiter } = require('../middleware/dynamicRateLimiter');
+
+// One limiter shared by both API prefixes: 30 review actions per user per hour.
+const reviewWriteLimiter = createUserLimiter({
+  name: 'place-reviews',
+  defaultMax: 30,
+  defaultWindowMs: 60 * 60 * 1000,
+  message: { status: 'fail', message: 'Too many reviews submitted, please slow down.' },
+});
 
 const router = express.Router();
 
@@ -100,6 +112,22 @@ router.get('/sitemap', placeController.sitemap);
  *       404:
  *         description: Place not found
  */
+// ── Reviews ─────────────────────────────────────────────────────────────
+// Declared before /:slug so "reviews" is never read as a place slug.
+router.get('/:slug/reviews', placeReviewController.list);
+router.post(
+  '/:slug/review-photos',
+  protect,
+  reviewWriteLimiter,
+  uploadReviewPhotos,
+  placeReviewController.uploadPhotos,
+);
+router.post('/:slug/reviews', protect, reviewWriteLimiter, placeReviewController.create);
+router.get('/:slug/reviews/:reviewId', protect, placeReviewController.myReview);
+router.patch('/:slug/reviews/:reviewId', protect, reviewWriteLimiter, placeReviewController.replace);
+router.delete('/:slug/reviews/:reviewId', protect, reviewWriteLimiter, placeReviewController.remove);
+router.post('/:slug/reviews/:reviewId/report', protect, reviewWriteLimiter, placeReviewController.report);
+
 router.get('/:slug', placeController.detail);
 
 module.exports = router;

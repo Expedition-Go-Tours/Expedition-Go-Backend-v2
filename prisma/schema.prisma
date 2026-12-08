@@ -358,6 +358,8 @@ enum AdminNotificationType {
   RESTAURANT_REVIEW_NEEDS_MODERATION // A restaurant review is waiting for a moderator
   RESTAURANT_REVIEW_REPORTED // A diner reported a restaurant review
   RESTAURANT_PHOTOS_NEED_MODERATION // Owner-uploaded venue photos are waiting for approval
+  PLACE_REVIEW_NEEDS_MODERATION // A place review is waiting for a moderator
+  PLACE_REVIEW_REPORTED // A traveller reported a place review
   RESTAURANT_REVIEW_RESPONSE_PENDING // An owner reply is waiting for a moderator
 }
 
@@ -567,6 +569,7 @@ model User {
   restaurantVenueMemberships    RestaurantVenueMember[]
   restaurantVenueResponses      RestaurantVenueReviewResponse[]
   restaurantWishlistItems       RestaurantWishlistItem[]
+  placeReviews                  PlaceReview[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3359,9 +3362,23 @@ model Attraction {
   @@index([category])
   @@index([town])
 
+  // ── Travio place reviews ──────────────────────────────────────────────
+  // Maintained incrementally by the review write path (single writer per
+  // column). The displayed star rating is the honest mean of APPROVED Travio
+  // reviews only — never blended with the tour-derived avgRating (which stays
+  // as the fallback headline until the first review lands) or with the
+  // attributed Tripadvisor snapshot.
+  reviewCount         Int       @default(0)
+  ratingSum           Int       @default(0)
+  reviewAvgRating     Float?
+  verifiedReviewCount Int       @default(0)
+  reviewDistribution  Json? // { "5": n, "4": n, "3": n, "2": n, "1": n }
+  lastReviewAt        DateTime?
+
   placeWishlistItems PlaceWishlistItem[]
   media              PlaceMedia[]
   visitInfo          AttractionVisitInfo?
+  reviews            PlaceReview[]
 }
 
 // Visit information merged from the Ghana Places Directory: contact details,
@@ -4865,4 +4882,98 @@ model RestaurantVenueInvite {
   @@index([email, status])
   @@index([status, expiresAt])
   @@map("restaurant_venue_invites")
+}
+
+// ── Places reviews ──────────────────────────────────────────────────────
+// Mirror of the restaurant review stack: provenance is decided server-side
+// (a completed tour booking that visits the place, or a signed invite),
+// community reviews wait for moderation, and corrections archive the old row
+// rather than editing it in place.
+
+enum PlaceReviewSource {
+  TRAVIO_VERIFIED
+  TRAVIO_COMMUNITY
+  IMPORTED
+}
+
+enum PlaceReviewProof {
+  BOOKING
+  QR_RECEIPT
+  EMAIL_INVITE
+}
+
+model PlaceReview {
+  id           String     @id @default(cuid())
+  attractionId String
+  attraction   Attraction @relation(fields: [attractionId], references: [id], onDelete: Cascade)
+  authorId     String
+  author       User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  rating           Int // 1-5 overall
+  sceneryRating    Int? // optional sub-ratings
+  historyRating    Int? // history / culture
+  valueRating      Int? // value for money
+  title            String?
+  body             String?
+  photos           String[] @default([])
+  companions       String[] @default([]) // SOLO | COUPLES | FAMILY | FRIENDS | BUSINESS
+
+  // Provenance — set server-side, never from the request body.
+  source      PlaceReviewSource @default(TRAVIO_COMMUNITY)
+  proofMethod PlaceReviewProof?
+  proofRef    String?           @unique // one redemption per signed proof / booking claim
+  visitedAt   DateTime?
+  // Month bucket of the visit ("YYYY-MM"). One review per person per visit;
+  // archiving rewrites the key to release the slot (no partial unique index).
+  visitKey    String
+
+  // Moderation
+  status      ReviewStatus @default(PENDING)
+  moderatedBy String?
+  moderatedAt DateTime?
+  flagReason  String?
+
+  helpfulCount Int @default(0)
+  reportCount  Int @default(0)
+
+  // Abuse forensics — hashed, never raw.
+  ipHash        String?
+  userAgentHash String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reports PlaceReviewReport[]
+
+  @@unique([attractionId, authorId, visitKey])
+  @@index([attractionId, status, createdAt(sort: Desc), id])
+  @@index([attractionId, status, rating])
+  @@index([status, createdAt])
+  @@index([authorId, createdAt])
+  @@map("place_reviews")
+}
+
+model PlaceReviewReport {
+  id     String      @id @default(cuid())
+  reviewId String
+  review PlaceReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  reporterUserId String?
+  reporterRole   String  @default("CUSTOMER")
+  reason         String
+  detail         String?
+
+  // TRIAGE: only FAKE + UPHELD removes a review. CONTESTED never does — an
+  // owner/reporter must not be able to grind a rating down by reporting.
+  status         RestaurantReviewReportStatus @default(OPEN)
+  classification RestaurantReviewReportClass?
+  reviewedBy     String?
+  reviewedAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([reviewId, status])
+  @@index([status, createdAt])
+  @@map("place_review_reports")
 }

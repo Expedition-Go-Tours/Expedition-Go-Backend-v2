@@ -213,6 +213,10 @@ exports.detail = catchAsync(async (req, res) => {
         heroImage: place.heroImage,
         tourCount: place.tourCount,
         avgRating: place.avgRating,
+        // The displayed star: our review mean once reviews exist, falling
+        // back to the tour-derived rating until the first review lands.
+        reviewAvgRating: place.reviewAvgRating ?? null,
+        reviewCount: place.reviewCount ?? 0,
         totalBookings: place.totalBookings,
         startingPrice: place.startingPrice,
         tags: computePlaceTags(place, {}),
