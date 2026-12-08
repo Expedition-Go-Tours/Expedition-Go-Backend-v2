@@ -20,6 +20,7 @@ const reviewController = require('../../core/domain/reviewController');
 const { uploadReviewPhotos } = require('../../../middleware/uploadMiddleware');
 const travioGhanaHomepageController = require('./homepageController');
 const placeRoutes = require('../../../routes/placeRoutes');
+const restaurantExternalReviewController = require('../../core/domain/restaurantExternalReviewController');
 const validate = require('../../../middleware/validate');
 const {
   getToursSchema,
@@ -1282,6 +1283,11 @@ router.post('/supplier/bookings/:id/payment-link/regenerate', protect, resolveSu
  *         description: Booking not found
  */
 router.patch('/supplier/bookings/:id/status', protect, resolveSupplier, requireTeamPermission('bookings.manage'), validate(updateBookingStatusSchema), travioGhanaController.updateBookingStatus);
+
+// ================================
+// INTERNAL SYNC ROUTES (machine-to-machine)
+// ================================
+router.post('/internal/restaurant-external-reviews/sync', restaurantExternalReviewController.syncRestaurantExternalReviews);
 
 // ================================
 // ADMIN ROUTES → moved to travioGhanaAdminRoutes.js

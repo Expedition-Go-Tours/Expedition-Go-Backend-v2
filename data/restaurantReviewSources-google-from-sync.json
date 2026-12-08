@@ -1,0 +1,1377 @@
+{
+  "generatedAt": "2026-12-07T10:11:23.822Z",
+  "venues": [
+    {
+      "venueSlug": "chez-marie-aburi",
+      "name": "Chez Marie",
+      "city": "Aburi",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJR8fCYhRx3w8RTAmN07t7wwI",
+      "googlePlaceId": "ChIJR8fCYhRx3w8RTAmN07t7wwI"
+    },
+    {
+      "venueSlug": "peduase-chop-house-aburi",
+      "name": "Peduase Chop House",
+      "city": "Aburi",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJaUiNxLlx3w8RCqkgw7JL5Aw",
+      "googlePlaceId": "ChIJaUiNxLlx3w8RCqkgw7JL5Aw"
+    },
+    {
+      "venueSlug": "wellsettler-aburi",
+      "name": "WellSettler",
+      "city": "Aburi",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJid3iEO1x3w8RhulBXzlRShg",
+      "googlePlaceId": "ChIJid3iEO1x3w8RhulBXzlRShg"
+    },
+    {
+      "venueSlug": "233-jazz-bar-and-grill-accra",
+      "name": "+233 Jazz Bar & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9blaE2Wa3w8RniOtX-cpxbU",
+      "googlePlaceId": "ChIJ9blaE2Wa3w8RniOtX-cpxbU"
+    },
+    {
+      "venueSlug": "18th-lane-restaurant-and-bar-accra",
+      "name": "18th Lane Restaurant & Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJrR-JhHiQ3w8RIdXUnU4CblQ",
+      "googlePlaceId": "ChIJrR-JhHiQ3w8RIdXUnU4CblQ"
+    },
+    {
+      "venueSlug": "22-burgers-and-grills-accra",
+      "name": "22 Burgers & Grills",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLdehpZyF3w8R0yaL4VtZWJQ",
+      "googlePlaceId": "ChIJLdehpZyF3w8R0yaL4VtZWJQ"
+    },
+    {
+      "venueSlug": "805-restaurant-accra",
+      "name": "805 Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ_XWJSw-b3w8RkPulJJd8fH8",
+      "googlePlaceId": "ChIJ_XWJSw-b3w8RkPulJJd8fH8"
+    },
+    {
+      "venueSlug": "88-sports-bar-and-restaurant-accra",
+      "name": "88 Sports bar & restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJG2loDlWb3w8Rn4r9l5xPMlA",
+      "googlePlaceId": "ChIJG2loDlWb3w8Rn4r9l5xPMlA"
+    },
+    {
+      "venueSlug": "957-daiquiri-bar-accra",
+      "name": "957 Daiquiri Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJjdW-OCeb3w8RFcOxXpIent4",
+      "googlePlaceId": "ChIJjdW-OCeb3w8RFcOxXpIent4"
+    },
+    {
+      "venueSlug": "abajo-culture-art-cafe-accra",
+      "name": "Abajo Culture + Art Cafe",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJy_YIIpSQ3w8RYXYWD8uda-M",
+      "googlePlaceId": "ChIJy_YIIpSQ3w8RYXYWD8uda-M"
+    },
+    {
+      "venueSlug": "abol-cafe-ghana-accra",
+      "name": "Abol Cafe Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ_V5k2_6b3w8RGtSwZbVbHgY",
+      "googlePlaceId": "ChIJ_V5k2_6b3w8RGtSwZbVbHgY"
+    },
+    {
+      "venueSlug": "abyssinia-ethiopian-restaurant-accra",
+      "name": "Abyssinia Ethiopian Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJrQM-JJmb3w8RIkvFdMMyhn4",
+      "googlePlaceId": "ChIJrQM-JJmb3w8RIkvFdMMyhn4"
+    },
+    {
+      "venueSlug": "afrik-gardens-dance-bar-and-grill-accra",
+      "name": "Afrik Gardens (dance Bar & Grill)",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJj4eT0CiY3w8R-dxA0ZEYk48",
+      "googlePlaceId": "ChIJj4eT0CiY3w8R-dxA0ZEYk48"
+    },
+    {
+      "venueSlug": "afrikana-beach-house-accra",
+      "name": "Afrikana Beach House",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ2V4TdQCR3w8RBdvphGpjLiY",
+      "googlePlaceId": "ChIJ2V4TdQCR3w8RBdvphGpjLiY"
+    },
+    {
+      "venueSlug": "afrikiko-restaurant-accra",
+      "name": "Afrikiko Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJUe8u1_Sa3w8RFy0oxS2Z82I",
+      "googlePlaceId": "ChIJUe8u1_Sa3w8RFy0oxS2Z82I"
+    },
+    {
+      "venueSlug": "airside-hotel-accra",
+      "name": "Airside Hotel",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0RfCywab3w8RbSkIPqdo_Vk",
+      "googlePlaceId": "ChIJ0RfCywab3w8RbSkIPqdo_Vk"
+    },
+    {
+      "venueSlug": "akwaaba-kitchen-accra",
+      "name": "Akwaaba Kitchen",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJnRYAO_KF3w8R2BNhUKWb0pk",
+      "googlePlaceId": "ChIJnRYAO_KF3w8R2BNhUKWb0pk"
+    },
+    {
+      "venueSlug": "aladdin-turkish-restaurant-accra",
+      "name": "Aladdin Turkish Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWcbtt3-Z3w8RduKEqA8fKC8",
+      "googlePlaceId": "ChIJWcbtt3-Z3w8RduKEqA8fKC8"
+    },
+    {
+      "venueSlug": "albela-indian-restaurant-accra",
+      "name": "Albela Indian Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLwYEa4Ka3w8RmVn8H5JL-aU",
+      "googlePlaceId": "ChIJLwYEa4Ka3w8RmVn8H5JL-aU"
+    },
+    {
+      "venueSlug": "amore-pizza-accra",
+      "name": "Amore Pizza",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJbUvRm1yb3w8RkNSw8unza-o",
+      "googlePlaceId": "ChIJbUvRm1yb3w8RkNSw8unza-o"
+    },
+    {
+      "venueSlug": "ando-s-restaurant-and-grill-accra",
+      "name": "Ando’s Restaurant & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJu5lwaS2d3w8Rtejy82LnUeI",
+      "googlePlaceId": "ChIJu5lwaS2d3w8Rtejy82LnUeI"
+    },
+    {
+      "venueSlug": "anita-s-bar-and-restaurant-accra",
+      "name": "Anita's Bar and Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ1S1WG_GR3w8Rsfr-oqaJ9uw",
+      "googlePlaceId": "ChIJ1S1WG_GR3w8Rsfr-oqaJ9uw"
+    },
+    {
+      "venueSlug": "apna-kitchen-accra",
+      "name": "Apna kitchen",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJHTcedJJnYIgRmd6M4cCNxfo",
+      "googlePlaceId": "ChIJHTcedJJnYIgRmd6M4cCNxfo"
+    },
+    {
+      "venueSlug": "array-accra",
+      "name": "Array",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJIwriTQCb3w8R-_N6Fwb3DrY",
+      "googlePlaceId": "ChIJIwriTQCb3w8R-_N6Fwb3DrY"
+    },
+    {
+      "venueSlug": "asana-bar-and-kitchen-accra",
+      "name": "Asana Bar & Kitchen",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJNTlpD--R3w8RfOQxR7R0KYY",
+      "googlePlaceId": "ChIJNTlpD--R3w8RfOQxR7R0KYY"
+    },
+    {
+      "venueSlug": "asanka-avenue-restaurant-accra",
+      "name": "Asanka Avenue Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJsem2ktKd3w8RpN1I1PpD1k8",
+      "googlePlaceId": "ChIJsem2ktKd3w8RpN1I1PpD1k8"
+    },
+    {
+      "venueSlug": "asanka-local-accra",
+      "name": "Asanka Local",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJS3bOeLuc3w8RXO4BM552qws",
+      "googlePlaceId": "ChIJS3bOeLuc3w8RXO4BM552qws"
+    },
+    {
+      "venueSlug": "asterbee-s-accra",
+      "name": "Asterbee's",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ930vXQC73w8Rujf8Z09QybA",
+      "googlePlaceId": "ChIJ930vXQC73w8Rujf8Z09QybA"
+    },
+    {
+      "venueSlug": "atinka-restaurant-and-bar-accra",
+      "name": "Atinka Restaurant & Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLw9SmLOZ3w8RrCv9LBd2vmI",
+      "googlePlaceId": "ChIJLw9SmLOZ3w8RrCv9LBd2vmI"
+    },
+    {
+      "venueSlug": "atlantic-lobsters-dolphin-ltd-accra",
+      "name": "Atlantic Lobsters Dolphin Ltd",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJP7HvTXiQ3w8RAT69AXlh6Zs",
+      "googlePlaceId": "ChIJP7HvTXiQ3w8RAT69AXlh6Zs"
+    },
+    {
+      "venueSlug": "aura-clubhouse-accra",
+      "name": "Aura Clubhouse",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJb6aRARuF3w8R6IhOthQCfz8",
+      "googlePlaceId": "ChIJb6aRARuF3w8R6IhOthQCfz8"
+    },
+    {
+      "venueSlug": "baguettesub-restaurant-accra",
+      "name": "Baguettesub Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJHQkz9ISd3w8RaIEyREgxm44",
+      "googlePlaceId": "ChIJHQkz9ISd3w8RaIEyREgxm44"
+    },
+    {
+      "venueSlug": "bake-depot-accra",
+      "name": "Bake Depot",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ3VhQa1yZ3w8R_tLM0KCFpIo",
+      "googlePlaceId": "ChIJ3VhQa1yZ3w8R_tLM0KCFpIo"
+    },
+    {
+      "venueSlug": "bakebirds-bakery-accra",
+      "name": "Bakebirds Bakery",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJD4Zr6RKH3w8RAlSgZvJZrIs",
+      "googlePlaceId": "ChIJD4Zr6RKH3w8RAlSgZvJZrIs"
+    },
+    {
+      "venueSlug": "bangkok-thai-restaurant-accra",
+      "name": "Bangkok Thai Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJaXXhJ7Kb3w8Rz8MFE3DtVh4",
+      "googlePlaceId": "ChIJaXXhJ7Kb3w8Rz8MFE3DtVh4"
+    },
+    {
+      "venueSlug": "bantama-avenue-accra",
+      "name": "Bantama Avenue",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZ1nFIKGb3w8R-hSv198lcE0",
+      "googlePlaceId": "ChIJZ1nFIKGb3w8R-hSv198lcE0"
+    },
+    {
+      "venueSlug": "barcelos-accra",
+      "name": "Barcelos",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJf_9XpBOb3w8Rv-hpje2EfPg",
+      "googlePlaceId": "ChIJf_9XpBOb3w8Rv-hpje2EfPg"
+    },
+    {
+      "venueSlug": "belesan-food-court-accra",
+      "name": "Belesan Food Court",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJVWMe2Ued3w8RwsgR6OB4-Hs",
+      "googlePlaceId": "ChIJVWMe2Ued3w8RwsgR6OB4-Hs"
+    },
+    {
+      "venueSlug": "bella-afrik-authentic-italian-restaurant-and-wooden-fire-pizzeria-accra",
+      "name": "Bella Afrik Authentic Italian Restaurant & Wooden Fire Pizzeria",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJNYL6XYib3w8RLi4CPll0ldc",
+      "googlePlaceId": "ChIJNYL6XYib3w8RLi4CPll0ldc"
+    },
+    {
+      "venueSlug": "bella-dolce-vita-accra",
+      "name": "Bella Dolce Vita",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJp75FAQCb3w8Rna-k-On9uA4",
+      "googlePlaceId": "ChIJp75FAQCb3w8Rna-k-On9uA4"
+    },
+    {
+      "venueSlug": "bellazia-foods-accra",
+      "name": "Bellazia foods",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJq9QcAAWF3w8RXRAaoBD9gTI",
+      "googlePlaceId": "ChIJq9QcAAWF3w8RXRAaoBD9gTI"
+    },
+    {
+      "venueSlug": "bhabhi-da-kitchen-accra",
+      "name": "Bhabhi Da Kitchen",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzYmin6Ca3w8R63V57BsHCZ0",
+      "googlePlaceId": "ChIJzYmin6Ca3w8R63V57BsHCZ0"
+    },
+    {
+      "venueSlug": "bistro-22-accra",
+      "name": "Bistro 22",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJlcKCF5ia3w8RRqokAKh4T5U",
+      "googlePlaceId": "ChIJlcKCF5ia3w8RRqokAKh4T5U"
+    },
+    {
+      "venueSlug": "blossom-cafe-gh-accra",
+      "name": "Blossom Cafe Gh",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJVw_pgb-b3w8RZJ-E1VRj7Ws",
+      "googlePlaceId": "ChIJVw_pgb-b3w8RZJ-E1VRj7Ws"
+    },
+    {
+      "venueSlug": "bohemia-lounge-bar-and-grill-accra",
+      "name": "Bohemia Lounge, Bar and Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJQe92rxyb3w8R8d2-5rBE04M",
+      "googlePlaceId": "ChIJQe92rxyb3w8R8d2-5rBE04M"
+    },
+    {
+      "venueSlug": "bourbon-accra",
+      "name": "Bourbon",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJjcIkXVSb3w8RltoCDY2dmPc",
+      "googlePlaceId": "ChIJjcIkXVSb3w8RltoCDY2dmPc"
+    },
+    {
+      "venueSlug": "bourbon-house-cafe-accra",
+      "name": "Bourbon House Cafe",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJjcIkXVSb3w8RltoCDY2dmPc",
+      "googlePlaceId": "ChIJjcIkXVSb3w8RltoCDY2dmPc"
+    },
+    {
+      "venueSlug": "bow-accra",
+      "name": "Bow",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGT1s99-f3w8RgDFqJZAjwDU",
+      "googlePlaceId": "ChIJGT1s99-f3w8RgDFqJZAjwDU"
+    },
+    {
+      "venueSlug": "boxplay-pub-and-grill-accra",
+      "name": "Boxplay Pub & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJI_2_VIGa3w8RgPrl5DnF9Y0",
+      "googlePlaceId": "ChIJI_2_VIGa3w8RgPrl5DnF9Y0"
+    },
+    {
+      "venueSlug": "brasa-restaurant-accra",
+      "name": "Brasa Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJxetDoeWb3w8RBX28ln5MeSU",
+      "googlePlaceId": "ChIJxetDoeWb3w8RBX28ln5MeSU"
+    },
+    {
+      "venueSlug": "breakfast-to-breakfast-ghana-accra",
+      "name": "Breakfast To Breakfast Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ2U8eNM6b3w8Rdo_5Pa0pBF8",
+      "googlePlaceId": "ChIJ2U8eNM6b3w8Rdo_5Pa0pBF8"
+    },
+    {
+      "venueSlug": "burger-king-accra",
+      "name": "Burger King",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvdk1kb-b3w8R-2vONdr5Edg",
+      "googlePlaceId": "ChIJvdk1kb-b3w8R-2vONdr5Edg"
+    },
+    {
+      "venueSlug": "butcher-boyz-steak-house-accra",
+      "name": "Butcher Boyz Steak House",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJFbC_G2Sb3w8RhKBQ4CLVqlg",
+      "googlePlaceId": "ChIJFbC_G2Sb3w8RhKBQ4CLVqlg"
+    },
+    {
+      "venueSlug": "bondai-restaurant-and-bar-accra-32781940",
+      "name": "Bôndai Restaurant & Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJjznYIO6b3w8R2pwrBfqm1pc",
+      "googlePlaceId": "ChIJjznYIO6b3w8R2pwrBfqm1pc"
+    },
+    {
+      "venueSlug": "cafe-chavela-accra",
+      "name": "Cafe Chavela",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJY5hYZe2b3w8Rt1nRdzJJ2Ec",
+      "googlePlaceId": "ChIJY5hYZe2b3w8Rt1nRdzJJ2Ec"
+    },
+    {
+      "venueSlug": "cafe-misha-accra",
+      "name": "Cafe Misha",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJRS7-b1mb3w8RuByILy6bQAo",
+      "googlePlaceId": "ChIJRS7-b1mb3w8RuByILy6bQAo"
+    },
+    {
+      "venueSlug": "cafe-mondo-accra",
+      "name": "Cafe Mondo",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJsfyWZlSb3w8R6k8N4UtsL3Q",
+      "googlePlaceId": "ChIJsfyWZlSb3w8R6k8N4UtsL3Q"
+    },
+    {
+      "venueSlug": "cafe-kwae-accra",
+      "name": "Café Kwae",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJqf0WESKb3w8RRUJSSNAB3ow",
+      "googlePlaceId": "ChIJqf0WESKb3w8RRUJSSNAB3ow"
+    },
+    {
+      "venueSlug": "cakeooo-accra",
+      "name": "Cakeooo",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ_SJ3mVib3w8Rt6RbHzr7xaE",
+      "googlePlaceId": "ChIJ_SJ3mVib3w8Rt6RbHzr7xaE"
+    },
+    {
+      "venueSlug": "capitol-cafe-and-restaurant-accra",
+      "name": "Capitol Cafe & Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJo2UCnL6a3w8RMWWSnmAGtao",
+      "googlePlaceId": "ChIJo2UCnL6a3w8RMWWSnmAGtao"
+    },
+    {
+      "venueSlug": "cayenne-spelz-restaurant-accra",
+      "name": "Cayenne Spelz Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJlewEBCma3w8RExk7ow_nDfA",
+      "googlePlaceId": "ChIJlewEBCma3w8RExk7ow_nDfA"
+    },
+    {
+      "venueSlug": "caza-maza-restaurant-accra",
+      "name": "Caza Maza Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJs4Jl-YOZ3w8RTB0-ipg6Pzw",
+      "googlePlaceId": "ChIJs4Jl-YOZ3w8RTB0-ipg6Pzw"
+    },
+    {
+      "venueSlug": "cello-restaurant-and-bar-accra",
+      "name": "Cello Restaurant And Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJBbm5Xpqb3w8REbtNq-nszFU",
+      "googlePlaceId": "ChIJBbm5Xpqb3w8REbtNq-nszFU"
+    },
+    {
+      "venueSlug": "celsbridge-pub-accra",
+      "name": "Celsbridge Pub",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJrQb-t5-a3w8R0FJ4NiMQWDY",
+      "googlePlaceId": "ChIJrQb-t5-a3w8R0FJ4NiMQWDY"
+    },
+    {
+      "venueSlug": "chapter-one-accra",
+      "name": "Chapter One",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJk4jDqgab3w8RRrpz_JzWqZI",
+      "googlePlaceId": "ChIJk4jDqgab3w8RRrpz_JzWqZI"
+    },
+    {
+      "venueSlug": "chatkhara-lounge-accra",
+      "name": "Chatkhara Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJHzunUBGa3w8Ri-5q8dUz5eE",
+      "googlePlaceId": "ChIJHzunUBGa3w8Ri-5q8dUz5eE"
+    },
+    {
+      "venueSlug": "chez-afrique-accra",
+      "name": "Chez Afrique",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJDf_jwmeb3w8RitFYd8nq2Ww",
+      "googlePlaceId": "ChIJDf_jwmeb3w8RitFYd8nq2Ww"
+    },
+    {
+      "venueSlug": "chez-clariss-mama-africa-accra",
+      "name": "Chez Clariss - Mama Africa",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyzvkooGa3w8RYPDc17RaCuE",
+      "googlePlaceId": "ChIJyzvkooGa3w8RYPDc17RaCuE"
+    },
+    {
+      "venueSlug": "chez-clarisse-accra",
+      "name": "Chez Clarisse",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyzvkooGa3w8RYPDc17RaCuE",
+      "googlePlaceId": "ChIJyzvkooGa3w8RYPDc17RaCuE"
+    },
+    {
+      "venueSlug": "chilli-ji-chinese-and-indian-restaurant-accra",
+      "name": "Chilli ji Chinese and Indian restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvTcASp2a3w8RTylC4kq3NxQ",
+      "googlePlaceId": "ChIJvTcASp2a3w8RTylC4kq3NxQ"
+    },
+    {
+      "venueSlug": "china-house-fast-food-accra",
+      "name": "China House Fast Food",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJlYT-eYSa3w8RxMjRTdD9fOo",
+      "googlePlaceId": "ChIJlYT-eYSa3w8RxMjRTdD9fOo"
+    },
+    {
+      "venueSlug": "chinchilla-sip-and-slush-accra",
+      "name": "Chinchilla Sip & Slush",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJFTVeUeWb3w8Rh8gWlZEtbmU",
+      "googlePlaceId": "ChIJFTVeUeWb3w8Rh8gWlZEtbmU"
+    },
+    {
+      "venueSlug": "chiq-n-grill-haatso-accra",
+      "name": "Chiq' n Grill Haatso",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9ULUbQCd3w8Rj_5Fn7U3xmk",
+      "googlePlaceId": "ChIJ9ULUbQCd3w8Rj_5Fn7U3xmk"
+    },
+    {
+      "venueSlug": "chiq-n-grill-osu-accra",
+      "name": "Chiq'n Grill Osu",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJPT9F6M-b3w8Rtrzm3EkRHto",
+      "googlePlaceId": "ChIJPT9F6M-b3w8Rtrzm3EkRHto"
+    },
+    {
+      "venueSlug": "chix-n-ribs-accra",
+      "name": "Chix-N-Ribs",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyXO4NnmQ3w8RhjF0LXNwBvc",
+      "googlePlaceId": "ChIJyXO4NnmQ3w8RhjF0LXNwBvc"
+    },
+    {
+      "venueSlug": "cho-chop-betta-accra",
+      "name": "Cho - Chop Betta",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9UbQOhib3w8RpmtkNzglHbw",
+      "googlePlaceId": "ChIJ9UbQOhib3w8RpmtkNzglHbw"
+    },
+    {
+      "venueSlug": "chocolate-sarayi-accra",
+      "name": "Chocolate Sarayi",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5fkXAdCb3w8RElCJ_UDfQh8",
+      "googlePlaceId": "ChIJ5fkXAdCb3w8RElCJ_UDfQh8"
+    },
+    {
+      "venueSlug": "chop-express-restaurant-accra",
+      "name": "Chop Express Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJibmD6dOb3w8RCU-8VXL2ugE",
+      "googlePlaceId": "ChIJibmD6dOb3w8RCU-8VXL2ugE"
+    },
+    {
+      "venueSlug": "chop-shawarma-accra",
+      "name": "Chop Shawarma",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJBekagfOb3w8RGeI1FW3eB0s",
+      "googlePlaceId": "ChIJBekagfOb3w8RGeI1FW3eB0s"
+    },
+    {
+      "venueSlug": "chopitaly-accra",
+      "name": "ChopItaly",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJcXwt0BSb3w8RTesZCqOTidI",
+      "googlePlaceId": "ChIJcXwt0BSb3w8RTesZCqOTidI"
+    },
+    {
+      "venueSlug": "chopshop-accra",
+      "name": "Chopshop",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJe9Gplkyb3w8RkFfhTf8UI4o",
+      "googlePlaceId": "ChIJe9Gplkyb3w8RkFfhTf8UI4o"
+    },
+    {
+      "venueSlug": "chubo-restaurant-accra",
+      "name": "Chubo Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJz36hT86b3w8RAU4YzUYoTJ4",
+      "googlePlaceId": "ChIJz36hT86b3w8RAU4YzUYoTJ4"
+    },
+    {
+      "venueSlug": "churchill-lounge-bar-and-restaurant-accra",
+      "name": "Churchill Lounge Bar And Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJy6pu_Lmb3w8RbWWzK2MJLz0",
+      "googlePlaceId": "ChIJy6pu_Lmb3w8RbWWzK2MJLz0"
+    },
+    {
+      "venueSlug": "cilantro-lounge-and-bar-accra",
+      "name": "Cilantro Lounge & Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ64JjAaaD3w8RKoI4lP69fsM",
+      "googlePlaceId": "ChIJ64JjAaaD3w8RKoI4lP69fsM"
+    },
+    {
+      "venueSlug": "citrus-restaurant-and-lounge-accra",
+      "name": "Citrus Restaurant & Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJhWrd21Kb3w8RMsY10UyUkyM",
+      "googlePlaceId": "ChIJhWrd21Kb3w8RMsY10UyUkyM"
+    },
+    {
+      "venueSlug": "city-meals-ghana-accra",
+      "name": "City Meals Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ_xw5lGmj3w8Ruag7oi4UyPI",
+      "googlePlaceId": "ChIJ_xw5lGmj3w8Ruag7oi4UyPI"
+    },
+    {
+      "venueSlug": "cloud9ine-club-accra",
+      "name": "Cloud9ine Club",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "googlePlaceId": "ChIJc6_8HtaR3w8R94uk9O3yjpI"
+    },
+    {
+      "venueSlug": "cloud9ine-restaurant-and-lounge-accra",
+      "name": "Cloud9ine Restaurant & Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "googlePlaceId": "ChIJc6_8HtaR3w8R94uk9O3yjpI"
+    },
+    {
+      "venueSlug": "coco-eats-labone-accra",
+      "name": "CoCo Eats - Labone",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJUwgFFgCb3w8R2A4Mu_xcFqg",
+      "googlePlaceId": "ChIJUwgFFgCb3w8R2A4Mu_xcFqg"
+    },
+    {
+      "venueSlug": "coco-vanilla-accra",
+      "name": "Coco Vanilla",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdeYYRWSD3w8RcRS45IX-CYY",
+      "googlePlaceId": "ChIJdeYYRWSD3w8RcRS45IX-CYY"
+    },
+    {
+      "venueSlug": "cocobytes-chocolate-accra",
+      "name": "Cocobytes Chocolate",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ49L0Ydyb3w8R8lasaj7b_Rs",
+      "googlePlaceId": "ChIJ49L0Ydyb3w8R8lasaj7b_Rs"
+    },
+    {
+      "venueSlug": "country-club-accra",
+      "name": "Country Club",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWSoTKTKD3w8Rck_HO9HK7aM",
+      "googlePlaceId": "ChIJWSoTKTKD3w8Rck_HO9HK7aM"
+    },
+    {
+      "venueSlug": "country-kitchen-accra",
+      "name": "Country Kitchen",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdeTrQIea3w8R4hM5SMewvfc",
+      "googlePlaceId": "ChIJdeTrQIea3w8R4hM5SMewvfc"
+    },
+    {
+      "venueSlug": "cravings-donut-dive-accra",
+      "name": "Cravings Donut Dive",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJT4pxewSF3w8R7eQRMLiRx4g",
+      "googlePlaceId": "ChIJT4pxewSF3w8R7eQRMLiRx4g"
+    },
+    {
+      "venueSlug": "creamy-bakes-accra",
+      "name": "Creamy Bakes",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGc6YRPCb3w8RU4FHV6Y30E8",
+      "googlePlaceId": "ChIJGc6YRPCb3w8RU4FHV6Y30E8"
+    },
+    {
+      "venueSlug": "cuppa-cappuccino-accra",
+      "name": "Cuppa Cappuccino",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJk_G6TQ-b3w8RFg0MNRbQNFY",
+      "googlePlaceId": "ChIJk_G6TQ-b3w8RFg0MNRbQNFY"
+    },
+    {
+      "venueSlug": "cyril-restaurant-grill-bar-accra",
+      "name": "Cyril Restaurant Grill Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJwdUtKACb3w8RRknjVZdQeZM",
+      "googlePlaceId": "ChIJwdUtKACb3w8RRknjVZdQeZM"
+    },
+    {
+      "venueSlug": "d-cafe-accra",
+      "name": "D Cafe",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJIdKKJFOb3w8R-MupCGV3LK4",
+      "googlePlaceId": "ChIJIdKKJFOb3w8R-MupCGV3LK4"
+    },
+    {
+      "venueSlug": "dnr-turkish-restaurant-accra",
+      "name": "DNR Turkish Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJiXmVS1qb3w8RpAM6yPs6zFU",
+      "googlePlaceId": "ChIJiXmVS1qb3w8RpAM6yPs6zFU"
+    },
+    {
+      "venueSlug": "de-keuken-accra",
+      "name": "De Keuken",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWZAJLQCF3w8Ref3Z0neviGc",
+      "googlePlaceId": "ChIJWZAJLQCF3w8Ref3Z0neviGc"
+    },
+    {
+      "venueSlug": "de-lish-restaurant-accra",
+      "name": "De'lish Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEW927mOb3w8RyPLVQhziuoE",
+      "googlePlaceId": "ChIJEW927mOb3w8RyPLVQhziuoE"
+    },
+    {
+      "venueSlug": "deijha-vu-s-jerk-hut-accra",
+      "name": "Deijha Vu's Jerk Hut",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJewTxeKKb3w8R69dC8NY0-AY",
+      "googlePlaceId": "ChIJewTxeKKb3w8R69dC8NY0-AY"
+    },
+    {
+      "venueSlug": "deli-accra",
+      "name": "Deli",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5bNu3IGa3w8RJFFhuPS1MZw",
+      "googlePlaceId": "ChIJ5bNu3IGa3w8RJFFhuPS1MZw"
+    },
+    {
+      "venueSlug": "delicas-quick-restaurant-accra",
+      "name": "Delicas Quick Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJd7bD5miF3w8RF6ynWbNCnDE",
+      "googlePlaceId": "ChIJd7bD5miF3w8RF6ynWbNCnDE"
+    },
+    {
+      "venueSlug": "dimaensa-restaurant-accra",
+      "name": "Dimaensa Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyaYiZ7yb3w8RTyWDWJYxJjo",
+      "googlePlaceId": "ChIJyaYiZ7yb3w8RTyWDWJYxJjo"
+    },
+    {
+      "venueSlug": "dough-man-foods-xcafe-accra",
+      "name": "Dough Man Foods Xcafe",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJn9E8eXeX3w8Rpw8FoldoFwQ",
+      "googlePlaceId": "ChIJn9E8eXeX3w8Rpw8FoldoFwQ"
+    },
+    {
+      "venueSlug": "east-end-bistro-accra",
+      "name": "East End Bistro",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJucIrDTyb3w8R0KcpF3SGySk",
+      "googlePlaceId": "ChIJucIrDTyb3w8R0KcpF3SGySk"
+    },
+    {
+      "venueSlug": "eddys-pizza-accra",
+      "name": "Eddys Pizza",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJh2fCTZ6Z3w8RvuyQ5CjGq_c",
+      "googlePlaceId": "ChIJh2fCTZ6Z3w8RvuyQ5CjGq_c"
+    },
+    {
+      "venueSlug": "eden-bar-ghana-accra",
+      "name": "Eden Bar Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJI7zmMeGb3w8RtTsecYmH39c",
+      "googlePlaceId": "ChIJI7zmMeGb3w8RtTsecYmH39c"
+    },
+    {
+      "venueSlug": "efie-lounge-accra",
+      "name": "Efie Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJTxHpaQCZ3w8RKFvB4Y83au4",
+      "googlePlaceId": "ChIJTxHpaQCZ3w8RKFvB4Y83au4"
+    },
+    {
+      "venueSlug": "el-padrino-lounge-accra",
+      "name": "El Padrino Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJgTWRGJCb3w8RUuUHmsIDvi4",
+      "googlePlaceId": "ChIJgTWRGJCb3w8RUuUHmsIDvi4"
+    },
+    {
+      "venueSlug": "eleanor-s-bar-and-restaurant-accra",
+      "name": "Eleanor's Bar and Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJgeJxskKd3w8RALZS3OzEX40",
+      "googlePlaceId": "ChIJgeJxskKd3w8RALZS3OzEX40"
+    },
+    {
+      "venueSlug": "eliza-s-restaurant-and-bar-accra",
+      "name": "Eliza's Restaurant & Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJybFwP6Wb3w8RsLF6zL4KeDM",
+      "googlePlaceId": "ChIJybFwP6Wb3w8RsLF6zL4KeDM"
+    },
+    {
+      "venueSlug": "escapade-accra",
+      "name": "Escapade",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJAel67aqb3w8RyPpORDIJjuk",
+      "googlePlaceId": "ChIJAel67aqb3w8RyPpORDIJjuk"
+    },
+    {
+      "venueSlug": "essi-s-eatery-accra",
+      "name": "Essi's Eatery",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJV-orO_eb3w8Rbt5A2F5Kf0c",
+      "googlePlaceId": "ChIJV-orO_eb3w8Rbt5A2F5Kf0c"
+    },
+    {
+      "venueSlug": "fatty-accra",
+      "name": "FATTY",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJE1OgZD-d3w8R-3HydBKPlNg",
+      "googlePlaceId": "ChIJE1OgZD-d3w8R-3HydBKPlNg"
+    },
+    {
+      "venueSlug": "famous-famiglia-accra",
+      "name": "Famous Famiglia",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6XOSwfqb3w8R8in7k9bzucs",
+      "googlePlaceId": "ChIJ6XOSwfqb3w8R8in7k9bzucs"
+    },
+    {
+      "venueSlug": "favourite-restaurant-accra",
+      "name": "Favourite Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJuzC0OoGa3w8RwU6Quimgtxc",
+      "googlePlaceId": "ChIJuzC0OoGa3w8RwU6Quimgtxc"
+    },
+    {
+      "venueSlug": "fika-teahouse-accra",
+      "name": "Fika Teahouse",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJtbK6YvOb3w8R1hSbreNLPfs",
+      "googlePlaceId": "ChIJtbK6YvOb3w8R1hSbreNLPfs"
+    },
+    {
+      "venueSlug": "fine-things-bakeshop-accra",
+      "name": "Fine Things Bakeshop",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "googlePlaceId": "ChIJ7yljsnqa3w8RlXvcnJ1qzXU"
+    },
+    {
+      "venueSlug": "fine-things-patisserie-accra",
+      "name": "Fine Things Patisserie",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "googlePlaceId": "ChIJ7yljsnqa3w8RlXvcnJ1qzXU"
+    },
+    {
+      "venueSlug": "firebird-chicken-accra",
+      "name": "Firebird Chicken",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJBUCoTBab3w8RL7yxFzIK8jk",
+      "googlePlaceId": "ChIJBUCoTBab3w8RL7yxFzIK8jk"
+    },
+    {
+      "venueSlug": "flicks-n-licks-accra",
+      "name": "Flicks N Licks",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzyVJcgAp3w8ROl4T-AkYjCs",
+      "googlePlaceId": "ChIJzyVJcgAp3w8ROl4T-AkYjCs"
+    },
+    {
+      "venueSlug": "food-plaza-bar-and-restaurant-accra",
+      "name": "Food Plaza Bar & Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJw1rtKHWR3w8Rf4l-_2eG1kQ",
+      "googlePlaceId": "ChIJw1rtKHWR3w8Rf4l-_2eG1kQ"
+    },
+    {
+      "venueSlug": "food-yard-restaurant-accra",
+      "name": "Food Yard Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJQcD1mV2f3w8RDvOukQE0dgw",
+      "googlePlaceId": "ChIJQcD1mV2f3w8RDvOukQE0dgw"
+    },
+    {
+      "venueSlug": "fork-and-belly-accra",
+      "name": "Fork & Belly",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ59hd96-b3w8R877_Nke_tuY",
+      "googlePlaceId": "ChIJ59hd96-b3w8R877_Nke_tuY"
+    },
+    {
+      "venueSlug": "frankie-s-foods-and-rooms-accra",
+      "name": "Frankie's Foods and Rooms",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJY3qyrXiQ3w8RyAZ1M-8TeC4",
+      "googlePlaceId": "ChIJY3qyrXiQ3w8RyAZ1M-8TeC4"
+    },
+    {
+      "venueSlug": "froyo-r-us-accra",
+      "name": "Froyo 'R' Us",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ3W26RR6E3w8RoFsghjphwS4",
+      "googlePlaceId": "ChIJ3W26RR6E3w8RoFsghjphwS4"
+    },
+    {
+      "venueSlug": "frozen-cabana-accra",
+      "name": "Frozen Cabana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJn6ATEdWF3w8RsrfMAmtaYA8",
+      "googlePlaceId": "ChIJn6ATEdWF3w8RsrfMAmtaYA8"
+    },
+    {
+      "venueSlug": "full-option-lounge-accra",
+      "name": "Full Option Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB4Ng7Bqd3w8RHFkws4xHWvo",
+      "googlePlaceId": "ChIJB4Ng7Bqd3w8RHFkws4xHWvo"
+    },
+    {
+      "venueSlug": "ghastro-accra",
+      "name": "GHastro",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ4Q753s6b3w8RTlhvYgMcjyc",
+      "googlePlaceId": "ChIJ4Q753s6b3w8RTlhvYgMcjyc"
+    },
+    {
+      "venueSlug": "gaia-organics-cafe-and-retail-accra",
+      "name": "Gaia Organics Cafe And Retail",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0cBrvwKb3w8RDCy4gJ7-ZlQ",
+      "googlePlaceId": "ChIJ0cBrvwKb3w8RDCy4gJ7-ZlQ"
+    },
+    {
+      "venueSlug": "gelatos-sandri-ltd-the-italian-ice-cream-accra",
+      "name": "Gelatos Sandri ltd - The Italian Ice Cream",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJnYqHOU-b3w8RsO1HNJ6W6yg",
+      "googlePlaceId": "ChIJnYqHOU-b3w8RsO1HNJ6W6yg"
+    },
+    {
+      "venueSlug": "georgies-cocktail-bar-and-grill-accra",
+      "name": "Georgies Cocktail Bar & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0SOomd2b3w8RcjXtYdSq_48",
+      "googlePlaceId": "ChIJ0SOomd2b3w8RcjXtYdSq_48"
+    },
+    {
+      "venueSlug": "ghanaian-local-dishes-accra",
+      "name": "Ghanaian Local Dishes",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6bdpbBqa3w8R5hJEHD6-dqI",
+      "googlePlaceId": "ChIJ6bdpbBqa3w8R5hJEHD6-dqI"
+    },
+    {
+      "venueSlug": "giraffe-island-accra",
+      "name": "Giraffe Island",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEUJQfZ6b3w8RC2PYKq6LidI",
+      "googlePlaceId": "ChIJEUJQfZ6b3w8RC2PYKq6LidI"
+    },
+    {
+      "venueSlug": "go-city-cycle-share-and-tour-accra",
+      "name": "Go City Cycle Share And Tour",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJT8Fa8C2R3w8RcpEubCrRI2k",
+      "googlePlaceId": "ChIJT8Fa8C2R3w8RcpEubCrRI2k"
+    },
+    {
+      "venueSlug": "gold-coast-kenkey-accra",
+      "name": "Gold Coast Kenkey",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9SGvD7KZ3w8RkSd4wcaSFFk",
+      "googlePlaceId": "ChIJ9SGvD7KZ3w8RkSd4wcaSFFk"
+    },
+    {
+      "venueSlug": "grace-thai-house-accra",
+      "name": "Grace Thai House",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJU9PBLqyE3w8R9N1DsmfRUq0",
+      "googlePlaceId": "ChIJU9PBLqyE3w8R9N1DsmfRUq0"
+    },
+    {
+      "venueSlug": "grand-cafe-casamora-accra",
+      "name": "Grand Café Casamora",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJraMqj0SD3w8Ra_kEiZovGBQ",
+      "googlePlaceId": "ChIJraMqj0SD3w8Ra_kEiZovGBQ"
+    },
+    {
+      "venueSlug": "green-eats-accra",
+      "name": "Green Eats",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJTQMc0MmQ3w8R0mGesUIBGsg",
+      "googlePlaceId": "ChIJTQMc0MmQ3w8R0mGesUIBGsg"
+    },
+    {
+      "venueSlug": "green-is-better-ghana-accra",
+      "name": "Green Is Better Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJxwos7qed3w8RHn25-WzCRdc",
+      "googlePlaceId": "ChIJxwos7qed3w8RHn25-WzCRdc"
+    },
+    {
+      "venueSlug": "gustavs-and-pizzarella-accra",
+      "name": "Gustavs and Pizzarella",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvbA-7F-c3w8Rysd6j1RKMLA",
+      "googlePlaceId": "ChIJvbA-7F-c3w8Rysd6j1RKMLA"
+    },
+    {
+      "venueSlug": "h-street-cafe-and-grill-accra",
+      "name": "H-Street Cafe & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGyMOwT-c3w8RM4ARZWreb4Q",
+      "googlePlaceId": "ChIJGyMOwT-c3w8RM4ARZWreb4Q"
+    },
+    {
+      "venueSlug": "healthy-krush-accra",
+      "name": "Healthy Krush",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJcbMZuoGb3w8RteYNnlbaFjg",
+      "googlePlaceId": "ChIJcbMZuoGb3w8RteYNnlbaFjg"
+    },
+    {
+      "venueSlug": "hibiscus-restaurant-accra",
+      "name": "Hibiscus Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLUEMz8Kb3w8RfZE40uWxkVI",
+      "googlePlaceId": "ChIJLUEMz8Kb3w8RfZE40uWxkVI"
+    },
+    {
+      "venueSlug": "hole-19-gastronomie-accra",
+      "name": "Hole 19 Gastronomie",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5ULPfvOb3w8RLBP98v-pbJw",
+      "googlePlaceId": "ChIJ5ULPfvOb3w8RLBP98v-pbJw"
+    },
+    {
+      "venueSlug": "homeaway-restaurant-accra",
+      "name": "Homeaway Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ4brZqjCD3w8RuJHdRYDXt3U",
+      "googlePlaceId": "ChIJ4brZqjCD3w8RuJHdRYDXt3U"
+    },
+    {
+      "venueSlug": "homemade-by-gene-accra",
+      "name": "Homemade by Gene",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJCxI2c7eb3w8RNBvKtBxuvdY",
+      "googlePlaceId": "ChIJCxI2c7eb3w8RNBvKtBxuvdY"
+    },
+    {
+      "venueSlug": "honest-chef-accra",
+      "name": "Honest Chef",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJJacOjPqZ3w8RGRugrN_S22Q",
+      "googlePlaceId": "ChIJJacOjPqZ3w8RGRugrN_S22Q"
+    },
+    {
+      "venueSlug": "hoo-gah-accra",
+      "name": "Hoo-gah",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLde-vTSX3w8RbsBFf79T9yE",
+      "googlePlaceId": "ChIJLde-vTSX3w8RbsBFf79T9yE"
+    },
+    {
+      "venueSlug": "hotdog-avenue-accra",
+      "name": "Hotdog Avenue",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJNQrZGAKF3w8RFLCR95YBk_A",
+      "googlePlaceId": "ChIJNQrZGAKF3w8RFLCR95YBk_A"
+    },
+    {
+      "venueSlug": "ilona-accra",
+      "name": "Ilona",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "googlePlaceId": "ChIJzfy81zyb3w8RqwXEcuaYvvk"
+    },
+    {
+      "venueSlug": "ilona-restaurant-and-bar-accra",
+      "name": "Ilona Restaurant And Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "googlePlaceId": "ChIJzfy81zyb3w8RqwXEcuaYvvk"
+    },
+    {
+      "venueSlug": "imperial-peking-accra",
+      "name": "Imperial Peking",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB5bz5oyA3w8RRdkCIIUId1Q",
+      "googlePlaceId": "ChIJB5bz5oyA3w8RRdkCIIUId1Q"
+    },
+    {
+      "venueSlug": "indian-restaurant-nirvana-inn-accra-accra",
+      "name": "Indian Restaurant Nirvana Inn Accra",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJQ3fJvG2b3w8RXrImQdTx6rw",
+      "googlePlaceId": "ChIJQ3fJvG2b3w8RXrImQdTx6rw"
+    },
+    {
+      "venueSlug": "indulge-accra-accra",
+      "name": "Indulge Accra",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJF133__ab3w8RQjUKUJdLPSY",
+      "googlePlaceId": "ChIJF133__ab3w8RQjUKUJdLPSY"
+    },
+    {
+      "venueSlug": "inspire-olives-restaurant-accra",
+      "name": "Inspire Olives Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJoXTVkiuF3w8RcG0fFjUVwqQ",
+      "googlePlaceId": "ChIJoXTVkiuF3w8RcG0fFjUVwqQ"
+    },
+    {
+      "venueSlug": "jaadi-foods-accra",
+      "name": "Jaadi Foods",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJo0dwC_2d3w8RIy7FkyyUqTM",
+      "googlePlaceId": "ChIJo0dwC_2d3w8RIy7FkyyUqTM"
+    },
+    {
+      "venueSlug": "jamrock-restaurant-and-grill-accra",
+      "name": "JamRock Restaurant & Grill",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJY4q-Vk2b3w8RD-tK0lCfqUM",
+      "googlePlaceId": "ChIJY4q-Vk2b3w8RD-tK0lCfqUM"
+    },
+    {
+      "venueSlug": "jamestown-coffee-company-accra",
+      "name": "Jamestown Coffee Company",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ19pSwJSR3w8RBhon24CAAVM",
+      "googlePlaceId": "ChIJ19pSwJSR3w8RBhon24CAAVM"
+    },
+    {
+      "venueSlug": "jams-juice-and-salad-bar-accra",
+      "name": "Jams Juice And Salad Bar",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ73uC8MWb3w8R0YKbua5K7G0",
+      "googlePlaceId": "ChIJ73uC8MWb3w8R0YKbua5K7G0"
+    },
+    {
+      "venueSlug": "jenny-s-restaurant-accra",
+      "name": "Jenny's Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJJY8Jfie93w8RydT0lMOQfoE",
+      "googlePlaceId": "ChIJJY8Jfie93w8RydT0lMOQfoE"
+    },
+    {
+      "venueSlug": "jerk-harbour-accra",
+      "name": "Jerk Harbour",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJa-v1Srqb3w8R3dZlhlt7HQE",
+      "googlePlaceId": "ChIJa-v1Srqb3w8R3dZlhlt7HQE"
+    },
+    {
+      "venueSlug": "jerks-and-carbs-restaurant-accra",
+      "name": "Jerks and Carbs Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJX3KpCIGR3w8RPqKpFnQDyvQ",
+      "googlePlaceId": "ChIJX3KpCIGR3w8RPqKpFnQDyvQ"
+    },
+    {
+      "venueSlug": "just-chicken-rotisserie-chicken-0-24-accra",
+      "name": "Just Chicken - Rotisserie Chicken 0-24",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJMTqx56l33w8R20zLm03sUN0",
+      "googlePlaceId": "ChIJMTqx56l33w8R20zLm03sUN0"
+    },
+    {
+      "venueSlug": "just-chicken-adenta-accra",
+      "name": "Just Chicken Adenta",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJMTqx56l33w8R20zLm03sUN0",
+      "googlePlaceId": "ChIJMTqx56l33w8R20zLm03sUN0"
+    },
+    {
+      "venueSlug": "just-chill-bar-and-restaurant-accra",
+      "name": "Just Chill Bar & Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzX-7DPub3w8RbPXiQ5r5qbc",
+      "googlePlaceId": "ChIJzX-7DPub3w8RbPXiQ5r5qbc"
+    },
+    {
+      "venueSlug": "just-in-5-eats-accra",
+      "name": "Just-in-5 Eats",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJh577OgCH3w8R0Lh-OL74dJc",
+      "googlePlaceId": "ChIJh577OgCH3w8R0Lh-OL74dJc"
+    },
+    {
+      "venueSlug": "kanzo-restaurant-accra",
+      "name": "KANZO Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJz8MGnuqZ3w8RRoEc-hSCpLI",
+      "googlePlaceId": "ChIJz8MGnuqZ3w8RRoEc-hSCpLI"
+    },
+    {
+      "venueSlug": "kfc-accra",
+      "name": "KFC",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6YjVEIKa3w8RK6kd-LxyE-o",
+      "googlePlaceId": "ChIJ6YjVEIKa3w8RK6kd-LxyE-o"
+    },
+    {
+      "venueSlug": "kani-lounge-accra",
+      "name": "Kani Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJt8EBC4Gb3w8RL11-GvyQX_E",
+      "googlePlaceId": "ChIJt8EBC4Gb3w8RL11-GvyQX_E"
+    },
+    {
+      "venueSlug": "kanvas-restaurant-accra",
+      "name": "Kanvas Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5_oqiEaR3w8R0HM0GmDwaNg",
+      "googlePlaceId": "ChIJ5_oqiEaR3w8R0HM0GmDwaNg"
+    },
+    {
+      "venueSlug": "kata-garden-bistro-ghana-accra",
+      "name": "Kata Garden Bistro, Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJw30kDACb3w8Rim9V5EGap04",
+      "googlePlaceId": "ChIJw30kDACb3w8Rim9V5EGap04"
+    },
+    {
+      "venueSlug": "kfk-foods-accra-accra",
+      "name": "Kfk Foods Accra",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJhT81rZ2R3w8Rl8AraO7mctQ",
+      "googlePlaceId": "ChIJhT81rZ2R3w8Rl8AraO7mctQ"
+    },
+    {
+      "venueSlug": "kikibees-restaurant-accra",
+      "name": "Kikibees Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0SROIvSf3w8R5l7SlJ_yFW0",
+      "googlePlaceId": "ChIJ0SROIvSf3w8R5l7SlJ_yFW0"
+    },
+    {
+      "venueSlug": "kishitei-accra",
+      "name": "Kishitei",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJp1DyN-qb3w8RHZYmaCR6x20",
+      "googlePlaceId": "ChIJp1DyN-qb3w8RHZYmaCR6x20"
+    },
+    {
+      "venueSlug": "koffee-lounge-accra",
+      "name": "Koffee Lounge",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ-8uQFFab3w8RSymrAWah-Fc",
+      "googlePlaceId": "ChIJ-8uQFFab3w8RSymrAWah-Fc"
+    },
+    {
+      "venueSlug": "kuku-s-nest-accra",
+      "name": "Kuku's Nest",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ57l70YuZ3w8RPCSPSVsR-JU",
+      "googlePlaceId": "ChIJ57l70YuZ3w8RPCSPSVsR-JU"
+    },
+    {
+      "venueSlug": "kukun-accra",
+      "name": "Kukun",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvTVJanSQ3w8Rd1frVI947wQ",
+      "googlePlaceId": "ChIJvTVJanSQ3w8Rd1frVI947wQ"
+    },
+    {
+      "venueSlug": "kumasamba-la-bamba-accra",
+      "name": "Kumasamba La Bamba",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWYGDr3KQ3w8Rjb2VDKsjW0Y",
+      "googlePlaceId": "ChIJWYGDr3KQ3w8Rjb2VDKsjW0Y"
+    },
+    {
+      "venueSlug": "kozo-accra",
+      "name": "Kōzo",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJe0oTDY6b3w8R9G1gww1eBtU",
+      "googlePlaceId": "ChIJe0oTDY6b3w8R9G1gww1eBtU"
+    },
+    {
+      "venueSlug": "la-borracha-accra",
+      "name": "La Borracha",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvV3oGV2b3w8R1d8U9aadx7E",
+      "googlePlaceId": "ChIJvV3oGV2b3w8R1d8U9aadx7E"
+    },
+    {
+      "venueSlug": "la-boul-accra-accra",
+      "name": "La Boul'accra",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJha9lSOib3w8RKLwCx7H_R_A",
+      "googlePlaceId": "ChIJha9lSOib3w8RKLwCx7H_R_A"
+    },
+    {
+      "venueSlug": "la-brasa-accra",
+      "name": "La Brasa",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJq2fczH-d3w8RIM2FYJWhzWU",
+      "googlePlaceId": "ChIJq2fczH-d3w8RIM2FYJWhzWU"
+    },
+    {
+      "venueSlug": "la-casa-bar-and-bistro-accra",
+      "name": "La Casa Bar & Bistro",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJC46bhy6F3w8R43CGGeMCv0w",
+      "googlePlaceId": "ChIJC46bhy6F3w8R43CGGeMCv0w"
+    },
+    {
+      "venueSlug": "la-chaumiere-accra",
+      "name": "La Chaumiere",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdTDrSRCb3w8RarENnJjL3hg",
+      "googlePlaceId": "ChIJdTDrSRCb3w8RarENnJjL3hg"
+    },
+    {
+      "venueSlug": "la-cocina-mexicana-accra",
+      "name": "La Cocina Mexicana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "googlePlaceId": "ChIJZ51Qdd-b3w8RCPz0n9dcG-c"
+    },
+    {
+      "venueSlug": "la-cocina-mexicana-ghana-accra",
+      "name": "La Cocina Mexicana Ghana",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "googlePlaceId": "ChIJZ51Qdd-b3w8RCPz0n9dcG-c"
+    },
+    {
+      "venueSlug": "la-galette-accra",
+      "name": "La Galette",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB2HpfbqE3w8R8x1vazQIOPY",
+      "googlePlaceId": "ChIJB2HpfbqE3w8R8x1vazQIOPY"
+    },
+    {
+      "venueSlug": "labone-coffee-shop-accra",
+      "name": "Labone Coffee Shop",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJf_1DDaKa3w8RPLepBIR1w_I",
+      "googlePlaceId": "ChIJf_1DDaKa3w8RPLepBIR1w_I"
+    },
+    {
+      "venueSlug": "ladl-patisserie-accra",
+      "name": "Ladl Patisserie",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEz7aq7Ca3w8RGUO5QxjN3tw",
+      "googlePlaceId": "ChIJEz7aq7Ca3w8RGUO5QxjN3tw"
+    },
+    {
+      "venueSlug": "lagoon-bar-pizzeria-accra",
+      "name": "Lagoon Bar Pizzeria",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/place/?q=place_id:ChIJSfsH37qF3w8ROkZEXqRZA1Q",
+      "googlePlaceId": "ChIJSfsH37qF3w8ROkZEXqRZA1Q"
+    },
+    {
+      "venueSlug": "the-buka-restaurant-accra",
+      "name": "The Buka Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=The+Buka+Restaurant+Osu+Accra",
+      "googlePlaceId": null
+    },
+    {
+      "venueSlug": "skybar-25-accra",
+      "name": "Skybar 25",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Sky+Bar+25+Restaurant+Accra",
+      "googlePlaceId": null
+    },
+    {
+      "venueSlug": "azmera-restaurant-accra",
+      "name": "Azmera Restaurant",
+      "city": "Accra",
+      "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=Azmera+Restaurant+Accra",
+      "googlePlaceId": null
+    }
+  ]
+}

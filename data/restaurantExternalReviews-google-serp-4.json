@@ -1,0 +1,309 @@
+{
+  "generatedAt": "2026-12-07T09:58:03.957Z",
+  "source": "GOOGLE",
+  "via": "serpapi-google-maps",
+  "products": [],
+  "unmatched": [
+    {
+      "venueSlug": "kalamazo-restaurant-aburi",
+      "name": "Kalamazo Restaurant",
+      "city": "Aburi",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "11-11-beach-club-accra",
+      "name": "11:11 Beach Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:11 11 Beach Resort"
+    },
+    {
+      "venueSlug": "2927-pub-accra",
+      "name": "2927 Pub",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "2927-pub-and-restaurant-accra",
+      "name": "2927 Pub & Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "355labone-accra",
+      "name": "355Labone",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "957-daiquiri-cafe-accra",
+      "name": "957 Daiquiri Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "anabel-s-restuarant-alisa-hotel-accra",
+      "name": "Anabel's Restuarant Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "annie-s-divine-bakeries-accra",
+      "name": "Annie's Divine Bakeries",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "atlantic-restaurant-alisa-hotel-accra",
+      "name": "Atlantic Restaurant - Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "au-grand-ecuyer-accra",
+      "name": "Au Grand Ecuyer",
+      "city": "Accra",
+      "reason": "low-score:0.5:Au Grand Écuyer"
+    },
+    {
+      "venueSlug": "backyard-food-stop-accra",
+      "name": "BACKYARD Food Stop.",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "backpass-restaurant-accra",
+      "name": "Backpass Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "badu-lounge-accra",
+      "name": "Badu Lounge",
+      "city": "Accra",
+      "reason": "low-score:0.5:B Lounge"
+    },
+    {
+      "venueSlug": "baguette-sub-restaurant-accra",
+      "name": "Baguette Sub Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bella-sun-club-accra",
+      "name": "Bella Sun Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:Bella Afrikana Beach Club"
+    },
+    {
+      "venueSlug": "bistroparadise-accra",
+      "name": "BistroParadise",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bloombar-accra",
+      "name": "BloomBar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bondai-restaurant-and-bar-accra",
+      "name": "Bondai Restaurant & Bar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bosphorus-accra-accra",
+      "name": "Bosphorus Accra",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "brunch-bites-and-x1f1ec-and-x1f1ed-accra",
+      "name": "Brunch Bites &#x1f1ec;&#x1f1ed;",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "canoe-beach-sushi-and-grill-bar-accra",
+      "name": "Canoe Beach Sushi & Grill Bar",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "captain-yaw-accra",
+      "name": "Captain Yaw",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cedars-restaurant-accra",
+      "name": "Cedars Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cherleyan-s-coffeeshop-accra",
+      "name": "Cherleyan's Coffeeshop",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Coffeehouse"
+    },
+    {
+      "venueSlug": "cherleyan-s-restaurant-accra",
+      "name": "Cherleyan's Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Bar and Restaurant"
+    },
+    {
+      "venueSlug": "chicken-express-accra",
+      "name": "Chicken Express",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "chrismaison-restaurant-accra",
+      "name": "Chrismaison Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "creation-art-cafe-accra",
+      "name": "Creation Art Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "crossover-bar-and-restaurant-accra",
+      "name": "Crossover Bar and Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dessert-boutique-accra",
+      "name": "Dessert Boutique",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "di-ma-ensa-accra",
+      "name": "Di Ma Ensa",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dstrkt24-accra",
+      "name": "Dstrkt24",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "elilly-sns-restaurant-accra",
+      "name": "Elilly SNS restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "envy-accra",
+      "name": "Envy",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "fahason-restaurant-accra",
+      "name": "Fahason Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Kōzo Restaurant"
+    },
+    {
+      "venueSlug": "fat-fish-accra",
+      "name": "Fat Fish",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "filli-b-s-garden-grill-accra",
+      "name": "Filli B's Garden Grill",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "foodonwheelsgh-accra",
+      "name": "Foodonwheelsgh",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "frankies-street-shawarma-accra",
+      "name": "Frankies Street Shawarma",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "free2eat-restaurant-and-soup-kitchen-accra",
+      "name": "Free2eat Restaurant & Soup Kitchen",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "g-s-plaza-accra",
+      "name": "G.S Plaza",
+      "city": "Accra",
+      "reason": "low-score:0.5:GS Plaza Hotel"
+    },
+    {
+      "venueSlug": "galekpeme-s-pub-and-restaurant-accra",
+      "name": "Galekpeme's Pub And Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:No. X Restaurant & Lounge"
+    },
+    {
+      "venueSlug": "geppetto-gelato-dall-italia-accra",
+      "name": "Geppetto Gelato Dall'italia",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "ghana-man-bakery-accra",
+      "name": "Ghana Man Bakery",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "gladys-market-accra",
+      "name": "Gladys' Market",
+      "city": "Accra",
+      "reason": "low-score:0.5:Glady’s Market"
+    },
+    {
+      "venueSlug": "grace-tast-food-accra",
+      "name": "Grace Tast Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "grace-taste-food-accra",
+      "name": "Grace Taste Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "heritage-indian-restaurant-accra",
+      "name": "Heritage Indian Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "island-afro-caribbean-restaurant-accra",
+      "name": "Island Afro Caribbean Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "jamsjuice-accra",
+      "name": "Jamsjuice",
+      "city": "Accra",
+      "reason": "no-match"
+    }
+  ],
+  "failures": []
+}

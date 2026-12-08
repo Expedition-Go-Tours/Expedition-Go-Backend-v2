@@ -1,0 +1,1041 @@
+{
+  "generatedAt": "2026-12-07T09:55:26.556Z",
+  "source": "GOOGLE",
+  "via": "serpapi-google-maps",
+  "products": [
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kani-lounge-accra",
+      "venueId": "cmwuxm8ng01bitqt7jqpy4l3l",
+      "productId": "ChIJt8EBC4Gb3w8RL11-GvyQX_E",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJt8EBC4Gb3w8RL11-GvyQX_E",
+      "rating": 4.5,
+      "reviewCount": 46
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kanvas-restaurant-accra",
+      "venueId": "cmwuxm8ni01bltqt735wlamf8",
+      "productId": "ChIJ5_oqiEaR3w8R0HM0GmDwaNg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5_oqiEaR3w8R0HM0GmDwaNg",
+      "rating": 4.3,
+      "reviewCount": 124
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kata-garden-bistro-ghana-accra",
+      "venueId": "cmwuxm8nq01bytqt7ys3o8s9w",
+      "productId": "ChIJw30kDACb3w8Rim9V5EGap04",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJw30kDACb3w8Rim9V5EGap04",
+      "rating": 4.1,
+      "reviewCount": 481
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kfk-foods-accra-accra",
+      "venueId": "cmwuxm8o501cotqt7q7hih655",
+      "productId": "ChIJhT81rZ2R3w8Rl8AraO7mctQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJhT81rZ2R3w8Rl8AraO7mctQ",
+      "rating": 2.5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kikibees-restaurant-accra",
+      "venueId": "cmwuxm8oa01cwtqt7hbanh9rv",
+      "productId": "ChIJ0SROIvSf3w8R5l7SlJ_yFW0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0SROIvSf3w8R5l7SlJ_yFW0",
+      "rating": 4.1,
+      "reviewCount": 69
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kishitei-accra",
+      "venueId": "cmwuxm8oh01d6tqt7km68oihi",
+      "productId": "ChIJp1DyN-qb3w8RHZYmaCR6x20",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJp1DyN-qb3w8RHZYmaCR6x20",
+      "rating": 4.7,
+      "reviewCount": 131
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "koffee-lounge-accra",
+      "venueId": "cmwuxm8oq01dktqt7xiibspg0",
+      "productId": "ChIJ-8uQFFab3w8RSymrAWah-Fc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ-8uQFFab3w8RSymrAWah-Fc",
+      "rating": 4.1,
+      "reviewCount": 963
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kuku-s-nest-accra",
+      "venueId": "cmwuxm8pq01eutqt700vn3ec0",
+      "productId": "ChIJ57l70YuZ3w8RPCSPSVsR-JU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ57l70YuZ3w8RPCSPSVsR-JU",
+      "rating": 3.6,
+      "reviewCount": 141
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kukun-accra",
+      "venueId": "cmwuxm8pt01eztqt7qfkw2i3g",
+      "productId": "ChIJvTVJanSQ3w8Rd1frVI947wQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvTVJanSQ3w8Rd1frVI947wQ",
+      "rating": 4.4,
+      "reviewCount": 885
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kumasamba-la-bamba-accra",
+      "venueId": "cmwuxm8pw01f4tqt7m8fzoxxq",
+      "productId": "ChIJWYGDr3KQ3w8Rjb2VDKsjW0Y",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWYGDr3KQ3w8Rjb2VDKsjW0Y",
+      "rating": 4,
+      "reviewCount": 726
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kozo-accra",
+      "venueId": "cmwuxm8pj01ejtqt7lz7t5rma",
+      "productId": "ChIJe0oTDY6b3w8R9G1gww1eBtU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJe0oTDY6b3w8R9G1gww1eBtU",
+      "rating": 4.4,
+      "reviewCount": 970
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-borracha-accra",
+      "venueId": "cmwuxm8q201fetqt7tuv1yq32",
+      "productId": "ChIJvV3oGV2b3w8R1d8U9aadx7E",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvV3oGV2b3w8R1d8U9aadx7E",
+      "rating": 4.3,
+      "reviewCount": 618
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-boul-accra-accra",
+      "venueId": "cmwuxm8q501fjtqt7ytf2hm11",
+      "productId": "ChIJha9lSOib3w8RKLwCx7H_R_A",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJha9lSOib3w8RKLwCx7H_R_A",
+      "rating": 4,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-brasa-accra",
+      "venueId": "cmwuxm8q901fotqt7j6sesqvv",
+      "productId": "ChIJq2fczH-d3w8RIM2FYJWhzWU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJq2fczH-d3w8RIM2FYJWhzWU",
+      "rating": 4.2,
+      "reviewCount": 129
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-casa-bar-and-bistro-accra",
+      "venueId": "cmwuxm8qb01fttqt7gwiy3lvl",
+      "productId": "ChIJC46bhy6F3w8R43CGGeMCv0w",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJC46bhy6F3w8R43CGGeMCv0w",
+      "rating": 4.7,
+      "reviewCount": 142
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-chaumiere-accra",
+      "venueId": "cmwuxm8qf01fytqt7qhgxll5j",
+      "productId": "ChIJdTDrSRCb3w8RarENnJjL3hg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdTDrSRCb3w8RarENnJjL3hg",
+      "rating": 4.5,
+      "reviewCount": 772
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-cocina-mexicana-accra",
+      "venueId": "cmwuxm8qi01g3tqt7jfj7hn4o",
+      "productId": "ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "rating": 4.2,
+      "reviewCount": 465
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-cocina-mexicana-ghana-accra",
+      "venueId": "cmwuxm8qj01g6tqt78ohtpjhz",
+      "productId": "ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJZ51Qdd-b3w8RCPz0n9dcG-c",
+      "rating": 4.2,
+      "reviewCount": 465
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "la-galette-accra",
+      "venueId": "cmwuxm8qq01ggtqt7d7sonyne",
+      "productId": "ChIJB2HpfbqE3w8R8x1vazQIOPY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB2HpfbqE3w8R8x1vazQIOPY",
+      "rating": 4.2,
+      "reviewCount": 573
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "labone-coffee-shop-accra",
+      "venueId": "cmwuxm8r201h0tqt75cwkqzpt",
+      "productId": "ChIJf_1DDaKa3w8RPLepBIR1w_I",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJf_1DDaKa3w8RPLepBIR1w_I",
+      "rating": 4.2,
+      "reviewCount": 1039
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "ladl-patisserie-accra",
+      "venueId": "cmwuxm8r601h5tqt7upmvk3wm",
+      "productId": "ChIJEz7aq7Ca3w8RGUO5QxjN3tw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEz7aq7Ca3w8RGUO5QxjN3tw",
+      "rating": 4.3,
+      "reviewCount": 40
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "lagoon-bar-pizzeria-accra",
+      "venueId": "cmwuxm8r801h8tqt70p5n4ulk",
+      "productId": "ChIJSfsH37qF3w8ROkZEXqRZA1Q",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJSfsH37qF3w8ROkZEXqRZA1Q",
+      "rating": 4.5,
+      "reviewCount": 30
+    }
+  ],
+  "unmatched": [
+    {
+      "venueSlug": "kalamazo-restaurant-aburi",
+      "name": "Kalamazo Restaurant",
+      "city": "Aburi",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "11-11-beach-club-accra",
+      "name": "11:11 Beach Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:11 11 Beach Resort"
+    },
+    {
+      "venueSlug": "2927-pub-accra",
+      "name": "2927 Pub",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "2927-pub-and-restaurant-accra",
+      "name": "2927 Pub & Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "355labone-accra",
+      "name": "355Labone",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "957-daiquiri-cafe-accra",
+      "name": "957 Daiquiri Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "anabel-s-restuarant-alisa-hotel-accra",
+      "name": "Anabel's Restuarant Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "annie-s-divine-bakeries-accra",
+      "name": "Annie's Divine Bakeries",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "atlantic-restaurant-alisa-hotel-accra",
+      "name": "Atlantic Restaurant - Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "au-grand-ecuyer-accra",
+      "name": "Au Grand Ecuyer",
+      "city": "Accra",
+      "reason": "low-score:0.5:Au Grand Écuyer"
+    },
+    {
+      "venueSlug": "backyard-food-stop-accra",
+      "name": "BACKYARD Food Stop.",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "backpass-restaurant-accra",
+      "name": "Backpass Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "badu-lounge-accra",
+      "name": "Badu Lounge",
+      "city": "Accra",
+      "reason": "low-score:0.5:B Lounge"
+    },
+    {
+      "venueSlug": "baguette-sub-restaurant-accra",
+      "name": "Baguette Sub Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bella-sun-club-accra",
+      "name": "Bella Sun Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:Bella Afrikana Beach Club"
+    },
+    {
+      "venueSlug": "bistroparadise-accra",
+      "name": "BistroParadise",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bloombar-accra",
+      "name": "BloomBar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bondai-restaurant-and-bar-accra",
+      "name": "Bondai Restaurant & Bar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bosphorus-accra-accra",
+      "name": "Bosphorus Accra",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "brunch-bites-and-x1f1ec-and-x1f1ed-accra",
+      "name": "Brunch Bites &#x1f1ec;&#x1f1ed;",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "canoe-beach-sushi-and-grill-bar-accra",
+      "name": "Canoe Beach Sushi & Grill Bar",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "captain-yaw-accra",
+      "name": "Captain Yaw",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cedars-restaurant-accra",
+      "name": "Cedars Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cherleyan-s-coffeeshop-accra",
+      "name": "Cherleyan's Coffeeshop",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Coffeehouse"
+    },
+    {
+      "venueSlug": "cherleyan-s-restaurant-accra",
+      "name": "Cherleyan's Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Bar and Restaurant"
+    },
+    {
+      "venueSlug": "chicken-express-accra",
+      "name": "Chicken Express",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "chrismaison-restaurant-accra",
+      "name": "Chrismaison Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "creation-art-cafe-accra",
+      "name": "Creation Art Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "crossover-bar-and-restaurant-accra",
+      "name": "Crossover Bar and Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dessert-boutique-accra",
+      "name": "Dessert Boutique",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "di-ma-ensa-accra",
+      "name": "Di Ma Ensa",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dstrkt24-accra",
+      "name": "Dstrkt24",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "elilly-sns-restaurant-accra",
+      "name": "Elilly SNS restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "envy-accra",
+      "name": "Envy",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "fahason-restaurant-accra",
+      "name": "Fahason Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Kōzo Restaurant"
+    },
+    {
+      "venueSlug": "fat-fish-accra",
+      "name": "Fat Fish",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "filli-b-s-garden-grill-accra",
+      "name": "Filli B's Garden Grill",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "foodonwheelsgh-accra",
+      "name": "Foodonwheelsgh",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "frankies-street-shawarma-accra",
+      "name": "Frankies Street Shawarma",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "free2eat-restaurant-and-soup-kitchen-accra",
+      "name": "Free2eat Restaurant & Soup Kitchen",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "g-s-plaza-accra",
+      "name": "G.S Plaza",
+      "city": "Accra",
+      "reason": "low-score:0.5:GS Plaza Hotel"
+    },
+    {
+      "venueSlug": "galekpeme-s-pub-and-restaurant-accra",
+      "name": "Galekpeme's Pub And Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:No. X Restaurant & Lounge"
+    },
+    {
+      "venueSlug": "geppetto-gelato-dall-italia-accra",
+      "name": "Geppetto Gelato Dall'italia",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "ghana-man-bakery-accra",
+      "name": "Ghana Man Bakery",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "gladys-market-accra",
+      "name": "Gladys' Market",
+      "city": "Accra",
+      "reason": "low-score:0.5:Glady’s Market"
+    },
+    {
+      "venueSlug": "grace-tast-food-accra",
+      "name": "Grace Tast Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "grace-taste-food-accra",
+      "name": "Grace Taste Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "heritage-indian-restaurant-accra",
+      "name": "Heritage Indian Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "island-afro-caribbean-restaurant-accra",
+      "name": "Island Afro Caribbean Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "jamsjuice-accra",
+      "name": "Jamsjuice",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "jokers-accra",
+      "name": "Jokers",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "juicy-fresh-bar-accra",
+      "name": "Juicy Fresh Bar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "kalabash-restaurant-accra",
+      "name": "Kalabash Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:THE KALABASH TAKEAWAY RESTAURANT"
+    },
+    {
+      "venueSlug": "kents-cup-accra",
+      "name": "Kents Cup",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "kixs-accra",
+      "name": "Kixs",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "koh-i-noor-accra",
+      "name": "Koh-I-Noor",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "krunchy-creme-accra",
+      "name": "Krunchy Creme",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "lunchasdinner-accra",
+      "name": "LUNCHasDINNER",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "la-piazza-accra",
+      "name": "La Piazza",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "la-tawala-accra",
+      "name": "La Tawala",
+      "city": "Accra",
+      "reason": "low-score:0.5:Tawala Beach"
+    }
+  ],
+  "failures": [
+    {
+      "venueSlug": "lake-volta-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has run out of searches.\"\n}"
+    },
+    {
+      "venueSlug": "lasu-lo-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lasu-lo-gh-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-gourmand-restaurant-chez-mimie-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-magellan-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-must-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-pavillon-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-petit-jardin-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "le-petit-jardin-ghana-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lebanon-mountain-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lelou-kitchen-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "level-up-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "little-paris-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "living-room-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lobster-and-more-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "local-vibes-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lome-vivina-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "lou-s-cuisine-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "maachi-desserts-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "madam-butterfly-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "maestro-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mahorgany-health-foods-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "makosa-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mama-cuisine-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mandarin-chinese-restaurant-accra-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mango-and-wheat-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mangrove-executive-lounge-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mari-nate-restaurant-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "marise-cuisine-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "marwako-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mayford-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mazera-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "miami-lounge-restaurants-and-sports-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "milkbox-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "moka-s-resto-cafe-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mr-caresfood-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mr-chai-thai-food-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mr-riddim-afro-caribbean-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "mukaase-101-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "myweku-gardens-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "n8tive-food-and-beverage-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nectar-cafe-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nekter-lounge-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nellz-kitchen-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nguni-bar-and-grill-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nigerian-kitchen-accra-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nima-chow-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nima-chow-airport-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ninano-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nkwa-dua-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nkwa-dua-vegan-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "no-x-restaurant-and-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "noble-house-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "noble-house-restaurant-east-legon-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "noble-house-restaurant-tesano-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nordsee-beach-resort-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "north-ridge-cafe-and-bistro-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nourishlab-smoothy-s-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nox-grill-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nsuomnam-seafood-and-fish-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "nyo-nyo-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oasis-lounge-and-bistro-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oceano-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ola-s-pizza-and-shawarma-grill-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oliver-twist-shack-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ondem-fast-food-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "one-corner-beer-garden-and-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oneness-jamaican-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "orangery-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oriental-patisserie-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oriental-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "osekan-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "osteria-michelangelo-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "oven-and-kitchen-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ozzies-beach-palace-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "palace-chinese-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "palm-court-kitchen-and-pub-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "palm-moments-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "paloma-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pan-and-cook-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pantita-thai-restaurant-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "papa-s-choice-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "papa-s-pizza-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "paparazzi-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "papaye-s-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "papillon-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "park-view-cafe-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pat-s-vegetarian-and-health-food-centre-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pearl-chinese-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pebble-s-cafe-and-diner-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pedi-anawi-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pera-lounge-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "perfect-touch-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "philipo-bbq-and-grills-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "philipo-s-tilapia-joint-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "picasso-restaurant-and-bar-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pinkberry-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pinocchio-gelato-italiano-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pizza-hut-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pizzaman-chickenman-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "play-club-ghana-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "polo-beach-club-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "poloclub-restaurant-and-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pomona-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "pork-office-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "prime-bar-and-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "quattro-lounge-and-bar-accra-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "quick-byt-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "raisn-s-foods-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ramies-pub-and-lounge-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "raps-and-rolls-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "ras-hotspot-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "red-red-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "regal-chinese-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "rehab-beach-club-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "relish-foods-restaurant-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "rice-xpress-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    },
+    {
+      "venueSlug": "rina-s-accra",
+      "reason": "SerpApi 429: {\n  \"error\": \"Your account has been throttled. You are exceeding 250 searches per hour. Please upgrade your plan, spread out your searches, or contact support.\"\n}"
+    }
+  ]
+}

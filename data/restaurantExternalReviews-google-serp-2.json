@@ -1,0 +1,1201 @@
+{
+  "generatedAt": "2026-12-07T09:53:42.240Z",
+  "source": "GOOGLE",
+  "via": "serpapi-google-maps",
+  "products": [
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chix-n-ribs-accra",
+      "venueId": "cmwuxm84v00jrtqt7c6w2qwit",
+      "productId": "ChIJyXO4NnmQ3w8RhjF0LXNwBvc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyXO4NnmQ3w8RhjF0LXNwBvc",
+      "rating": 4,
+      "reviewCount": 235
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cho-chop-betta-accra",
+      "venueId": "cmwuxm84y00jwtqt7h4gl669a",
+      "productId": "ChIJ9UbQOhib3w8RpmtkNzglHbw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9UbQOhib3w8RpmtkNzglHbw",
+      "rating": 5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chocolate-sarayi-accra",
+      "venueId": "cmwuxm85200k1tqt7k66mvjoc",
+      "productId": "ChIJ5fkXAdCb3w8RElCJ_UDfQh8",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5fkXAdCb3w8RElCJ_UDfQh8",
+      "rating": 4.5,
+      "reviewCount": 1180
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chop-express-restaurant-accra",
+      "venueId": "cmwuxm85600k6tqt7a3w44snu",
+      "productId": "ChIJibmD6dOb3w8RCU-8VXL2ugE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJibmD6dOb3w8RCU-8VXL2ugE",
+      "rating": 5,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chop-shawarma-accra",
+      "venueId": "cmwuxm85800k9tqt7th1ovk2t",
+      "productId": "ChIJBekagfOb3w8RGeI1FW3eB0s",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJBekagfOb3w8RGeI1FW3eB0s",
+      "rating": 4.8,
+      "reviewCount": 32
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chopitaly-accra",
+      "venueId": "cmwuxm85a00kctqt7gcggl58t",
+      "productId": "ChIJcXwt0BSb3w8RTesZCqOTidI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJcXwt0BSb3w8RTesZCqOTidI",
+      "rating": 4.1,
+      "reviewCount": 52
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chopshop-accra",
+      "venueId": "cmwuxm85c00khtqt75l2pn66c",
+      "productId": "ChIJe9Gplkyb3w8RkFfhTf8UI4o",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJe9Gplkyb3w8RkFfhTf8UI4o",
+      "rating": 3.9,
+      "reviewCount": 172
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "chubo-restaurant-accra",
+      "venueId": "cmwuxm85n00kwtqt7mje9ed5p",
+      "productId": "ChIJz36hT86b3w8RAU4YzUYoTJ4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJz36hT86b3w8RAU4YzUYoTJ4",
+      "rating": 4.6,
+      "reviewCount": 94
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "churchill-lounge-bar-and-restaurant-accra",
+      "venueId": "cmwuxm85u00l6tqt7umybyfk2",
+      "productId": "ChIJy6pu_Lmb3w8RbWWzK2MJLz0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJy6pu_Lmb3w8RbWWzK2MJLz0",
+      "rating": 4.8,
+      "reviewCount": 127
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cilantro-lounge-and-bar-accra",
+      "venueId": "cmwuxm85w00l9tqt79izm1j7t",
+      "productId": "ChIJ64JjAaaD3w8RKoI4lP69fsM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ64JjAaaD3w8RKoI4lP69fsM",
+      "rating": 4.9,
+      "reviewCount": 28
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "citrus-restaurant-and-lounge-accra",
+      "venueId": "cmwuxm85y00lctqt76bz1x546",
+      "productId": "ChIJhWrd21Kb3w8RMsY10UyUkyM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJhWrd21Kb3w8RMsY10UyUkyM",
+      "rating": 4.3,
+      "reviewCount": 988
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "city-meals-ghana-accra",
+      "venueId": "cmwuxm86300lktqt7w1f5i6ie",
+      "productId": "ChIJ_xw5lGmj3w8Ruag7oi4UyPI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ_xw5lGmj3w8Ruag7oi4UyPI",
+      "rating": 4.9,
+      "reviewCount": 78
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cloud9ine-club-accra",
+      "venueId": "cmwuxm86b00lxtqt7b9r6wvdb",
+      "productId": "ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "rating": 4.2,
+      "reviewCount": 173
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cloud9ine-restaurant-and-lounge-accra",
+      "venueId": "cmwuxm86d00m0tqt70erf4tpc",
+      "productId": "ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJc6_8HtaR3w8R94uk9O3yjpI",
+      "rating": 4.2,
+      "reviewCount": 173
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "coco-eats-labone-accra",
+      "venueId": "cmwuxm86m00metqt79abagzjk",
+      "productId": "ChIJUwgFFgCb3w8R2A4Mu_xcFqg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJUwgFFgCb3w8R2A4Mu_xcFqg",
+      "rating": 4.5,
+      "reviewCount": 368
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "coco-vanilla-accra",
+      "venueId": "cmwuxm86p00mjtqt7r816ud92",
+      "productId": "ChIJdeYYRWSD3w8RcRS45IX-CYY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdeYYRWSD3w8RcRS45IX-CYY",
+      "rating": 4.3,
+      "reviewCount": 2368
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cocobytes-chocolate-accra",
+      "venueId": "cmwuxm86u00mttqt7bowv0lrg",
+      "productId": "ChIJ49L0Ydyb3w8R8lasaj7b_Rs",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ49L0Ydyb3w8R8lasaj7b_Rs",
+      "rating": 4.8,
+      "reviewCount": 32
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "country-club-accra",
+      "venueId": "cmwuxm87700nctqt71d1ccgkl",
+      "productId": "ChIJWSoTKTKD3w8Rck_HO9HK7aM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWSoTKTKD3w8Rck_HO9HK7aM",
+      "rating": 4.7,
+      "reviewCount": 206
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "country-kitchen-accra",
+      "venueId": "cmwuxm87a00nhtqt7gwmzedtd",
+      "productId": "ChIJdeTrQIea3w8R4hM5SMewvfc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJdeTrQIea3w8R4hM5SMewvfc",
+      "rating": 4,
+      "reviewCount": 687
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cravings-donut-dive-accra",
+      "venueId": "cmwuxm87m00nztqt7wck6ik0q",
+      "productId": "ChIJT4pxewSF3w8R7eQRMLiRx4g",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJT4pxewSF3w8R7eQRMLiRx4g",
+      "rating": 5,
+      "reviewCount": 3
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "creamy-bakes-accra",
+      "venueId": "cmwuxm87r00o7tqt7zn98z1ez",
+      "productId": "ChIJGc6YRPCb3w8RU4FHV6Y30E8",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGc6YRPCb3w8RU4FHV6Y30E8",
+      "rating": 4.4,
+      "reviewCount": 106
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cuppa-cappuccino-accra",
+      "venueId": "cmwuxm88300ostqt7dta6ywu7",
+      "productId": "ChIJk_G6TQ-b3w8RFg0MNRbQNFY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJk_G6TQ-b3w8RFg0MNRbQNFY",
+      "rating": 4.3,
+      "reviewCount": 975
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "cyril-restaurant-grill-bar-accra",
+      "venueId": "cmwuxm88600oxtqt7obxtt8qj",
+      "productId": "ChIJwdUtKACb3w8RRknjVZdQeZM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJwdUtKACb3w8RRknjVZdQeZM",
+      "rating": 5,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "d-cafe-accra",
+      "venueId": "cmwuxm88a00p2tqt7v684b327",
+      "productId": "ChIJIdKKJFOb3w8R-MupCGV3LK4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJIdKKJFOb3w8R-MupCGV3LK4",
+      "rating": 4.4,
+      "reviewCount": 408
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "dnr-turkish-restaurant-accra",
+      "venueId": "cmwuxm8ah00rrtqt7sufvjf9a",
+      "productId": "ChIJiXmVS1qb3w8RpAM6yPs6zFU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJiXmVS1qb3w8RpAM6yPs6zFU",
+      "rating": 4.4,
+      "reviewCount": 1350
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "de-keuken-accra",
+      "venueId": "cmwuxm89h00q7tqt7lpunprxi",
+      "productId": "ChIJWZAJLQCF3w8Ref3Z0neviGc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJWZAJLQCF3w8Ref3Z0neviGc",
+      "rating": 4.6,
+      "reviewCount": 86
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "de-lish-restaurant-accra",
+      "venueId": "cmwuxm89k00qctqt7duabapo4",
+      "productId": "ChIJEW927mOb3w8RyPLVQhziuoE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEW927mOb3w8RyPLVQhziuoE",
+      "rating": 4.2,
+      "reviewCount": 935
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "deijha-vu-s-jerk-hut-accra",
+      "venueId": "cmwuxm89p00qktqt735jnx7vc",
+      "productId": "ChIJewTxeKKb3w8R69dC8NY0-AY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJewTxeKKb3w8R69dC8NY0-AY",
+      "rating": 4.9,
+      "reviewCount": 31
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "deli-accra",
+      "venueId": "cmwuxm89w00qutqt74re07cmh",
+      "productId": "ChIJ5bNu3IGa3w8RJFFhuPS1MZw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5bNu3IGa3w8RJFFhuPS1MZw",
+      "rating": 4,
+      "reviewCount": 147
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "delicas-quick-restaurant-accra",
+      "venueId": "cmwuxm89z00qztqt7y1wcl7wf",
+      "productId": "ChIJd7bD5miF3w8RF6ynWbNCnDE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJd7bD5miF3w8RF6ynWbNCnDE",
+      "rating": 5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "dimaensa-restaurant-accra",
+      "venueId": "cmwuxm8a500r8tqt7ru9yzobq",
+      "productId": "ChIJyaYiZ7yb3w8RTyWDWJYxJjo",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJyaYiZ7yb3w8RTyWDWJYxJjo",
+      "rating": 4.2,
+      "reviewCount": 2720
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "dough-man-foods-xcafe-accra",
+      "venueId": "cmwuxm8am00rztqt761k7d3c3",
+      "productId": "ChIJn9E8eXeX3w8Rpw8FoldoFwQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJn9E8eXeX3w8Rpw8FoldoFwQ",
+      "rating": 4.2,
+      "reviewCount": 98
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "east-end-bistro-accra",
+      "venueId": "cmwuxm8av00sftqt7arb08vf7",
+      "productId": "ChIJucIrDTyb3w8R0KcpF3SGySk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJucIrDTyb3w8R0KcpF3SGySk",
+      "rating": 4.3,
+      "reviewCount": 519
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "eddys-pizza-accra",
+      "venueId": "cmwuxm8b100sptqt7pzc7yh6s",
+      "productId": "ChIJh2fCTZ6Z3w8RvuyQ5CjGq_c",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJh2fCTZ6Z3w8RvuyQ5CjGq_c",
+      "rating": 5,
+      "reviewCount": 6
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "eden-bar-ghana-accra",
+      "venueId": "cmwuxm8b400sutqt76rxyatam",
+      "productId": "ChIJI7zmMeGb3w8RtTsecYmH39c",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJI7zmMeGb3w8RtTsecYmH39c",
+      "rating": 4.6,
+      "reviewCount": 29
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "efie-lounge-accra",
+      "venueId": "cmwuxm8b700sztqt7432qd99k",
+      "productId": "ChIJTxHpaQCZ3w8RKFvB4Y83au4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJTxHpaQCZ3w8RKFvB4Y83au4",
+      "rating": 4.6,
+      "reviewCount": 47
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "el-padrino-lounge-accra",
+      "venueId": "cmwuxm8bf00tctqt7xt8ynpbx",
+      "productId": "ChIJgTWRGJCb3w8RUuUHmsIDvi4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJgTWRGJCb3w8RUuUHmsIDvi4",
+      "rating": 4.6,
+      "reviewCount": 434
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "eleanor-s-bar-and-restaurant-accra",
+      "venueId": "cmwuxm8bj00thtqt714l7ac5b",
+      "productId": "ChIJgeJxskKd3w8RALZS3OzEX40",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJgeJxskKd3w8RALZS3OzEX40",
+      "rating": 4.3,
+      "reviewCount": 330
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "eliza-s-restaurant-and-bar-accra",
+      "venueId": "cmwuxm8br00tutqt7686gbobd",
+      "productId": "ChIJybFwP6Wb3w8RsLF6zL4KeDM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJybFwP6Wb3w8RsLF6zL4KeDM",
+      "rating": 4.3,
+      "reviewCount": 212
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "escapade-accra",
+      "venueId": "cmwuxm8c500uitqt79o3izdih",
+      "productId": "ChIJAel67aqb3w8RyPpORDIJjuk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJAel67aqb3w8RyPpORDIJjuk",
+      "rating": 4.3,
+      "reviewCount": 9
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "essi-s-eatery-accra",
+      "venueId": "cmwuxm8c900untqt7r3zpsiqu",
+      "productId": "ChIJV-orO_eb3w8Rbt5A2F5Kf0c",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJV-orO_eb3w8Rbt5A2F5Kf0c",
+      "rating": 4.8,
+      "reviewCount": 65
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "fatty-accra",
+      "venueId": "cmwuxm8cv00vltqt75grkmh59",
+      "productId": "ChIJE1OgZD-d3w8R-3HydBKPlNg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJE1OgZD-d3w8R-3HydBKPlNg",
+      "rating": 4,
+      "reviewCount": 226
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "famous-famiglia-accra",
+      "venueId": "cmwuxm8cp00vdtqt71ag1zznc",
+      "productId": "ChIJ6XOSwfqb3w8R8in7k9bzucs",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6XOSwfqb3w8R8in7k9bzucs",
+      "rating": 3.8,
+      "reviewCount": 12
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "favourite-restaurant-accra",
+      "venueId": "cmwuxm8cz00vttqt7331k6dkm",
+      "productId": "ChIJuzC0OoGa3w8RwU6Quimgtxc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJuzC0OoGa3w8RwU6Quimgtxc",
+      "rating": 4.3,
+      "reviewCount": 21
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "fika-teahouse-accra",
+      "venueId": "cmwuxm8d400w1tqt7ztpslu96",
+      "productId": "ChIJtbK6YvOb3w8R1hSbreNLPfs",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJtbK6YvOb3w8R1hSbreNLPfs",
+      "rating": 4.4,
+      "reviewCount": 250
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "fine-things-bakeshop-accra",
+      "venueId": "cmwuxm8db00w9tqt7ufkj1sfr",
+      "productId": "ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "rating": 4.1,
+      "reviewCount": 428
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "fine-things-patisserie-accra",
+      "venueId": "cmwuxm8dd00wetqt7yr0aykj5",
+      "productId": "ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ7yljsnqa3w8RlXvcnJ1qzXU",
+      "rating": 4.1,
+      "reviewCount": 428
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "firebird-chicken-accra",
+      "venueId": "cmwuxm8dh00wjtqt79xt9yy7z",
+      "productId": "ChIJBUCoTBab3w8RL7yxFzIK8jk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJBUCoTBab3w8RL7yxFzIK8jk",
+      "rating": 4.5,
+      "reviewCount": 88
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "flicks-n-licks-accra",
+      "venueId": "cmwuxm8dn00wrtqt7d0l39e7k",
+      "productId": "ChIJzyVJcgAp3w8ROl4T-AkYjCs",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzyVJcgAp3w8ROl4T-AkYjCs",
+      "rating": 4.7,
+      "reviewCount": 3
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "food-plaza-bar-and-restaurant-accra",
+      "venueId": "cmwuxm8dv00x4tqt7buq4unw0",
+      "productId": "ChIJw1rtKHWR3w8Rf4l-_2eG1kQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJw1rtKHWR3w8Rf4l-_2eG1kQ",
+      "rating": 3.7,
+      "reviewCount": 3
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "food-yard-restaurant-accra",
+      "venueId": "cmwuxm8dz00xatqt7lzeovfjh",
+      "productId": "ChIJQcD1mV2f3w8RDvOukQE0dgw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJQcD1mV2f3w8RDvOukQE0dgw",
+      "rating": 4.2,
+      "reviewCount": 495
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "fork-and-belly-accra",
+      "venueId": "cmwuxm8e400xgtqt7zocp7lst",
+      "productId": "ChIJ59hd96-b3w8R877_Nke_tuY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ59hd96-b3w8R877_Nke_tuY",
+      "rating": 4.1,
+      "reviewCount": 202
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "frankie-s-foods-and-rooms-accra",
+      "venueId": "cmwuxm8e900xotqt7tbvlg5oc",
+      "productId": "ChIJY3qyrXiQ3w8RyAZ1M-8TeC4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJY3qyrXiQ3w8RyAZ1M-8TeC4",
+      "rating": 4.2,
+      "reviewCount": 3680
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "froyo-r-us-accra",
+      "venueId": "cmwuxm8ez00y9tqt733c8rbrb",
+      "productId": "ChIJ3W26RR6E3w8RoFsghjphwS4",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ3W26RR6E3w8RoFsghjphwS4",
+      "rating": 4.5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "frozen-cabana-accra",
+      "venueId": "cmwuxm8f100yctqt7m86zy7ak",
+      "productId": "ChIJn6ATEdWF3w8RsrfMAmtaYA8",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJn6ATEdWF3w8RsrfMAmtaYA8",
+      "rating": 4.5,
+      "reviewCount": 200
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "full-option-lounge-accra",
+      "venueId": "cmwuxm8f400yftqt7icngr3qd",
+      "productId": "ChIJB4Ng7Bqd3w8RHFkws4xHWvo",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB4Ng7Bqd3w8RHFkws4xHWvo",
+      "rating": 4.4,
+      "reviewCount": 129
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "ghastro-accra",
+      "venueId": "cmwuxm8g700zutqt7sr2mx21y",
+      "productId": "ChIJ4Q753s6b3w8RTlhvYgMcjyc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ4Q753s6b3w8RTlhvYgMcjyc",
+      "rating": 4.5,
+      "reviewCount": 129
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "gaia-organics-cafe-and-retail-accra",
+      "venueId": "cmwuxm8fd00yqtqt7fv1upc3w",
+      "productId": "ChIJ0cBrvwKb3w8RDCy4gJ7-ZlQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0cBrvwKb3w8RDCy4gJ7-ZlQ",
+      "rating": 4.8,
+      "reviewCount": 72
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "gelatos-sandri-ltd-the-italian-ice-cream-accra",
+      "venueId": "cmwuxm8fn00z0tqt7xgjmd808",
+      "productId": "ChIJnYqHOU-b3w8RsO1HNJ6W6yg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJnYqHOU-b3w8RsO1HNJ6W6yg",
+      "rating": 4.4,
+      "reviewCount": 80
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "georgies-cocktail-bar-and-grill-accra",
+      "venueId": "cmwuxm8fx00zgtqt7rkncppfg",
+      "productId": "ChIJ0SOomd2b3w8RcjXtYdSq_48",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ0SOomd2b3w8RcjXtYdSq_48",
+      "rating": 5,
+      "reviewCount": 3
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "ghanaian-local-dishes-accra",
+      "venueId": "cmwuxm8g500zrtqt7egg8rhf1",
+      "productId": "ChIJ6bdpbBqa3w8R5hJEHD6-dqI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6bdpbBqa3w8R5hJEHD6-dqI",
+      "rating": 3.6,
+      "reviewCount": 9
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "giraffe-island-accra",
+      "venueId": "cmwuxm8gf0107tqt7p19ampmy",
+      "productId": "ChIJEUJQfZ6b3w8RC2PYKq6LidI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJEUJQfZ6b3w8RC2PYKq6LidI",
+      "rating": 4.1,
+      "reviewCount": 29
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "go-city-cycle-share-and-tour-accra",
+      "venueId": "cmwuxm8gn010ktqt77j7ujn7o",
+      "productId": "ChIJT8Fa8C2R3w8RcpEubCrRI2k",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJT8Fa8C2R3w8RcpEubCrRI2k",
+      "rating": 4.8,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "gold-coast-kenkey-accra",
+      "venueId": "cmwuxm8gq010ptqt78lga2tcp",
+      "productId": "ChIJ9SGvD7KZ3w8RkSd4wcaSFFk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ9SGvD7KZ3w8RkSd4wcaSFFk",
+      "rating": 1.5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "grace-thai-house-accra",
+      "venueId": "cmwuxm8hb011ntqt7393cckhd",
+      "productId": "ChIJU9PBLqyE3w8R9N1DsmfRUq0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJU9PBLqyE3w8R9N1DsmfRUq0",
+      "rating": 4.3,
+      "reviewCount": 514
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "grand-cafe-casamora-accra",
+      "venueId": "cmwuxm8hi011xtqt7pxpivl7j",
+      "productId": "ChIJraMqj0SD3w8Ra_kEiZovGBQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJraMqj0SD3w8Ra_kEiZovGBQ",
+      "rating": 4,
+      "reviewCount": 47
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "green-eats-accra",
+      "venueId": "cmwuxm8hj0120tqt7oe8zg75b",
+      "productId": "ChIJTQMc0MmQ3w8R0mGesUIBGsg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJTQMc0MmQ3w8R0mGesUIBGsg",
+      "rating": 4.3,
+      "reviewCount": 226
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "green-is-better-ghana-accra",
+      "venueId": "cmwuxm8hq012atqt7t8dq8daq",
+      "productId": "ChIJxwos7qed3w8RHn25-WzCRdc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJxwos7qed3w8RHn25-WzCRdc",
+      "rating": 4.8,
+      "reviewCount": 22
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "gustavs-and-pizzarella-accra",
+      "venueId": "cmwuxm8i2012stqt7m6t7z0cg",
+      "productId": "ChIJvbA-7F-c3w8Rysd6j1RKMLA",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJvbA-7F-c3w8Rysd6j1RKMLA",
+      "rating": 3.6,
+      "reviewCount": 378
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "h-street-cafe-and-grill-accra",
+      "venueId": "cmwuxm8ia0133tqt7i0hoo82t",
+      "productId": "ChIJGyMOwT-c3w8RM4ARZWreb4Q",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJGyMOwT-c3w8RM4ARZWreb4Q",
+      "rating": 3.8,
+      "reviewCount": 66
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "healthy-krush-accra",
+      "venueId": "cmwuxm8iu0143tqt7615w34gp",
+      "productId": "ChIJcbMZuoGb3w8RteYNnlbaFjg",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJcbMZuoGb3w8RteYNnlbaFjg",
+      "rating": 4.7,
+      "reviewCount": 239
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "hibiscus-restaurant-accra",
+      "venueId": "cmwuxm8iz014btqt7a9duig5b",
+      "productId": "ChIJLUEMz8Kb3w8RfZE40uWxkVI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLUEMz8Kb3w8RfZE40uWxkVI",
+      "rating": 4.4,
+      "reviewCount": 398
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "hole-19-gastronomie-accra",
+      "venueId": "cmwuxm8j6014ltqt74vern73p",
+      "productId": "ChIJ5ULPfvOb3w8RLBP98v-pbJw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ5ULPfvOb3w8RLBP98v-pbJw",
+      "rating": 4.6,
+      "reviewCount": 18
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "homeaway-restaurant-accra",
+      "venueId": "cmwuxm8j8014qtqt72sc65cg7",
+      "productId": "ChIJ4brZqjCD3w8RuJHdRYDXt3U",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ4brZqjCD3w8RuJHdRYDXt3U",
+      "rating": 4.8,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "homemade-by-gene-accra",
+      "venueId": "cmwuxm8jb014ttqt7dl1h01tt",
+      "productId": "ChIJCxI2c7eb3w8RNBvKtBxuvdY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJCxI2c7eb3w8RNBvKtBxuvdY",
+      "rating": 4.9,
+      "reviewCount": 20
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "honest-chef-accra",
+      "venueId": "cmwuxm8je014ytqt7evd58v0t",
+      "productId": "ChIJJacOjPqZ3w8RGRugrN_S22Q",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJJacOjPqZ3w8RGRugrN_S22Q",
+      "rating": 4,
+      "reviewCount": 543
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "hoo-gah-accra",
+      "venueId": "cmwuxm8ji0153tqt7hlks1y8w",
+      "productId": "ChIJLde-vTSX3w8RbsBFf79T9yE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJLde-vTSX3w8RbsBFf79T9yE",
+      "rating": 4.2,
+      "reviewCount": 146
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "hotdog-avenue-accra",
+      "venueId": "cmwuxm8jl0158tqt716fhf2n9",
+      "productId": "ChIJNQrZGAKF3w8RFLCR95YBk_A",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJNQrZGAKF3w8RFLCR95YBk_A",
+      "rating": 4.1,
+      "reviewCount": 42
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "ilona-accra",
+      "venueId": "cmwuxm8k40163tqt78wy15pgy",
+      "productId": "ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "rating": 4.6,
+      "reviewCount": 274
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "ilona-restaurant-and-bar-accra",
+      "venueId": "cmwuxm8k70168tqt718x5n4b1",
+      "productId": "ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzfy81zyb3w8RqwXEcuaYvvk",
+      "rating": 4.6,
+      "reviewCount": 274
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "imperial-peking-accra",
+      "venueId": "cmwuxm8kd016itqt73e0zkdbo",
+      "productId": "ChIJB5bz5oyA3w8RRdkCIIUId1Q",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJB5bz5oyA3w8RRdkCIIUId1Q",
+      "rating": 4.3,
+      "reviewCount": 1781
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "indian-restaurant-nirvana-inn-accra-accra",
+      "venueId": "cmwuxm8ko016ytqt7jtktrshh",
+      "productId": "ChIJQ3fJvG2b3w8RXrImQdTx6rw",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJQ3fJvG2b3w8RXrImQdTx6rw",
+      "rating": 3.9,
+      "reviewCount": 154
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "indulge-accra-accra",
+      "venueId": "cmwuxm8kr0173tqt78pkw87z9",
+      "productId": "ChIJF133__ab3w8RQjUKUJdLPSY",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJF133__ab3w8RQjUKUJdLPSY",
+      "rating": 4.3,
+      "reviewCount": 479
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "inspire-olives-restaurant-accra",
+      "venueId": "cmwuxm8ku0178tqt73hvn17hh",
+      "productId": "ChIJoXTVkiuF3w8RcG0fFjUVwqQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJoXTVkiuF3w8RcG0fFjUVwqQ",
+      "rating": 4,
+      "reviewCount": 14
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jaadi-foods-accra",
+      "venueId": "cmwuxm8l5017qtqt7jg1oswp9",
+      "productId": "ChIJo0dwC_2d3w8RIy7FkyyUqTM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJo0dwC_2d3w8RIy7FkyyUqTM",
+      "rating": 5,
+      "reviewCount": 4
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jamrock-restaurant-and-grill-accra",
+      "venueId": "cmwuxm8lb0180tqt70xrl4abi",
+      "productId": "ChIJY4q-Vk2b3w8RD-tK0lCfqUM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJY4q-Vk2b3w8RD-tK0lCfqUM",
+      "rating": 4.3,
+      "reviewCount": 1544
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jamestown-coffee-company-accra",
+      "venueId": "cmwuxm8l8017vtqt7yzkmxwn9",
+      "productId": "ChIJ19pSwJSR3w8RBhon24CAAVM",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ19pSwJSR3w8RBhon24CAAVM",
+      "rating": 4.5,
+      "reviewCount": 923
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jams-juice-and-salad-bar-accra",
+      "venueId": "cmwuxm8le0185tqt7zki1ijvq",
+      "productId": "ChIJ73uC8MWb3w8R0YKbua5K7G0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ73uC8MWb3w8R0YKbua5K7G0",
+      "rating": 4.6,
+      "reviewCount": 114
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jenny-s-restaurant-accra",
+      "venueId": "cmwuxm8lw018ytqt7cbxs6c8u",
+      "productId": "ChIJJY8Jfie93w8RydT0lMOQfoE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJJY8Jfie93w8RydT0lMOQfoE",
+      "rating": 4.1,
+      "reviewCount": 197
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jerk-harbour-accra",
+      "venueId": "cmwuxm8ly0191tqt7ngaja0k0",
+      "productId": "ChIJa-v1Srqb3w8R3dZlhlt7HQE",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJa-v1Srqb3w8R3dZlhlt7HQE",
+      "rating": 4.7,
+      "reviewCount": 17
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "jerks-and-carbs-restaurant-accra",
+      "venueId": "cmwuxm8m10196tqt7peafzndu",
+      "productId": "ChIJX3KpCIGR3w8RPqKpFnQDyvQ",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJX3KpCIGR3w8RPqKpFnQDyvQ",
+      "rating": 4.4,
+      "reviewCount": 33
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "just-chicken-rotisserie-chicken-0-24-accra",
+      "venueId": "cmwuxm8mn01a7tqt716bdv01w",
+      "productId": "ChIJMTqx56l33w8R20zLm03sUN0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJMTqx56l33w8R20zLm03sUN0",
+      "rating": 4.5,
+      "reviewCount": 27
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "just-chicken-adenta-accra",
+      "venueId": "cmwuxm8mr01actqt7v8axyzsx",
+      "productId": "ChIJMTqx56l33w8R20zLm03sUN0",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJMTqx56l33w8R20zLm03sUN0",
+      "rating": 4.5,
+      "reviewCount": 27
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "just-chill-bar-and-restaurant-accra",
+      "venueId": "cmwuxm8mu01ahtqt79hgph1uq",
+      "productId": "ChIJzX-7DPub3w8RbPXiQ5r5qbc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJzX-7DPub3w8RbPXiQ5r5qbc",
+      "rating": 4.2,
+      "reviewCount": 18
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "just-in-5-eats-accra",
+      "venueId": "cmwuxm8n001aqtqt7vusrhnvq",
+      "productId": "ChIJh577OgCH3w8R0Lh-OL74dJc",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJh577OgCH3w8R0Lh-OL74dJc",
+      "rating": 5,
+      "reviewCount": 2
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kanzo-restaurant-accra",
+      "venueId": "cmwuxm8nk01botqt7fv7ocqv5",
+      "productId": "ChIJz8MGnuqZ3w8RRoEc-hSCpLI",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJz8MGnuqZ3w8RRoEc-hSCpLI",
+      "rating": 4.4,
+      "reviewCount": 395
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "kfc-accra",
+      "venueId": "cmwuxm8nx01cbtqt7b4m3gnis",
+      "productId": "ChIJ6YjVEIKa3w8RK6kd-LxyE-o",
+      "productUrl": "https://www.google.com/maps/place/?q=place_id:ChIJ6YjVEIKa3w8RK6kd-LxyE-o",
+      "rating": 4.3,
+      "reviewCount": 7131
+    }
+  ],
+  "unmatched": [
+    {
+      "venueSlug": "kalamazo-restaurant-aburi",
+      "name": "Kalamazo Restaurant",
+      "city": "Aburi",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "11-11-beach-club-accra",
+      "name": "11:11 Beach Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:11 11 Beach Resort"
+    },
+    {
+      "venueSlug": "2927-pub-accra",
+      "name": "2927 Pub",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "2927-pub-and-restaurant-accra",
+      "name": "2927 Pub & Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "355labone-accra",
+      "name": "355Labone",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "957-daiquiri-cafe-accra",
+      "name": "957 Daiquiri Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "anabel-s-restuarant-alisa-hotel-accra",
+      "name": "Anabel's Restuarant Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "annie-s-divine-bakeries-accra",
+      "name": "Annie's Divine Bakeries",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "atlantic-restaurant-alisa-hotel-accra",
+      "name": "Atlantic Restaurant - Alisa Hotel",
+      "city": "Accra",
+      "reason": "low-score:0.5:Alisa Hotel North Ridge"
+    },
+    {
+      "venueSlug": "au-grand-ecuyer-accra",
+      "name": "Au Grand Ecuyer",
+      "city": "Accra",
+      "reason": "low-score:0.5:Au Grand Écuyer"
+    },
+    {
+      "venueSlug": "backyard-food-stop-accra",
+      "name": "BACKYARD Food Stop.",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "backpass-restaurant-accra",
+      "name": "Backpass Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "badu-lounge-accra",
+      "name": "Badu Lounge",
+      "city": "Accra",
+      "reason": "low-score:0.5:B Lounge"
+    },
+    {
+      "venueSlug": "baguette-sub-restaurant-accra",
+      "name": "Baguette Sub Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bella-sun-club-accra",
+      "name": "Bella Sun Club",
+      "city": "Accra",
+      "reason": "low-score:0.5:Bella Afrikana Beach Club"
+    },
+    {
+      "venueSlug": "bistroparadise-accra",
+      "name": "BistroParadise",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bloombar-accra",
+      "name": "BloomBar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bondai-restaurant-and-bar-accra",
+      "name": "Bondai Restaurant & Bar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "bosphorus-accra-accra",
+      "name": "Bosphorus Accra",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "brunch-bites-and-x1f1ec-and-x1f1ed-accra",
+      "name": "Brunch Bites &#x1f1ec;&#x1f1ed;",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "canoe-beach-sushi-and-grill-bar-accra",
+      "name": "Canoe Beach Sushi & Grill Bar",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "captain-yaw-accra",
+      "name": "Captain Yaw",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cedars-restaurant-accra",
+      "name": "Cedars Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "cherleyan-s-coffeeshop-accra",
+      "name": "Cherleyan's Coffeeshop",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Coffeehouse"
+    },
+    {
+      "venueSlug": "cherleyan-s-restaurant-accra",
+      "name": "Cherleyan's Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Cherleyan’s Bar and Restaurant"
+    },
+    {
+      "venueSlug": "chicken-express-accra",
+      "name": "Chicken Express",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "chrismaison-restaurant-accra",
+      "name": "Chrismaison Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "creation-art-cafe-accra",
+      "name": "Creation Art Cafe",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "crossover-bar-and-restaurant-accra",
+      "name": "Crossover Bar and Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dessert-boutique-accra",
+      "name": "Dessert Boutique",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "di-ma-ensa-accra",
+      "name": "Di Ma Ensa",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "dstrkt24-accra",
+      "name": "Dstrkt24",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "elilly-sns-restaurant-accra",
+      "name": "Elilly SNS restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "envy-accra",
+      "name": "Envy",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "fahason-restaurant-accra",
+      "name": "Fahason Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Kōzo Restaurant"
+    },
+    {
+      "venueSlug": "fat-fish-accra",
+      "name": "Fat Fish",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "filli-b-s-garden-grill-accra",
+      "name": "Filli B's Garden Grill",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "foodonwheelsgh-accra",
+      "name": "Foodonwheelsgh",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "frankies-street-shawarma-accra",
+      "name": "Frankies Street Shawarma",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "free2eat-restaurant-and-soup-kitchen-accra",
+      "name": "Free2eat Restaurant & Soup Kitchen",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "g-s-plaza-accra",
+      "name": "G.S Plaza",
+      "city": "Accra",
+      "reason": "low-score:0.5:GS Plaza Hotel"
+    },
+    {
+      "venueSlug": "galekpeme-s-pub-and-restaurant-accra",
+      "name": "Galekpeme's Pub And Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:No. X Restaurant & Lounge"
+    },
+    {
+      "venueSlug": "geppetto-gelato-dall-italia-accra",
+      "name": "Geppetto Gelato Dall'italia",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "ghana-man-bakery-accra",
+      "name": "Ghana Man Bakery",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "gladys-market-accra",
+      "name": "Gladys' Market",
+      "city": "Accra",
+      "reason": "low-score:0.5:Glady’s Market"
+    },
+    {
+      "venueSlug": "grace-tast-food-accra",
+      "name": "Grace Tast Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "grace-taste-food-accra",
+      "name": "Grace Taste Food",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "heritage-indian-restaurant-accra",
+      "name": "Heritage Indian Restaurant",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "island-afro-caribbean-restaurant-accra",
+      "name": "Island Afro Caribbean Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:Island Afro Caribbean Bar & Grill"
+    },
+    {
+      "venueSlug": "jamsjuice-accra",
+      "name": "Jamsjuice",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "jokers-accra",
+      "name": "Jokers",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "juicy-fresh-bar-accra",
+      "name": "Juicy Fresh Bar",
+      "city": "Accra",
+      "reason": "no-match"
+    },
+    {
+      "venueSlug": "kalabash-restaurant-accra",
+      "name": "Kalabash Restaurant",
+      "city": "Accra",
+      "reason": "low-score:0.5:THE KALABASH TAKEAWAY RESTAURANT"
+    }
+  ],
+  "failures": []
+}

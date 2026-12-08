@@ -1,0 +1,176 @@
+{
+  "generatedAt": "2026-12-07T10:30:02.968Z",
+  "source": "puppeteer-scrape",
+  "products": [
+    {
+      "source": "GOOGLE",
+      "venueSlug": "backyard-food-stop-accra",
+      "rating": 4.5,
+      "reviewCount": 127,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/Backyard+Foodstop/@5.6277383,-0.0838876,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf838c96f223d9:0x8a76fa6313854cc8!8m2!3d5.6277383!4d-0.0838876!16s%2Fg%2F11fjvwpj_t?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "backpass-restaurant-accra",
+      "rating": 3.8,
+      "reviewCount": 81,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/Back+pass/@5.5422448,-0.2090973,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf90bf14e0a4ad:0x2381d1cdf2168f02!8m2!3d5.5422448!4d-0.2090973!16s%2Fg%2F1tgffqwc?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "baguette-sub-restaurant-accra",
+      "rating": 4.5,
+      "reviewCount": 56,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/BaguetteSub+Restaurant/@5.6471534,-0.1539841,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf9d84f433091d:0x8e9b314844328168!8m2!3d5.6471534!4d-0.1539841!16s%2Fg%2F11wk672fyx?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "bloombar-accra",
+      "rating": 4.2,
+      "reviewCount": 2683,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/Bloom+Bar/@5.6237325,-0.1666884,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf907376190709:0x508a0346fafe82d7!8m2!3d5.6237325!4d-0.1666884!16s%2Fg%2F11gf5dlgx_?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "di-ma-ensa-accra",
+      "rating": 4.2,
+      "reviewCount": 2720,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/Dimaensa+Restaurant/@5.6136711,-0.2190529,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf9bbc6722a6c9:0x3a2631965883254f!8m2!3d5.6136711!4d-0.2190529!16s%2Fg%2F11gx_cxn7x?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    },
+    {
+      "source": "GOOGLE",
+      "venueSlug": "dstrkt24-accra",
+      "rating": 4.4,
+      "reviewCount": 1261,
+      "productId": null,
+      "productUrl": "https://www.google.com/maps/place/Dstrkt+24+%7C+District+24/@5.6367759,-0.1713764,17z/data=!3m1!4b1!4m6!3m5!1s0xfdf9b0f3d11fe53:0x96b4be947335537a!8m2!3d5.6367759!4d-0.1713764!16s%2Fg%2F11rsg9jf0y?entry=ttu&g_ep=EgoyMDI2MTIwMi4wIKXMDSoASAFQAw%3D%3D"
+    }
+  ],
+  "failures": [
+    {
+      "venueSlug": "kalamazo-restaurant-aburi",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "2927-pub-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "2927-pub-and-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "355labone-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "957-daiquiri-cafe-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "annie-s-divine-bakeries-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "bella-sun-club-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "bistroparadise-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "bondai-restaurant-and-bar-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "bosphorus-accra-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "brunch-bites-and-x1f1ec-and-x1f1ed-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "canoe-beach-sushi-and-grill-bar-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "captain-yaw-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "cedars-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "cherleyan-s-coffeeshop-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "cherleyan-s-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "chicken-express-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "chrismaison-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "creation-art-cafe-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "crossover-bar-and-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "dessert-boutique-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "elilly-sns-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "envy-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    },
+    {
+      "venueSlug": "fahason-restaurant-accra",
+      "source": "GOOGLE",
+      "reason": "no-match-or-no-totals"
+    }
+  ]
+}

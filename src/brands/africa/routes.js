@@ -159,4 +159,8 @@ router.post('/reviews', protect, restrictTo('customer'), uploadReviewPhotos, rev
 router.get('/supplier/bookings', protect, resolveSupplier, requireTeamPermission('bookings.view'), validate(getSupplierBookingsSchema), travioAfricaController.getSupplierBookings);
 router.patch('/supplier/bookings/:id/status', protect, resolveSupplier, requireTeamPermission('bookings.manage'), validate(updateBookingStatusSchema), travioAfricaController.updateBookingStatus);
 
+// Internal sync (machine-to-machine)
+const restaurantExternalReviewController = require('../../core/domain/restaurantExternalReviewController');
+router.post('/internal/restaurant-external-reviews/sync', restaurantExternalReviewController.syncRestaurantExternalReviews);
+
 module.exports = router;
