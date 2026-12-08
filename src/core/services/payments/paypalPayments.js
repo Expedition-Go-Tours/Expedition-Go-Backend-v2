@@ -248,7 +248,7 @@ async function verifyWebhookSignature(headers, event, webhookIdOverride = null) 
   // webhook id. The override keeps the shared client code unchanged for tours.
   const webhookId = String(webhookIdOverride || config.webhookId || '').trim();
   if (!webhookId) {
-    throw new Error('PayPal is not configured: a webhook id is required to verify webhooks');
+    throw new Error('PayPal is not configured: PAYPAL_WEBHOOK_ID (or the endpoint override) is required to verify webhooks');
   }
 
   const transmissionId = headers['paypal-transmission-id'];

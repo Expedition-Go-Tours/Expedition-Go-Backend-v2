@@ -261,7 +261,9 @@ enum BookingPaymentLinkSendStatus {
 enum NotificationType {
   BOOKING_CONFIRMED
   BOOKING_CANCELLED
+  BOOKING_CREATED // A marketplace customer created a new booking
   BOOKING_CREATED_BY_SUPPLIER // A supplier recorded an offline booking (no platform payment)
+  STAY_PAYMENT_DUE // A pay-later stay has a secure payment link outstanding
   BOOKING_STATUS_UPDATED
   BOOKING_MODIFIED
   PICKUP_UPDATED

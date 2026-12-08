@@ -340,6 +340,14 @@ jobs:
           - 5432:5432
     env:
       NODE_ENV: production
+      # The Stays process validates its payment env in production. These are
+      # inert CI placeholders; no provider call is made by the startup probe.
+      STRIPE_SECRET_KEY: sk_test_ci_placeholder
+      STAYS_STRIPE_WEBHOOK_SECRET: whsec_ci_placeholder
+      PAYPAL_CLIENT_ID: paypal-ci-placeholder
+      PAYPAL_CLIENT_SECRET: paypal-ci-placeholder
+      PAYPAL_BRANDS: ghana
+      STAYS_PAYPAL_WEBHOOK_ID: PAYPAL-CI-PLACEHOLDER
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
