@@ -10,7 +10,9 @@
  *  Signals:
  *   api       local + public health endpoint (N=2, ~60s)
  *   load      1-min load vs cores x 2        (N=4, ~2min — deploy bursts
- *                                            self-resolve before paging)
+ *                                            self-resolve before paging;
+ *                                            suppressed while package
+ *                                            maintenance runs)
  *   disk      /  usage > 85%                 (N=2)
  *   ram       memory usage > 85%             (N=2)
  *   swap      swap usage > 50%               (N=2)
@@ -54,6 +56,22 @@ const RECOVER_THRESHOLD = 2;
 // Load is more volatile (deploys/restarts burst CPU for a minute or two), so
 // require ~2min of sustained pressure before declaring. Recovery stays quick.
 const LOAD_FAIL_SAMPLES = 4;
+// Package maintenance legitimately saturates a two-core box: the snap refresh
+// that paged this alert (chromium + mesa) ran for ten minutes and held load
+// over 4.0 for ~2½ of them on an otherwise 90%-idle server. Load is therefore
+// suppressed while such a job is running — but only for a bounded window,
+// because a change stuck for longer than this IS the incident. The window is
+// generous on purpose: a normal refresh took 10m on this box.
+const MAINTENANCE_GRACE_MS = 30 * 60 * 1000;
+// Commands that mean the box is working on purpose. snapd's daemon is always
+// resident, so only its short-lived helpers are matched (and snapd's own
+// "Doing" changes cover the quiet gaps between them).
+const MAINTENANCE_PATTERNS = [
+  { re: /\bunsquashfs\b|\bmksquashfs\b|\bsnap-update-ns\b|\bapparmor_parser\b/, label: 'snap refresh' },
+  { re: /\bdpkg\b|\bapt-get\b|\bunattended-upgrade\b|\bapt-helper\b/, label: 'package upgrade' },
+  { re: /\blogrotate\b/, label: 'logrotate' },
+  { re: /\bpg_dump\b|\bpg_restore\b/, label: 'database backup' },
+];
 // Memory and swap are just as bursty: `npm install` + `prisma generate` + a
 // model reload during a deploy, or an operator's own diagnostic scans
 // (`find /`, `lsof`) push a genuinely healthy box over the threshold for a
@@ -170,14 +188,73 @@ function cpuUsagePct() {
 
 function topCpuProcesses() {
   try {
-    const out = sh(`ps -eo pcpu,pmem,comm --sort=-pcpu | head -6`);
+    // `ps -eo pcpu` reports the LIFETIME average, so the sampler reads ~100%
+    // (it spent most of its own one-second life on CPU) and every load alert
+    // blamed `ps`. top's SECOND batch sample is a real interval reading.
+    const out = sh(`LC_ALL=C top -b -n2 -d0.5 -w 200 | awk '/^ *PID /{n++} n==2' | head -12`);
+    const SELF = new Set(['ps', 'top', 'sh', 'bash', 'dash', 'awk', 'grep', 'sort', 'head', 'cut', 'sed', 'tr', 'sleep']);
     return String(out || '')
       .split('\n')
-      .filter(Boolean)
-      .map((l) => l.replace(/\s+/g, ' ').trim());
+      .filter((l) => /^\s*\d+\s/.test(l))
+      .map((l) => {
+        const f = l.trim().split(/\s+/);
+        // PID USER PR NI VIRT RES SHR S %CPU %MEM TIME+ COMMAND…
+        return { cpu: Number(f[8]), mem: Number(f[9]), cmd: f.slice(11).join(' ') || '?' };
+      })
+      // The diagnostic's own helpers are not a cause of anything. Match on the
+      // executable (first token) so `ps -eo …` is filtered like plain `ps`.
+      .filter((p) => !SELF.has(p.cmd.split(/\s+/)[0].split('/').pop()) && Number.isFinite(p.cpu) && p.cpu > 0)
+      .slice(0, 4)
+      .map((p) => `${p.cpu.toFixed(1)}% cpu  ${p.mem.toFixed(1)}% mem  ${p.cmd}`);
   } catch {
     return null;
   }
+}
+
+// First moment the CURRENT maintenance job was seen, so a stuck job can be
+// told apart from a normal refresh that finishes on its own.
+let maintenanceSince = 0;
+let maintenanceLabel = null;
+
+/**
+ * Is a package/maintenance job running right now?
+ *
+ * @returns {{label: string, stuck: boolean}|null} null when nothing is running.
+ */
+function detectMaintenance() {
+  const found = new Set();
+
+  // snapd knows about its own changes; "Doing" also covers the quiet gaps
+  // between unsquashfs and the AppArmor rebuild.
+  try {
+    const out = sh(`snap changes 2>/dev/null | grep -E '^[0-9]+ +(Doing|Undoing) ' || true`);
+    if (out) found.add('snap change');
+  } catch {
+    // snap absent — the process scan below still works
+  }
+
+  try {
+    const ps = sh(`ps -eo args --no-headers`);
+    for (const line of String(ps || '').split('\n')) {
+      if (/^\s*(ps|sh|bash|grep|awk|head|sort)\b/.test(line)) continue;
+      for (const p of MAINTENANCE_PATTERNS) if (p.re.test(line)) found.add(p.label);
+    }
+  } catch {
+    // best effort
+  }
+
+  if (found.size === 0) {
+    maintenanceSince = 0;
+    maintenanceLabel = null;
+    return null;
+  }
+
+  const label = [...found].join(', ');
+  if (!maintenanceSince || label !== maintenanceLabel) {
+    maintenanceSince = Date.now();
+    maintenanceLabel = label;
+  }
+  return { label, stuck: Date.now() - maintenanceSince > MAINTENANCE_GRACE_MS };
 }
 
 /**
@@ -389,10 +466,32 @@ async function probeSignal(id, env) {
     }
     case 'load': {
       const cores = os.cpus().length || 2;
+      const limit = cores * 2;
       const raw = fs.readFileSync('/proc/loadavg', 'utf8');
       const parts = raw.trim().split(/\s+/);
       const load1 = parseFloat(parts[0]);
-      return { healthy: !(load1 > cores * 2), detail: `load1 ${load1.toFixed(2)} > ${cores * 2} (${cores} cores)` };
+      if (!(load1 > limit)) {
+        return { healthy: true, detail: `load1 ${load1.toFixed(2)} ≤ ${limit} (${cores} cores)` };
+      }
+
+      // High load with a package job running is the box doing what it was
+      // asked to do, not an incident — unless that job is stuck.
+      const maintenance = detectMaintenance();
+      if (maintenance && !maintenance.stuck) {
+        return {
+          healthy: true,
+          suppressed: true,
+          detail: `load1 ${load1.toFixed(2)} > ${limit} (${cores} cores) — ${maintenance.label} in progress`,
+        };
+      }
+      if (maintenance?.stuck) {
+        const mins = Math.round((Date.now() - maintenanceSince) / 60000);
+        return {
+          healthy: false,
+          detail: `load1 ${load1.toFixed(2)} > ${limit} (${cores} cores) — ${maintenance.label} still running after ${mins}m`,
+        };
+      }
+      return { healthy: false, detail: `load1 ${load1.toFixed(2)} > ${limit} (${cores} cores)` };
     }
     case 'disk': {
       const out = sh(`df -P / | tail -1`);
@@ -628,7 +727,8 @@ function buildCauseAndAssessment(signal, detail, diag) {
     if (diag?.deploy?.restartedRecently) {
       assessment = 'A deployment restarted processes recently; this may be a transient burst rather than a sustained issue.';
     } else {
-      assessment = 'Unclassified — no recent PM2 restart or deployment detected.';
+      assessment =
+        'Unclassified — no recent restart or deployment detected. Compare the top CPU consumers with the CPU total: high load with idle CPUs means blocked I/O (D-state) rather than a busy process.';
     }
   }
   return { cause, assessment };
@@ -783,6 +883,15 @@ function startIncidentMonitor({ target, env, redis, logger }) {
       const detail = result.detail || '';
       const now = Date.now();
 
+      // A suppressed reading is explicitly expected (package maintenance).
+      // Note it once per streak so the journal explains a quiet channel.
+      if (result.suppressed && !c.suppressLogged) {
+        c.suppressLogged = true;
+        log(`${id} suppressed: ${detail}`);
+      } else if (!result.suppressed) {
+        c.suppressLogged = false;
+      }
+
       if (!healthy && c.state === 'HEALTHY') {
         c.failStreak += 1;
         c.passStreak = 0;
@@ -859,4 +968,7 @@ module.exports = {
   RECOVER_THRESHOLD,
   LOAD_FAIL_SAMPLES,
   RESOURCE_FAIL_SAMPLES,
+  detectMaintenance,
+  topCpuProcesses,
+  MAINTENANCE_GRACE_MS,
 };

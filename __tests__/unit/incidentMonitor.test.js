@@ -581,3 +581,101 @@ function makeMonitorEnv() {
 
 
 
+
+describe('load signal ignores package maintenance', () => {
+  const fsReal = jest.requireActual('fs');
+  const osReal = jest.requireActual('os');
+  const { execSync } = require('child_process');
+  const { detectMaintenance, topCpuProcesses, MAINTENANCE_GRACE_MS } = require('../../bots/discord-bot/incidentMonitor');
+
+  const cores = osReal.cpus().length || 2;
+
+  function stubLoad(load1) {
+    jest.spyOn(fsReal, 'readFileSync').mockImplementation((p, ...rest) =>
+      p === '/proc/loadavg'
+        ? `${load1} ${load1} ${load1} 2/541 691032\n`
+        : fsReal.readFileSync(p, ...rest));
+  }
+
+  // The monitor's own `ps`/`grep` must never be reported as the culprit, and
+  // `snap changes` is consulted before the process scan.
+  function stubShell({ snapDoing = false, procs = '' } = {}) {
+    execSync.mockImplementation((cmd) => {
+      if (cmd.includes('snap changes')) {
+        return snapDoing ? '7  Doing  today at 21:30 UTC  -  Auto-refresh snaps "mesa-2404"' : '';
+      }
+      if (cmd.includes('ps -eo args')) return procs;
+      return '';
+    });
+  }
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    execSync.mockReset();
+    execSync.mockImplementation(() => { throw new Error('simulated shell unavailable'); });
+  });
+
+  it('still reports sustained load when nothing is being maintained', async () => {
+    stubLoad(cores * 2 + 2);
+    stubShell();
+    const r = await probeSignal('load', {});
+    expect(r.healthy).toBe(false);
+    expect(r.detail).toMatch(/load1 .* > /);
+    expect(r.suppressed).toBeUndefined();
+  });
+
+  it('suppresses load while a snap change is unpacking', async () => {
+    stubLoad(cores * 2 + 1.5);
+    stubShell({ snapDoing: true });
+    const r = await probeSignal('load', {});
+    expect(r.healthy).toBe(true);
+    expect(r.suppressed).toBe(true);
+    expect(r.detail).toContain('snap change');
+  });
+
+  it('suppresses load while dpkg/unsquashfs are running', async () => {
+    stubLoad(cores * 2 + 2);
+    stubShell({ procs: '/usr/bin/unsquashfs -d /snap/mesa-2404 /var/lib/snapd/snaps/mesa.snap\n/usr/bin/dpkg --configure -a' });
+    const r = await probeSignal('load', {});
+    expect(r.healthy).toBe(true);
+    expect(r.suppressed).toBe(true);
+  });
+
+  it('stops suppressing when the same maintenance job is stuck past the grace window', async () => {
+    const start = Date.parse('2026-12-08T21:30:00Z');
+    stubLoad(cores * 2 + 3);
+    stubShell({ snapDoing: true });
+
+    let now = start;
+    const spy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+
+    const first = await probeSignal('load', {});
+    expect(first.suppressed).toBe(true);
+
+    const stuckMins = Math.round(MAINTENANCE_GRACE_MS / 60000) + 1;
+    now = start + stuckMins * 60 * 1000;
+    const later = await probeSignal('load', {});
+    expect(later.healthy).toBe(false);
+    expect(later.detail).toContain(`still running after ${stuckMins}m`);
+
+    expect(detectMaintenance().stuck).toBe(true);
+    spy.mockRestore();
+  });
+
+  it('reports real interval CPU and drops the sampler itself', () => {
+    const header = '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND';
+    const rows = [
+      ' 691072 root      20   0   10836   4476   3760 R  98.0   0.1   0:00.00 ps -eo args',
+      ' 3405195 netdata   20   0  907052 200088  14660 S  42.5   5.1 200:26.03 netdata',
+      '  12345 deploy    20   0 1200000 338564   9000 S  12.0   8.6  10:00.00 node bots/discord-bot/index.js',
+    ].join('\n');
+    stubShell({ procs: '' });
+    execSync.mockImplementation(() => `${header}\n${header}\n${rows}`);
+
+    const top = topCpuProcesses();
+    expect(top.join('\n')).not.toMatch(/\bps\b/);
+    expect(top[0]).toContain('42.5% cpu');
+    expect(top[0]).toContain('netdata');
+    expect(top[1]).toContain('node');
+  });
+});
