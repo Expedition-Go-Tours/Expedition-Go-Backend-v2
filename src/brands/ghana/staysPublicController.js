@@ -89,7 +89,16 @@ function priceSnapshot(data, plan, room) {
   // property-level "from" fallback for older builder payloads.
   const amount = Number(plan?.price ?? room?.price ?? data.pricePerNight ?? 0);
   const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
-  return { priceGhs: amount, priceUsd: paymentService.toUsd(amount, currency, fxRate), currency, fxRate };
+  // `priceGhs` is the storefront's GHS price band field. A USD-priced builder
+  // payload keeps the correct USD amount in `priceUsd` while this is converted
+  // back to GHS.
+  const priceGhs = currency === 'USD' ? amount * fxRate : amount;
+  return {
+    priceGhs: round(priceGhs),
+    priceUsd: paymentService.toUsd(amount, currency, fxRate),
+    currency,
+    fxRate,
+  };
 }
 
 function publicCancellationPolicy(data, plan) {
@@ -122,9 +131,14 @@ function serializePublicStay(row, { detail = false } = {}) {
         ? [row.type]
         : [];
   const categories = rawCategories
-    .map((item) => (typeof item === 'string' ? item : item?.name || item?.label || null))
+    .map((item) => (
+      typeof item === 'string' ? item : item?.id || item?.name || item?.label || null
+    ))
     .filter(Boolean);
-  const maxGuests = rooms.reduce((max, room) => Math.max(max, Number(room.adults || 0) + Number(room.children || 0)), 0);
+  const configuredMaxGuests = Number(data.maxGuests);
+  const maxGuests = Number.isFinite(configuredMaxGuests) && configuredMaxGuests > 0
+    ? configuredMaxGuests
+    : rooms.reduce((max, room) => Math.max(max, Number(room.adults || 0) + Number(room.children || 0)), 0);
 
   return {
     id: row.id,
@@ -152,6 +166,8 @@ function serializePublicStay(row, { detail = false } = {}) {
     cancellationPolicy,
     status: 'Live',
     revision: row.revision || 0,
+    createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
+    updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
     ...(detail
       ? {
         rooms: rooms.map((room) => {
@@ -449,6 +465,22 @@ exports.createBooking = catchAsync(async (req, res) => {
   const paymentLinkToken = paymentTiming === 'later' ? crypto.randomBytes(24).toString('hex') : null;
   const bookingNumber = await generateBookingNumber('TRG-S');
 
+  const guestFirstName = firstString(body.guestFirstName).slice(0, 80);
+  const guestLastName = firstString(body.guestLastName).slice(0, 80);
+  const guestName = firstString(
+    `${guestFirstName} ${guestLastName}`.trim(),
+    body.guestName,
+    req.user.name,
+    req.user.email,
+    'Guest',
+  ).slice(0, 200);
+  const submittedEmail = firstString(body.guestEmail);
+  if (submittedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(submittedEmail)) {
+    throw new AppError('Enter a valid guest email address', 400);
+  }
+  const guestEmail = firstString(submittedEmail, req.user.email) || null;
+  const guestPhone = firstString(body.guestPhone, req.user.phone).slice(0, 40) || null;
+
   const booking = await prisma.$transaction(async (tx) => {
     await tx.$queryRawUnsafe(
       'SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock($1::int, hashtext($2)::int)) AS lock',
@@ -479,8 +511,6 @@ exports.createBooking = catchAsync(async (req, res) => {
     if (!(amount > 0)) throw new AppError('A valid stay price is required', 400);
     const commission = await calculateCommission(amount);
     const cancellationPolicy = publicCancellationPolicy(data, plan);
-    const guestName = firstString(req.user.name, req.user.email, 'Guest');
-    const guestEmail = req.user.email || null;
 
     const created = await tx.stayBooking.create({
       data: {
@@ -494,7 +524,7 @@ exports.createBooking = catchAsync(async (req, res) => {
         customerId: req.user.id,
         guestName,
         guestEmail,
-        guestPhone: firstString(body.guestPhone, req.user.phone).slice(0, 40) || null,
+        guestPhone,
         checkIn,
         checkOut,
         nights,
