@@ -63,15 +63,28 @@ const LOAD_FAIL_SAMPLES = 4;
 // because a change stuck for longer than this IS the incident. The window is
 // generous on purpose: a normal refresh took 10m on this box.
 const MAINTENANCE_GRACE_MS = 30 * 60 * 1000;
-// Commands that mean the box is working on purpose. snapd's daemon is always
-// resident, so only its short-lived helpers are matched (and snapd's own
-// "Doing" changes cover the quiet gaps between them).
-const MAINTENANCE_PATTERNS = [
-  { re: /\bunsquashfs\b|\bmksquashfs\b|\bsnap-update-ns\b|\bapparmor_parser\b/, label: 'snap refresh' },
-  { re: /\bdpkg\b|\bapt-get\b|\bunattended-upgrade\b|\bapt-helper\b/, label: 'package upgrade' },
-  { re: /\blogrotate\b/, label: 'logrotate' },
-  { re: /\bpg_dump\b|\bpg_restore\b/, label: 'database backup' },
-];
+// Programs that mean the box is doing package/maintenance work. Matched on the
+// executable (and, for interpreter-hosted scripts, the script path) rather than
+// on the whole command line: `pm2-logrotate` and the resident
+// `unattended-upgrade-shutdown` waiter match a naive substring and are always
+// present, which would have suppressed every load alert forever.
+const MAINTENANCE_LABELS = {
+  unsquashfs: 'snap refresh',
+  mksquashfs: 'snap refresh',
+  'snap-update-ns': 'snap refresh',
+  apparmor_parser: 'snap refresh',
+  dpkg: 'package upgrade',
+  'dpkg-deb': 'package upgrade',
+  'apt-get': 'package upgrade',
+  'apt-helper': 'package upgrade',
+  'unattended-upgrade': 'package upgrade',
+  logrotate: 'logrotate',
+  pg_dump: 'database backup',
+  pg_restore: 'database backup',
+};
+const INTERPRETERS = new Set(['python3', 'python', 'perl', 'ruby', 'node', 'sh', 'bash', 'dash']);
+// Never counts as maintenance, whatever its command line mentions.
+const NOT_MAINTENANCE = /unattended-upgrade-shutdown|pm2-logrotate|snapd\.socket/;
 // Memory and swap are just as bursty: `npm install` + `prisma generate` + a
 // model reload during a deploy, or an operator's own diagnostic scans
 // (`find /`, `lsof`) push a genuinely healthy box over the threshold for a
@@ -216,6 +229,26 @@ function topCpuProcesses() {
 let maintenanceSince = 0;
 let maintenanceLabel = null;
 
+function basenameOf(path) {
+  return String(path || '').split('/').pop();
+}
+
+/**
+ * Label a single `ps -eo args` line, or null when it is not maintenance.
+ * @returns {string|null}
+ */
+function maintenanceLabelFor(line) {
+  if (NOT_MAINTENANCE.test(line)) return null;
+  const tokens = String(line || '').trim().split(/\s+/);
+  if (!tokens[0]) return null;
+  const candidates = [basenameOf(tokens[0])];
+  // A shebang script runs as `/usr/bin/python3 /usr/bin/unattended-upgrade …`,
+  // so the program the operator recognises is the second token.
+  if (INTERPRETERS.has(candidates[0]) && tokens[1]) candidates.push(basenameOf(tokens[1]));
+  for (const c of candidates) if (MAINTENANCE_LABELS[c]) return MAINTENANCE_LABELS[c];
+  return null;
+}
+
 /**
  * Is a package/maintenance job running right now?
  *
@@ -236,8 +269,8 @@ function detectMaintenance() {
   try {
     const ps = sh(`ps -eo args --no-headers`);
     for (const line of String(ps || '').split('\n')) {
-      if (/^\s*(ps|sh|bash|grep|awk|head|sort)\b/.test(line)) continue;
-      for (const p of MAINTENANCE_PATTERNS) if (p.re.test(line)) found.add(p.label);
+      const label = maintenanceLabelFor(line);
+      if (label) found.add(label);
     }
   } catch {
     // best effort

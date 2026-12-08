@@ -641,6 +641,32 @@ describe('load signal ignores package maintenance', () => {
     expect(r.suppressed).toBe(true);
   });
 
+  it('ignores resident daemons whose command lines mention maintenance', async () => {
+    // Both of these run forever on the box. A substring match on the command
+    // line treated them as maintenance in progress, which would have delayed
+    // every real load alert by the full grace window.
+    stubLoad(cores * 2 + 2);
+    stubShell({
+      procs: [
+        '/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal',
+        'node /home/deploy/.pm2/modules/pm2-logrotate/node_modules/pm2-logrotate/app.js',
+        '/usr/lib/snapd/snapd',
+        'postgres: checkpointer',
+      ].join('\n'),
+    });
+    const r = await probeSignal('load', {});
+    expect(r.healthy).toBe(false);
+    expect(r.suppressed).toBeUndefined();
+  });
+
+  it('recognises a python-hosted unattended-upgrade run', async () => {
+    stubLoad(cores * 2 + 2);
+    stubShell({ procs: '/usr/bin/python3 /usr/bin/unattended-upgrade --download-only' });
+    const r = await probeSignal('load', {});
+    expect(r.suppressed).toBe(true);
+    expect(r.detail).toContain('package upgrade');
+  });
+
   it('stops suppressing when the same maintenance job is stuck past the grace window', async () => {
     const start = Date.parse('2026-12-08T21:30:00Z');
     stubLoad(cores * 2 + 3);
