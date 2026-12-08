@@ -36,7 +36,8 @@
     "seed:perf": "node prisma/seedPerf.js",
     "seed:blogs": "node prisma/seedBlogs.js",
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "backfill:stays-slugs": "node scripts/backfill-stays-slugs.js"
   },
   "keywords": [],
   "author": "",

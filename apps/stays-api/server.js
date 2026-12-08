@@ -9,11 +9,12 @@
  *   1. load `.env` (resolved from the repo root, not the cwd)
  *   2. validate the environment variables Stays actually needs
  *   3. serve the Stays router + `/health` + `/ready` on 127.0.0.1:5100
- *   4. shut down gracefully on SIGTERM (Docker stop) and SIGINT
+ *   4. serve the Stays-only Socket.IO channel at `/stays-socket`
+ *   5. expire unpaid marketplace holds on a Stays-local timer
+ *   6. shut down gracefully on SIGTERM (Docker stop) and SIGINT
  *
  * What it never does:
- *   - register a queue worker or a scheduled job (no duplicate schedulers)
- *   - start Socket.IO
+ *   - register a shared BullMQ worker or a Platform scheduled job
  *   - run a database migration or `prisma db push`
  *   - require the Platform API process to be running
  */
@@ -35,11 +36,22 @@ const app = require('./app');
 const prisma = require('../../src/core/services/prismaClient');
 const redisClient = require('../../src/core/services/redisClient');
 const logger = require('../../src/core/services/logger');
+const { setupStayRealtime } = require('../../src/core/services/staysRealtime');
+const { expireStayHolds } = require('../../src/brands/ghana/staysPaymentService');
 
 const port = Number(process.env.STAYS_PORT || process.env.PORT || 5100);
 const host = process.env.STAYS_HOST || process.env.HOST || '127.0.0.1';
 
 const server = http.createServer(app);
+const staysSocket = setupStayRealtime(server);
+
+// Marketplace payment holds are Stays-owned state. This timer is deliberately
+// local (not a shared Platform scheduler): only Stays knows which inventory
+// hold is stale, and the update is idempotent if two instances race.
+const holdSweep = setInterval(() => {
+  expireStayHolds().catch((err) => console.error('[Stays] hold sweep failed:', err.message));
+}, 5 * 60 * 1000);
+holdSweep.unref?.();
 
 server.on('error', (err) => {
   if (err && err.code === 'EADDRINUSE') {
@@ -62,6 +74,14 @@ async function shutdown(reason) {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`[Shutdown] stays-api: ${reason}`);
+
+  // Long-lived websocket clients would otherwise hold `server.close` open until
+  // the watchdog fires. Disconnect them first; HTTP requests still drain.
+  try {
+    staysSocket.disconnectSockets(true);
+  } catch {
+    // Socket.IO may not have finished initialising during a startup failure.
+  }
 
   // Stop accepting new connections, then let in-flight requests finish.
   server.close(async (err) => {

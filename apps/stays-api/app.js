@@ -65,15 +65,10 @@ const redisClient = require('../../src/core/services/redisClient');
 const logger = require('../../src/core/services/logger');
 
 const staysRoutes = require('../../src/brands/ghana/staysRoutes');
-const staysPublicBrowseRoutes = require('../../src/brands/ghana/staysPublicBrowseRoutes');
+const staysPublicRoutes = require('../../src/brands/ghana/staysPublicRoutes');
+const staysWebhookController = require('../../src/brands/ghana/staysWebhookController');
 
 const SERVICE_NAME = 'stays-api';
-
-/**
- * Public storefront catalogue and detail routes. Mounted before the guarded
- * supplier router, under both API prefixes, and intentionally unauthenticated.
- */
-const STAYS_PUBLIC_MOUNT_PATH = '/travioghana/stays';
 
 /**
  * The supplier path this application serves, relative to an API prefix. Both
@@ -108,17 +103,6 @@ function createLimiters() {
       },
     }),
   };
-}
-
-/**
- * Mount the public storefront router under one API prefix.
- *
- * Read-only rollout: the full marketplace router replaces this mount when the
- * checkout/payment phase ships. Keeping the browse router separate makes the
- * migration explicit and keeps this release free of payment endpoints.
- */
-function mountStaysPublicRoutes(app, prefix) {
-  app.use(`${prefix}${STAYS_PUBLIC_MOUNT_PATH}`, staysPublicBrowseRoutes);
 }
 
 /** Mount the stays router (and its guards) under one API prefix. */
@@ -235,8 +219,22 @@ function buildStaysApp({ prefixes = [LEGACY_API_PREFIX, VERSIONED_API_PREFIX] } 
   // the cookie parser is required even though this app never sets cookies.
   app.use(require('cookie-parser')());
 
+  // Provider webhooks must receive the exact raw bytes for Stripe signature
+  // verification. Mount this BEFORE express.json(); PayPal verification takes
+  // parsed JSON and is mounted after the parser below.
+  app.post(
+    `${LEGACY_API_PREFIX}/webhooks/stays/stripe`,
+    express.raw({ type: 'application/json' }),
+    staysWebhookController.stripeWebhook,
+  );
+
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+  app.post(
+    `${LEGACY_API_PREFIX}/webhooks/stays/paypal`,
+    staysWebhookController.paypalWebhook,
+  );
 
   // ── Probes ───────────────────────────────────────────────────────────────
   // Liveness: the process is up. Always 200 so a monitor can distinguish "the
@@ -308,7 +306,12 @@ function buildStaysApp({ prefixes = [LEGACY_API_PREFIX, VERSIONED_API_PREFIX] } 
   // normalises the version segment so both spellings make the same decision.
   app.use(LEGACY_API_PREFIX, maintenanceMode);
 
-  for (const prefix of prefixes) mountStaysPublicRoutes(app, prefix);
+  // Public customer storefront routes (browse, availability, quote, checkout,
+  // cancellation). Supplier routes remain mounted below with their own guards.
+  for (const prefix of prefixes) {
+    app.use(`${prefix}/travioghana/stays`, staysPublicRoutes);
+  }
+
   for (const prefix of prefixes) mountStaysRoutes(app, prefix);
 
   Sentry.setupExpressErrorHandler(app);
@@ -326,8 +329,6 @@ const app = buildStaysApp();
 
 module.exports = app;
 module.exports.buildStaysApp = buildStaysApp;
-module.exports.mountStaysPublicRoutes = mountStaysPublicRoutes;
 module.exports.mountStaysRoutes = mountStaysRoutes;
-module.exports.STAYS_PUBLIC_MOUNT_PATH = STAYS_PUBLIC_MOUNT_PATH;
 module.exports.STAYS_MOUNT_PATH = STAYS_MOUNT_PATH;
 module.exports.normalizeWithinApi = normalizeWithinApi;

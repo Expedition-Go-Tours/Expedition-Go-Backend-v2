@@ -7,7 +7,7 @@
  */
 
 const { request, PayPalApiError } = require('./paypalClient');
-const { assertPaypalConfigured, assertPaypalWebhookConfigured } = require('./config');
+const { assertPaypalConfigured } = require('./config');
 const {
   fromMinorUnits,
   normalizeOrder,
@@ -242,8 +242,14 @@ async function getRefund(refundId) {
  * API using the transmission headers, the configured webhook id and the exact
  * event body we received. Anything other than SUCCESS is rejected.
  */
-async function verifyWebhookSignature(headers, event) {
-  const config = assertPaypalWebhookConfigured();
+async function verifyWebhookSignature(headers, event, webhookIdOverride = null) {
+  const config = assertPaypalConfigured();
+  // Tour and Stays have separate PayPal webhook endpoints, so each has its own
+  // webhook id. The override keeps the shared client code unchanged for tours.
+  const webhookId = String(webhookIdOverride || config.webhookId || '').trim();
+  if (!webhookId) {
+    throw new Error('PayPal is not configured: a webhook id is required to verify webhooks');
+  }
 
   const transmissionId = headers['paypal-transmission-id'];
   const transmissionTime = headers['paypal-transmission-time'];
@@ -273,7 +279,7 @@ async function verifyWebhookSignature(headers, event) {
     transmission_id: transmissionId,
     transmission_sig: transmissionSig,
     transmission_time: transmissionTime,
-    webhook_id: config.webhookId,
+    webhook_id: webhookId,
     webhook_event: event,
   };
 

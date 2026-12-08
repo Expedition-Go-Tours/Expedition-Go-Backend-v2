@@ -40,43 +40,35 @@ describe('Stays application bootstrap', () => {
     expect(require.cache[platformPath]).toBeUndefined();
   });
 
-  it('does not load Socket.IO', () => {
-    const socketPath = require.resolve('socket.io');
-    expect(require.cache[socketPath]).toBeUndefined();
+  it('loads the Stays-owned realtime module, not the Platform chat socket', () => {
+    const realtimePath = require.resolve('../../src/core/services/staysRealtime');
+    expect(require.cache[realtimePath]).toBeDefined();
+    const platformPath = require.resolve('../../apps/platform-api/app');
+    expect(require.cache[platformPath]).toBeUndefined();
   });
 
-  it('does not reference worker, scheduler or realtime entry points', () => {
+  it('does not register shared workers or schedulers', () => {
     for (const file of ['apps/stays-api/app.js', 'apps/stays-api/server.js']) {
       const source = read(file);
-      expect(source).not.toMatch(/socket\.io/);
       expect(source).not.toMatch(/registerWorkers/);
       expect(source).not.toMatch(/registerSchedules/);
       expect(source).not.toMatch(/startAiCronFallback/);
       expect(source).not.toMatch(/pollReceivedEmails/);
-      // No in-process schedules. A `setTimeout` for the shutdown watchdog is
-      // allowed and is the only timer in server.js.
-      expect(source).not.toMatch(/setInterval\(/);
       expect(source).not.toMatch(/node-cron|startAiCron|aiCronFallback/);
     }
   });
 
-  it('mounts the public and supplier routers under both prefixes', () => {
+  it('mounts public and supplier stay routers under both API prefixes', () => {
     const app = buildStaysApp();
     const routerLayers = app._router.stack.filter(
       (layer) => layer.name === 'router' && layer.regexp && /stays/.test(layer.regexp.source),
     );
-    const publicLayers = routerLayers.filter(
-      (layer) => !layer.regexp.source.includes('supplier'),
-    );
-    const supplierLayers = routerLayers.filter(
-      (layer) => layer.regexp.source.includes('supplier'),
-    );
-
-    expect(publicLayers).toHaveLength(2);
-    expect(supplierLayers).toHaveLength(2);
-    const publicSources = publicLayers.map((l) => l.regexp.source);
-    expect(publicSources.some((s) => s.includes('v1'))).toBe(true);
-    expect(publicSources.some((s) => !s.includes('v1'))).toBe(true);
+    expect(routerLayers).toHaveLength(4);
+    const sources = routerLayers.map((l) => l.regexp.source);
+    expect(sources.some((s) => s.includes('v1') && !s.includes('supplier'))).toBe(true);
+    expect(sources.some((s) => !s.includes('v1') && !s.includes('supplier'))).toBe(true);
+    expect(sources.some((s) => s.includes('v1') && s.includes('supplier'))).toBe(true);
+    expect(sources.some((s) => !s.includes('v1') && s.includes('supplier'))).toBe(true);
   });
 
   it('serves the public catalogue without auth under both prefixes', async () => {

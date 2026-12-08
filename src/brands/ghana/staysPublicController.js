@@ -1,0 +1,737 @@
+/**
+ * Public Stays storefront API.
+ *
+ * Browse, availability and quote are public. Booking/payment/cancel require a
+ * signed-in customer; guest booking is deliberately not supported.
+ *
+ * This controller owns the marketplace booking hold. The supplier dashboard
+ * controller remains the supplier-created/offline reservation path.
+ */
+const crypto = require('crypto');
+const prisma = require('../../core/services/prismaClient');
+const catchAsync = require('../../core/services/catchAsync');
+const AppError = require('../../core/services/appError');
+const { generateBookingNumber } = require('../../core/services/bookingHelpers');
+const { calculateCommission } = require('../../core/services/stripeHelpers');
+const { enqueueNotification } = require('../../core/services/queue');
+const { getBrand } = require('../../../config/brands');
+const {
+  dateKey,
+  parseDateKey,
+  nightsBetween,
+  serializeStayBooking,
+} = require('./staysShared');
+const bookingPrivate = require('./staysBookingsController')._private;
+const paymentService = require('./staysPaymentService');
+const { emitStayEvent } = require('../../core/services/staysRealtime');
+
+const INVENTORY_LOCK_NAMESPACE = 4242;
+const PAY_LATER_LEAD_DAYS = 7;
+const PAY_NOW_HOLD_MINUTES = 30;
+
+function round(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+function objectOrEmpty(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return '';
+}
+
+function slugify(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function publicSlug(row) {
+  return row.slug || row.id;
+}
+
+function normalizePhotos(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((photo) => (typeof photo === 'string' ? photo : photo?.url || photo?.src || null))
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+function propertyRooms(data) {
+  return Array.isArray(data.rooms) ? data.rooms.filter((room) => room && room.id) : [];
+}
+
+function propertyRatePlans(data) {
+  return Array.isArray(data.ratePlans) ? data.ratePlans.filter((plan) => plan && plan.id) : [];
+}
+
+function planForRoom(data, roomId, planId) {
+  const plans = propertyRatePlans(data).filter((plan) => plan.roomId === roomId);
+  if (planId) return plans.find((plan) => plan.id === planId) || null;
+  return plans[0] || null;
+}
+
+function sourceCurrency(data) {
+  return String(data.currency || 'GHS').toUpperCase();
+}
+
+function priceSnapshot(data, plan, room) {
+  const currency = sourceCurrency(data);
+  // Prefer the room/rate-plan price; `data.pricePerNight` is only the
+  // property-level "from" fallback for older builder payloads.
+  const amount = Number(plan?.price ?? room?.price ?? data.pricePerNight ?? 0);
+  const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
+  return { priceGhs: amount, priceUsd: paymentService.toUsd(amount, currency, fxRate), currency, fxRate };
+}
+
+function publicCancellationPolicy(data, plan) {
+  return paymentService.policyForPlan(plan, data);
+}
+
+function serializePublicStay(row, { detail = false } = {}) {
+  const data = objectOrEmpty(row.data);
+  const rooms = propertyRooms(data);
+  const plans = propertyRatePlans(data);
+  const primaryRoom = rooms[0] || null;
+  const primaryPlan = primaryRoom ? planForRoom(data, primaryRoom.id) : null;
+  const price = priceSnapshot(data, primaryPlan, primaryRoom);
+  const cancellationPolicy = data.cancellationPolicy
+    ? paymentService.policyForPlan(primaryPlan, data)
+    : publicCancellationPolicy(data, primaryPlan);
+  const rawFeatures = Array.isArray(data.features)
+    ? data.features
+    : Array.isArray(data.amenities)
+      ? data.amenities
+      : [];
+  const features = rawFeatures
+    .map((item) => (typeof item === 'string' ? item : item?.name || item?.label || null))
+    .filter(Boolean);
+  const rawCategories = Array.isArray(data.categories)
+    ? data.categories
+    : data.category
+      ? [data.category]
+      : row.type
+        ? [row.type]
+        : [];
+  const categories = rawCategories
+    .map((item) => (typeof item === 'string' ? item : item?.name || item?.label || null))
+    .filter(Boolean);
+  const maxGuests = rooms.reduce((max, room) => Math.max(max, Number(room.adults || 0) + Number(room.children || 0)), 0);
+
+  return {
+    id: row.id,
+    slug: publicSlug(row),
+    name: row.name,
+    type: row.type || data.type || null,
+    city: row.city || data.city || '',
+    area: data.area || data.neighbourhood || data.town || '',
+    region: data.region || data.cityRegion || '',
+    country: row.country || data.country || 'Ghana',
+    description: firstString(data.shortDescription, data.description, data.about),
+    address: data.address || '',
+    photos: normalizePhotos(data.photos),
+    coverPhoto: normalizePhotos(data.photos)[0] || null,
+    features: features.slice(0, 30),
+    categories: categories.slice(0, 12),
+    priceGhs: price.priceGhs,
+    priceUsd: price.priceUsd,
+    sourceCurrency: price.currency,
+    currency: 'USD',
+    roomCount: rooms.length,
+    maxGuests,
+    rating: 0,
+    reviewCount: 0,
+    cancellationPolicy,
+    status: 'Live',
+    revision: row.revision || 0,
+    ...(detail
+      ? {
+        rooms: rooms.map((room) => {
+          const roomPlan = planForRoom(data, room.id);
+          const roomPrice = priceSnapshot(data, roomPlan, room);
+          return {
+            id: room.id,
+            name: room.name || room.kind || 'Room',
+            kind: room.kind || room.name || 'Room',
+            count: Number(room.count) || 1,
+            adults: Number(room.adults) || 1,
+            children: Number(room.children) || 0,
+            beds: room.beds || null,
+            size: room.size || null,
+            bathroom: room.bathroom || null,
+            meal: room.meal || null,
+            amenities: Array.isArray(room.amenities) ? room.amenities : [],
+            priceGhs: roomPrice.priceGhs,
+            priceUsd: roomPrice.priceUsd,
+            cancellationPolicy: publicCancellationPolicy(data, roomPlan),
+            ratePlans: plans
+              .filter((plan) => plan.roomId === room.id)
+              .map((plan) => {
+                const planPrice = priceSnapshot(data, plan, room);
+                return {
+                  id: plan.id,
+                  name: plan.name || 'Rate plan',
+                  priceGhs: planPrice.priceGhs,
+                  priceUsd: planPrice.priceUsd,
+                  minStay: plan.minStay ?? null,
+                  maxStay: plan.maxStay ?? null,
+                  cancellationPolicy: publicCancellationPolicy(data, plan),
+                };
+              }),
+          };
+        }),
+      }
+      : {}),
+  };
+}
+
+async function findPublicProperty(key) {
+  const row = await prisma.stayProperty.findFirst({
+    where: {
+      status: 'ACTIVE',
+      OR: [{ slug: key }, { id: key }],
+    },
+  });
+  if (!row) throw new AppError('Stay property not found', 404);
+  return row;
+}
+
+function parseStayDates(body) {
+  const checkIn = parseDateKey(body?.checkIn);
+  const checkOut = parseDateKey(body?.checkOut);
+  if (!checkIn || !checkOut) throw new AppError('Valid check-in and check-out dates are required', 400);
+  const nights = nightsBetween(checkIn, checkOut);
+  if (nights <= 0) throw new AppError('Check-out must be after check-in', 400);
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  if (checkIn.getTime() < today.getTime()) {
+    throw new AppError('Check-in cannot be in the past', 400);
+  }
+  return { checkIn, checkOut, nights };
+}
+
+function travellersFrom(body) {
+  try {
+    return bookingPrivate.parseTravellers(body);
+  } catch (err) {
+    throw new AppError(err.message || 'Invalid travellers', 400);
+  }
+}
+
+function valueAddIdsFrom(body) {
+  return Array.isArray(body?.valueAddIds)
+    ? body.valueAddIds.filter((id) => typeof id === 'string').slice(0, 20)
+    : [];
+}
+
+async function quoteFor({ property, room, plan, checkIn, checkOut, nights, travellers, valueAddIds }) {
+  const pricing = await bookingPrivate.priceStayNights({
+    tx: prisma,
+    property,
+    room,
+    plan,
+    checkIn,
+    checkOut,
+    nights,
+    travellers,
+    valueAddIds,
+  });
+  const data = objectOrEmpty(property.data);
+  const currency = sourceCurrency(data);
+  const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
+  return {
+    ...pricing,
+    currency: 'USD',
+    sourceCurrency: currency,
+    sourceAmount: round(pricing.total),
+    amount: paymentService.toUsd(pricing.total, currency, fxRate),
+    fxRate,
+    cancellationPolicy: publicCancellationPolicy(data, plan),
+  };
+}
+
+exports.listStays = catchAsync(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+  const place = typeof req.query.place === 'string' ? req.query.place.trim().toLowerCase() : '';
+  const category = typeof req.query.category === 'string' ? req.query.category.trim().toLowerCase() : '';
+  const type = typeof req.query.type === 'string' ? req.query.type.trim().toLowerCase() : '';
+  const guests = Number(req.query.guests) || 0;
+  const sort = typeof req.query.sort === 'string' ? req.query.sort : 'recommended';
+
+  const rows = await prisma.stayProperty.findMany({
+    where: { status: 'ACTIVE' },
+    orderBy: { updatedAt: 'desc' },
+    take: 200,
+  });
+
+  let stays = rows.map((row) => serializePublicStay(row));
+  if (q) {
+    stays = stays.filter((stay) => {
+      const haystack = [stay.name, stay.city, stay.area, stay.region, stay.type, ...(stay.features || []), ...(stay.categories || [])]
+        .filter(Boolean).join(' ').toLowerCase();
+      return haystack.includes(q);
+    });
+  }
+  if (place) {
+    stays = stays.filter((stay) => [stay.city, stay.area, stay.region].filter(Boolean).join(' ').toLowerCase().includes(place));
+  }
+  if (category) {
+    stays = stays.filter((stay) => (stay.categories || []).some((item) => String(item).toLowerCase() === category));
+  }
+  if (type) {
+    stays = stays.filter((stay) => String(stay.type || '').toLowerCase() === type);
+  }
+  if (guests > 0) {
+    stays = stays.filter((stay) => Number(stay.maxGuests || 0) >= guests);
+  }
+  if (sort === 'price-asc') stays.sort((a, b) => a.priceUsd - b.priceUsd);
+  else if (sort === 'price-desc') stays.sort((a, b) => b.priceUsd - a.priceUsd);
+  else if (sort === 'newest') stays.sort((a, b) => b.revision - a.revision);
+
+  res.status(200).json({ status: 'success', data: { stays, total: stays.length, currency: 'USD' } });
+});
+
+exports.getStay = catchAsync(async (req, res) => {
+  const row = await findPublicProperty(req.params.slug);
+  res.status(200).json({ status: 'success', data: { stay: serializePublicStay(row, { detail: true }) } });
+});
+
+exports.getAvailability = catchAsync(async (req, res) => {
+  const row = await findPublicProperty(req.params.slug);
+  const { checkIn, checkOut, nights } = parseStayDates(req.query);
+  const travellers = travellersFrom(req.query);
+  const data = objectOrEmpty(row.data);
+  const rooms = propertyRooms(data);
+  if (!rooms.length) throw new AppError('This property has no bookable rooms', 400);
+
+  const results = [];
+  for (const room of rooms) {
+    const plans = propertyRatePlans(data).filter((plan) => plan.roomId === room.id);
+    const planRows = plans.length ? plans : [null];
+    const checked = [];
+    for (const plan of planRows) {
+      try {
+        const quote = await quoteFor({
+          property: row,
+          room,
+          plan,
+          checkIn,
+          checkOut,
+          nights,
+          travellers,
+          valueAddIds: valueAddIdsFrom({ valueAddIds: req.query.valueAddIds }),
+        });
+        checked.push({
+          ratePlanId: plan?.id || null,
+          ratePlanName: plan?.name || null,
+          available: true,
+          amount: quote.amount,
+          sourceAmount: quote.sourceAmount,
+          sourceCurrency: quote.sourceCurrency,
+          fxRate: quote.fxRate,
+          cancellationPolicy: quote.cancellationPolicy,
+        });
+      } catch (err) {
+        checked.push({
+          ratePlanId: plan?.id || null,
+          ratePlanName: plan?.name || null,
+          available: false,
+          reason: err.message,
+          cancellationPolicy: publicCancellationPolicy(data, plan),
+        });
+      }
+    }
+    results.push({
+      id: room.id,
+      name: room.name || room.kind || 'Room',
+      kind: room.kind || room.name || 'Room',
+      adults: Number(room.adults) || 1,
+      children: Number(room.children) || 0,
+      available: checked.some((item) => item.available),
+      ratePlans: checked,
+    });
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      propertyId: row.id,
+      slug: publicSlug(row),
+      checkIn: dateKey(checkIn),
+      checkOut: dateKey(checkOut),
+      nights,
+      travellers,
+      rooms: results,
+      currency: 'USD',
+    },
+  });
+});
+
+exports.quote = catchAsync(async (req, res) => {
+  const body = objectOrEmpty(req.body);
+  if (!body.propertyId && !body.slug) throw new AppError('Property is required', 400);
+  if (!body.roomId) throw new AppError('Room is required', 400);
+  const row = body.propertyId
+    ? (await prisma.stayProperty.findFirst({ where: { id: body.propertyId, status: 'ACTIVE' } }))
+    : await findPublicProperty(body.slug);
+  if (!row) throw new AppError('Stay property not found', 404);
+
+  const { checkIn, checkOut, nights } = parseStayDates(body);
+  const data = objectOrEmpty(row.data);
+  const room = propertyRooms(data).find((item) => item.id === body.roomId);
+  if (!room) throw new AppError('Room not found', 404);
+  const plan = planForRoom(data, room.id, body.ratePlanId || null);
+  if (body.ratePlanId && !plan) throw new AppError('Rate plan not found for this room', 404);
+  const travellers = travellersFrom(body);
+  const quote = await quoteFor({
+    property: row,
+    room,
+    plan,
+    checkIn,
+    checkOut,
+    nights,
+    travellers,
+    valueAddIds: valueAddIdsFrom(body),
+  });
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      quote: {
+        propertyId: row.id,
+        slug: publicSlug(row),
+        roomId: room.id,
+        roomName: room.name || room.kind || null,
+        ratePlanId: plan?.id || null,
+        ratePlanName: plan?.name || null,
+        checkIn: dateKey(checkIn),
+        checkOut: dateKey(checkOut),
+        nights,
+        travellers,
+        ...quote,
+      },
+    },
+  });
+});
+
+exports.createBooking = catchAsync(async (req, res) => {
+  if (!req.user?.id) throw new AppError('Please log in to book a stay', 401);
+  const body = objectOrEmpty(req.body);
+  if (!body.propertyId && !body.slug) throw new AppError('Property is required', 400);
+  if (!body.roomId) throw new AppError('Room is required', 400);
+  const { checkIn, checkOut, nights } = parseStayDates(body);
+  const travellers = travellersFrom(body);
+  const valueAddIds = valueAddIdsFrom(body);
+  const paymentTiming = body.paymentTiming === 'later' ? 'later' : 'now';
+  const paymentProvider = String(body.paymentProvider || 'STRIPE').toUpperCase() === 'PAYPAL' ? 'PAYPAL' : 'STRIPE';
+
+  const initial = body.propertyId
+    ? await prisma.stayProperty.findFirst({ where: { id: body.propertyId, status: 'ACTIVE' } })
+    : await findPublicProperty(body.slug);
+  if (!initial) throw new AppError('Stay property not found', 404);
+
+  const now = new Date();
+  const due = new Date(checkIn.getTime() - PAY_LATER_LEAD_DAYS * 24 * 60 * 60 * 1000);
+  if (paymentTiming === 'later' && due.getTime() <= now.getTime()) {
+    throw new AppError(`Reserve & Pay Later is only available at least ${PAY_LATER_LEAD_DAYS} days before check-in. Choose Pay now.`, 400);
+  }
+  const holdExpiresAt = paymentTiming === 'later'
+    ? due
+    : new Date(now.getTime() + PAY_NOW_HOLD_MINUTES * 60 * 1000);
+  const paymentLinkToken = paymentTiming === 'later' ? crypto.randomBytes(24).toString('hex') : null;
+  const bookingNumber = await generateBookingNumber('TRG-S');
+
+  const booking = await prisma.$transaction(async (tx) => {
+    await tx.$queryRawUnsafe(
+      'SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock($1::int, hashtext($2)::int)) AS lock',
+      INVENTORY_LOCK_NAMESPACE,
+      `${initial.id}:${body.roomId}`,
+    );
+    const property = await tx.stayProperty.findFirst({ where: { id: initial.id, status: 'ACTIVE' } });
+    if (!property) throw new AppError('Stay property is no longer available', 409);
+    const data = objectOrEmpty(property.data);
+    const room = propertyRooms(data).find((item) => item.id === body.roomId);
+    if (!room) throw new AppError('Room not found', 404);
+    const plan = planForRoom(data, room.id, body.ratePlanId || null);
+    if (body.ratePlanId && !plan) throw new AppError('Rate plan not found for this room', 404);
+    const pricing = await bookingPrivate.priceStayNights({
+      tx,
+      property,
+      room,
+      plan,
+      checkIn,
+      checkOut,
+      nights,
+      travellers,
+      valueAddIds,
+    });
+    const currency = sourceCurrency(data);
+    const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
+    const amount = paymentService.toUsd(pricing.total, currency, fxRate);
+    if (!(amount > 0)) throw new AppError('A valid stay price is required', 400);
+    const commission = await calculateCommission(amount);
+    const cancellationPolicy = publicCancellationPolicy(data, plan);
+    const guestName = firstString(req.user.name, req.user.email, 'Guest');
+    const guestEmail = req.user.email || null;
+
+    const created = await tx.stayBooking.create({
+      data: {
+        bookingNumber,
+        supplierId: property.supplierId,
+        propertyId: property.id,
+        roomId: room.id,
+        roomName: room.name || room.kind || null,
+        ratePlanId: plan?.id || null,
+        ratePlanName: plan?.name || null,
+        customerId: req.user.id,
+        guestName,
+        guestEmail,
+        guestPhone: firstString(body.guestPhone, req.user.phone).slice(0, 40) || null,
+        checkIn,
+        checkOut,
+        nights,
+        guests: travellers.totalGuests,
+        amount,
+        currency: 'USD',
+        status: 'NEW',
+        paymentStatus: 'PENDING',
+        origin: 'MARKETPLACE',
+        paymentTiming,
+        paymentDueAt: paymentTiming === 'later' ? due : null,
+        holdExpiresAt,
+        cancellationPolicy,
+        specialRequests: typeof body.specialRequests === 'string'
+          ? body.specialRequests.trim().slice(0, 1000) || null
+          : null,
+        commissionRate: commission.rate,
+        platformCommission: commission.amount,
+        supplierPayout: commission.supplierPayout,
+        payment: {
+          create: {
+            provider: paymentProvider,
+            purpose: paymentTiming === 'later' ? 'PAY_LATER' : 'BOOKING',
+            currency: 'USD',
+            amount,
+            sourceAmountGhs: currency === 'GHS' ? round(pricing.total) : null,
+            fxRate,
+            status: 'PENDING',
+            paymentLinkToken,
+            paymentDueAt: paymentTiming === 'later' ? due : null,
+            idempotencyKey: `stay-booking-${bookingNumber}`,
+          },
+        },
+      },
+      include: {
+        property: { select: { id: true, name: true, slug: true, supplierId: true } },
+        payment: true,
+        refunds: true,
+      },
+    });
+    return created;
+  }, { isolationLevel: 'ReadCommitted', timeout: 15000, maxWait: 10000 });
+
+  const brand = getBrand('ghana');
+  const paymentLink = paymentLinkToken
+    ? `${String(brand.storefrontUrl || 'https://travioghana.com').replace(/\/+$/, '')}/stays/payment/${paymentLinkToken}`
+    : null;
+
+  emitStayEvent({
+    type: 'stays.booking.created',
+    propertyId: booking.propertyId,
+    supplierId: booking.supplierId,
+    customerId: booking.customerId,
+    bookingId: booking.id,
+    status: booking.status,
+    paymentStatus: booking.paymentStatus,
+  });
+  enqueueNotification({
+    userId: booking.supplierId,
+    type: 'BOOKING_CREATED',
+    title: 'New stay booking',
+    message: `${booking.guestName} reserved ${booking.property?.name || 'a property'} (${booking.bookingNumber}).`,
+    domain: 'STAYS',
+    data: {
+      domain: 'STAYS',
+      stayBookingId: booking.id,
+      bookingId: booking.id,
+      bookingNumber: booking.bookingNumber,
+      propertyId: booking.propertyId,
+      propertyName: booking.property?.name || '',
+    },
+  }).catch((err) => console.error('[Stays] booking notification failed:', err.message));
+
+  if (paymentLink) {
+    enqueueNotification({
+      userId: req.user.id,
+      type: 'STAY_PAYMENT_DUE',
+      title: 'Complete your stay payment',
+      message: `Reserve & Pay Later: complete payment for ${booking.property?.name || 'your stay'} by ${dateKey(due)}.`,
+      domain: 'STAYS',
+      data: {
+        domain: 'STAYS',
+        stayBookingId: booking.id,
+        bookingId: booking.id,
+        bookingNumber: booking.bookingNumber,
+        propertyId: booking.propertyId,
+        propertyName: booking.property?.name || '',
+        paymentLink,
+        paymentDueAt: due,
+      },
+    }).catch((err) => console.error('[Stays] payment reminder failed:', err.message));
+  }
+
+  res.status(201).json({
+    status: 'success',
+    data: {
+      booking: serializePublicBooking(booking),
+      paymentLink,
+      paymentTiming,
+      paymentProvider,
+    },
+  });
+});
+
+function serializePublicBooking(booking) {
+  const base = serializeStayBooking(booking);
+  const payment = booking.payment || null;
+  return {
+    ...base,
+    origin: booking.origin,
+    paymentTiming: booking.paymentTiming,
+    paymentDueAt: booking.paymentDueAt,
+    holdExpiresAt: booking.holdExpiresAt,
+    cancellationPolicy: booking.cancellationPolicy || null,
+    payment: payment
+      ? {
+        id: payment.id,
+        provider: payment.provider,
+        status: payment.status,
+        amount: Number(payment.amount),
+        currency: payment.currency,
+        sourceAmountGhs: payment.sourceAmountGhs == null ? null : Number(payment.sourceAmountGhs),
+        fxRate: payment.fxRate == null ? null : Number(payment.fxRate),
+        paymentDueAt: payment.paymentDueAt,
+        paidAt: payment.paidAt,
+      }
+      : null,
+    paymentLink: payment?.paymentLinkToken
+      ? `${String(getBrand('ghana').storefrontUrl || 'https://travioghana.com').replace(/\/+$/, '')}/stays/payment/${payment.paymentLinkToken}`
+      : null,
+    refunds: (booking.refunds || []).map((refund) => ({
+      id: refund.id,
+      amount: Number(refund.amount),
+      currency: refund.currency,
+      status: refund.status,
+      reason: refund.reason,
+      completedAt: refund.completedAt,
+      createdAt: refund.createdAt,
+    })),
+  };
+}
+
+async function ownedBooking(bookingId, userId) {
+  const booking = await prisma.stayBooking.findUnique({
+    where: { id: bookingId },
+    include: {
+      property: { select: { id: true, name: true, slug: true, supplierId: true } },
+      payment: true,
+      refunds: { orderBy: { createdAt: 'desc' } },
+    },
+  });
+  if (!booking) throw new AppError('Stay booking not found', 404);
+  if (booking.customerId !== userId) throw new AppError('Stay booking not found or access denied', 404);
+  return booking;
+}
+
+exports.listMyBookings = catchAsync(async (req, res) => {
+  const rows = await prisma.stayBooking.findMany({
+    where: { customerId: req.user.id, origin: 'MARKETPLACE' },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    include: {
+      property: { select: { id: true, name: true, slug: true, supplierId: true } },
+      payment: true,
+      refunds: { orderBy: { createdAt: 'desc' } },
+    },
+  });
+  res.status(200).json({ status: 'success', data: { bookings: rows.map(serializePublicBooking) } });
+});
+
+exports.getBooking = catchAsync(async (req, res) => {
+  const booking = await ownedBooking(req.params.id, req.user.id);
+  res.status(200).json({ status: 'success', data: { booking: serializePublicBooking(booking) } });
+});
+
+exports.getPaymentByToken = catchAsync(async (req, res) => {
+  const payment = await prisma.stayPayment.findUnique({
+    where: { paymentLinkToken: req.params.token },
+    include: {
+      stayBooking: {
+        include: {
+          property: { select: { id: true, name: true, slug: true, supplierId: true } },
+          payment: true,
+          refunds: { orderBy: { createdAt: 'desc' } },
+        },
+      },
+    },
+  });
+  if (!payment) throw new AppError('Payment link not found', 404);
+  if (payment.stayBooking.customerId !== req.user.id) throw new AppError('Payment link not found', 404);
+  res.status(200).json({ status: 'success', data: { booking: serializePublicBooking(payment.stayBooking), paymentLinkToken: req.params.token } });
+});
+
+exports.createPaymentIntent = catchAsync(async (req, res) => {
+  const result = await paymentService.createStripeIntentForBooking({ bookingId: req.params.id, userId: req.user.id });
+  res.status(200).json({ status: 'success', data: result });
+});
+
+exports.createPaypalOrder = catchAsync(async (req, res) => {
+  const result = await paymentService.createPaypalOrderForBooking({ bookingId: req.params.id, userId: req.user.id });
+  res.status(200).json({ status: 'success', data: result });
+});
+
+exports.capturePaypal = catchAsync(async (req, res) => {
+  const result = await paymentService.capturePaypalForBooking({ bookingId: req.params.id, userId: req.user.id });
+  res.status(200).json({ status: 'success', data: result });
+});
+
+exports.cancelBooking = catchAsync(async (req, res) => {
+  const result = await paymentService.cancelStayBooking({
+    bookingId: req.params.id,
+    userId: req.user.id,
+    cancelledBy: 'customer',
+    reason: req.body?.reason || 'CUSTOMER_REQUEST',
+    note: req.body?.note || null,
+  });
+  res.status(200).json({
+    status: 'success',
+    data: {
+      booking: serializePublicBooking({
+        ...result.booking,
+        payment: result.booking.payment,
+        refunds: result.refund ? [result.refund] : [],
+      }),
+      refund: result.refund,
+      refundAmount: result.refundAmount,
+      refundKind: result.refundKind,
+      policy: result.policy,
+    },
+  });
+});
+
+module.exports._private = {
+  serializePublicStay,
+  publicSlug,
+  slugify,
+  quoteFor,
+  sourceCurrency,
+  priceSnapshot,
+};

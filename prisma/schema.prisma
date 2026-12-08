@@ -3650,11 +3650,15 @@ model StayProperty {
 
   // Indexed projections of the builder payload.
   name    String             @default("Untitled property")
+  /// Public storefront URL key. Nullable for legacy rows until backfilled.
+  slug    String?            @unique
   type    String?
   city    String?
   country String?            @default("Ghana")
   status  StayPropertyStatus @default(DRAFT)
   step    Int                @default(0)
+  /// Bumped on every supplier edit; public cache/event version.
+  revision Int               @default(0)
 
   // Canonical builder state: rooms, ratePlans, photos, policies, host profile,
   // payments, agreement, etc. Shallow-merged by the autosave endpoint.
@@ -3819,10 +3823,22 @@ model StayBooking {
   paymentStatus PaymentStatus     @default(PENDING)
   origin        BookingOrigin     @default(SUPPLIER_CREATED)
 
+  // Marketplace checkout (separate from tour Booking payments).
+  // now = pay at checkout; later = reserve now, pay through a secure link.
+  paymentTiming String    @default("now")
+  paymentDueAt  DateTime?
+  holdExpiresAt DateTime?
+  // Immutable snapshot of the rate plan's cancellation terms at booking time.
+  cancellationPolicy Json?
+
   specialRequests    String?
   cancellationReason String?
   cancellationNote   String?
+  cancelledAt        DateTime?
+  cancelledBy        String? // customer | supplier | system
   refundAmount       Decimal? @db.Decimal(10, 2)
+  refundStatus       String?
+  refundedAt         DateTime?
   countsTowardRate   Boolean?
 
   // Finance mirrors the tour booking columns so stays can be reported on
@@ -3833,6 +3849,8 @@ model StayBooking {
   payoutStatus       BookingPayoutStatus @default(PENDING)
 
   reviews StayReview[]
+  payment StayPayment?
+  refunds StayRefund[]
 
   // Finance v1 (stays ledger — parallel to the tour tables).
   payoutRequestItem StayPayoutRequestItem?
@@ -3848,6 +3866,71 @@ model StayBooking {
   @@index([propertyId, checkIn])
   @@index([bookingNumber])
   @@index([customerId])
+  @@index([paymentStatus, holdExpiresAt])
+}
+
+/// A marketplace Stays payment. Deliberately separate from the tour Booking
+/// payment columns: provider IDs, USD settlement, pay-later links and refunds
+/// are owned by the Stays vertical only.
+model StayPayment {
+  id             String      @id @default(cuid())
+  stayBookingId  String      @unique
+  stayBooking    StayBooking @relation(fields: [stayBookingId], references: [id], onDelete: Cascade)
+
+  provider String // STRIPE | PAYPAL
+  purpose  String @default("BOOKING") // BOOKING | PAY_LATER
+  currency String @default("USD")
+  amount   Decimal @db.Decimal(10, 2)
+  // Source price snapshot for a GHS-priced property.
+  sourceAmountGhs Decimal? @db.Decimal(10, 2)
+  fxRate          Decimal? @db.Decimal(10, 4)
+
+  status String @default("PENDING")
+  stripePaymentIntentId   String? @unique
+  stripeCheckoutSessionId String? @unique
+  paypalOrderId           String? @unique
+  paypalCaptureId         String? @unique
+
+  paymentLinkToken String?   @unique
+  paymentDueAt     DateTime?
+  paidAt           DateTime?
+  failureCode      String?
+  idempotencyKey   String?   @unique
+
+  refunds StayRefund[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([paymentDueAt])
+}
+
+/// One refund event for a Stays payment. A booking may have multiple partial
+/// refunds; the sum is reflected on StayBooking.refundAmount.
+model StayRefund {
+  id            String       @id @default(cuid())
+  stayBookingId String
+  stayBooking   StayBooking  @relation(fields: [stayBookingId], references: [id], onDelete: Cascade)
+  stayPaymentId String?
+  stayPayment   StayPayment? @relation(fields: [stayPaymentId], references: [id], onDelete: SetNull)
+
+  provider           String
+  amount             Decimal @db.Decimal(10, 2)
+  currency           String  @default("USD")
+  reason             String?
+  status             String  @default("PENDING")
+  providerRefundId   String?
+  idempotencyKey     String? @unique
+  requestedBy        String?
+  completedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([stayBookingId])
+  @@index([stayPaymentId])
+  @@index([status])
 }
 
 enum StayOfferType {

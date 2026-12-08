@@ -42,9 +42,13 @@ const PLATFORM_REQUIRED_IN_PROD = [
  *    without them, and `protect` verifies access tokens with JWT_SECRET.
  *  - CLOUDINARY_*: property photo and verification-document uploads.
  *
- * Deliberately absent: STRIPE_WEBHOOK_SECRET (Stays receives no Stripe
- * webhooks), RESEND_API_KEY (Stays sends no email of its own), Firebase/Google
- * OAuth (Stays mounts no auth routes). Least privilege per container.
+ * Marketplace Stays payments are now Stays-owned too, with dedicated webhook
+ * endpoints. The provider credentials use the shared merchant account but the
+ * webhook secrets are separate from the tour endpoints.
+ *
+ * Deliberately absent: RESEND_API_KEY (Stays sends no email of its own),
+ * Firebase/Google OAuth (Stays mounts no auth routes). Least privilege per
+ * container.
  */
 const STAYS_REQUIRED_IN_PROD = [
   'DATABASE_URL',
@@ -53,6 +57,12 @@ const STAYS_REQUIRED_IN_PROD = [
   'CLOUDINARY_CLOUD_NAME',
   'CLOUDINARY_API_KEY',
   'CLOUDINARY_API_SECRET',
+  'STRIPE_SECRET_KEY',
+  'STAYS_STRIPE_WEBHOOK_SECRET',
+  'PAYPAL_CLIENT_ID',
+  'PAYPAL_CLIENT_SECRET',
+  'PAYPAL_BRANDS',
+  'STAYS_PAYPAL_WEBHOOK_ID',
 ];
 
 const PLATFORM_RECOMMENDED = [
@@ -73,6 +83,8 @@ const STAYS_RECOMMENDED = [
   'CLIENT_URL',
   'SUPPLIER_DASHBOARD_URL',
   'SENTRY_DSN',
+  'STAYS_GHS_PER_USD',
+  'STRIPE_PUBLISHABLE_KEY',
 ];
 
 function reportMissing(required, recommended, label) {

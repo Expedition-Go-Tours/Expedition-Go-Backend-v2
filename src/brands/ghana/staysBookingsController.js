@@ -1,9 +1,11 @@
 /**
  * Stays bookings — supplier-facing reservations and cancellation reporting.
  *
- * There is no customer stays checkout yet, so the primary writer today is the
- * supplier-created booking endpoint (walk-in / phone reservations). The same
- * table will hold customer bookings when the storefront ships.
+ * Supplier-created bookings (walk-in / phone) and marketplace bookings share
+ * the same table. Marketplace checkout is owned by `staysPublicController`;
+ * this controller remains the supplier dashboard's writer and the cancellation
+ * entry point. Marketplace cancellations route through `staysPaymentService`
+ * so refunds and the separate payment/refund rows stay in sync.
  */
 
 const prisma = require('../../core/services/prismaClient');
@@ -14,6 +16,7 @@ const { calculateCommission } = require('../../core/services/stripeHelpers');
 const { enqueueNotification } = require('../../core/services/queue');
 const { logActivity } = require('../../core/services/auditLogger');
 const chatService = require('../../core/services/chatService');
+const stayPayments = require('./staysPaymentService');
 const {
   BOOKING_TRANSITIONS,
   supplierIdFor,
@@ -991,13 +994,35 @@ exports.updateBookingStatus = catchAsync(async (req, res) => {
 
   const existing = await prisma.stayBooking.findFirst({
     where: { id: req.params.id, supplierId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, origin: true, paymentStatus: true },
   });
   if (!existing) throw new AppError('Booking not found', 404);
 
   const allowed = BOOKING_TRANSITIONS[existing.status] || [];
   if (!allowed.includes(nextStatus)) {
     throw new AppError(`Cannot change a ${existing.status.toLowerCase()} booking to ${nextStatus.toLowerCase()}`, 400);
+  }
+
+  // Marketplace stays have their own payment/refund lifecycle. Use the Stays
+  // payment service so a supplier cancellation refunds the guest, updates the
+  // separate payment/refund rows, and releases the hold; never touch the tour
+  // payment stack here.
+  if (nextStatus === 'CANCELLED' && existing.origin === 'MARKETPLACE') {
+    const result = await stayPayments.cancelStayBooking({
+      bookingId: existing.id,
+      userId: req.user?.id || supplierId,
+      cancelledBy: 'supplier',
+      reason: 'Supplier cancelled',
+      note: req.body?.note || 'Cancelled from the supplier dashboard',
+    });
+    return res.status(200).json({
+      status: 'success',
+      data: {
+        booking: serializeStayBooking(result.booking),
+        refund: result.refund,
+        refundAmount: result.refundAmount,
+      },
+    });
   }
 
   const cancelledAt = nextStatus === 'CANCELLED' ? new Date() : null;

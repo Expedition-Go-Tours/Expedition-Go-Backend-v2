@@ -43,6 +43,8 @@ const MAX_PROPERTIES = 200;
 const PROTECTED_KEYS = new Set([
   'id',
   'supplierId',
+  'slug',
+  'revision',
   'status',
   'createdAt',
   'updatedAt',
@@ -52,6 +54,38 @@ const PROTECTED_KEYS = new Set([
   'constructor',
   'prototype',
 ]);
+
+function slugify(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Storefront routes that must not be captured by a property slug.
+const RESERVED_STAY_SLUGS = new Set(['book', 'bookings', 'payment', 'payments', 'paypal']);
+
+async function uniquePropertySlug(name, excludeId = null) {
+  const base = slugify(name) || 'stay';
+  const safeBase = RESERVED_STAY_SLUGS.has(base) ? `${base}-stay` : base;
+  // Bounded probing: a real collision resolves in one or two attempts, and a
+  // bounded loop keeps a misbehaving data layer from spinning forever.
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const candidate = attempt === 0 ? safeBase : `${safeBase}-${attempt + 1}`;
+    const hit = await prisma.stayProperty.findFirst({
+      where: {
+        slug: candidate,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (!hit) return candidate;
+  }
+  // Extremely unlikely; the unique index remains the final guard.
+  return `${safeBase}-${crypto.randomBytes(3).toString('hex')}`;
+}
 
 /** Defaults mirror the supplier dashboard's create-property seed. */
 function defaultPropertyData() {
@@ -169,6 +203,8 @@ function serializeProperty(row) {
   return {
     ...data,
     id: row.id,
+    slug: row.slug || null,
+    revision: row.revision || 0,
     name: row.name,
     type: row.type ?? data.type ?? null,
     city: row.city ?? data.city ?? '',
@@ -502,10 +538,13 @@ exports.createProperty = catchAsync(async (req, res) => {
     ? payload.name.trim()
     : 'Untitled property';
 
+  const slug = await uniquePropertySlug(name);
+
   const row = await prisma.stayProperty.create({
     data: {
       supplierId,
       name,
+      slug,
       type: typeof payload.type === 'string' ? payload.type : data.type,
       city: typeof payload.city === 'string' ? payload.city : null,
       country: typeof payload.country === 'string' ? payload.country : 'Ghana',
@@ -534,6 +573,15 @@ exports.updateProperty = catchAsync(async (req, res) => {
   const supplierId = supplierIdFor(req);
   const payload = sanitizePropertyPayload(req.body);
 
+  // Resolve a legacy row's slug BEFORE opening the locked transaction. The
+  // uniqueness probe uses the global Prisma client, and calling it inside the
+  // transaction would open a second connection while the row lock is held.
+  const preview = await findOwnedProperty(req.params.id, supplierId);
+  const previewName = Object.prototype.hasOwnProperty.call(payload, 'name')
+    ? (typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : 'Untitled property')
+    : preview.name;
+  const preparedSlug = preview.slug || await uniquePropertySlug(previewName, preview.id);
+
   const row = await withLockedProperty(req.params.id, supplierId, async (tx, existing) => {
     const currentData = objectOrEmpty(existing.data);
     const nextData = { ...currentData, ...payload };
@@ -558,9 +606,19 @@ exports.updateProperty = catchAsync(async (req, res) => {
       ? clampStep(payload.step, existing.step)
       : existing.step;
 
+    const slug = existing.slug || preparedSlug;
     return tx.stayProperty.update({
       where: { id: existing.id },
-      data: { name, type, city, country, step, data: nextData },
+      data: {
+        name,
+        slug,
+        type,
+        city,
+        country,
+        step,
+        data: nextData,
+        revision: { increment: 1 },
+      },
     });
   });
 
@@ -621,9 +679,10 @@ exports.submitProperty = catchAsync(async (req, res) => {
   }
 
   // Auto-publish for now — the admin review workflow is a later milestone.
+  const slug = existing.slug || await uniquePropertySlug(existing.name, existing.id);
   const row = await prisma.stayProperty.update({
     where: { id: existing.id },
-    data: { status: 'ACTIVE', step: STEP_MAX },
+    data: { status: 'ACTIVE', step: STEP_MAX, slug, revision: { increment: 1 } },
   });
 
   res.status(200).json({

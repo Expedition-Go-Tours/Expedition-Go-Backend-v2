@@ -34,6 +34,8 @@ both deploy jobs.
 | `^~ /api/v1/travioghana/supplier/stays/` | 5100 |
 | `= /api/travioghana/supplier/stays` | 5100 |
 | `^~ /api/travioghana/supplier/stays/` | 5100 |
+| `^~ /api/webhooks/stays/` | 5100 |
+| `^~ /stays-socket` | 5100 |
 | everything else | 5000 |
 
 Both API prefixes are listed on purpose. `/api` remains the live contract for
@@ -41,9 +43,11 @@ the supplier dashboard and the public storefront; `/api/v1` is canonical and
 points at the same routers. Routing only one of them would send half the
 traffic to a process that is about to be retired from that path.
 
-The public `/travioghana/stays` routes are read-only and unauthenticated. They
-must reach the Stays service because the public catalogue/detail controller is
-mounted by `apps/stays-api`, not the Platform API.
+The public `/travioghana/stays` routes include the read-only catalogue/detail
+and the authenticated checkout. Public checkout, Stays-only Stripe/PayPal
+webhooks and the `/stays-socket` Socket.IO channel are owned by the Stays
+service, so they must reach 5100. Tour payment webhooks remain on 5000 and are
+deliberately not matched here.
 
 The `^~` modifier suppresses regex-location evaluation for these prefixes. If a
 site later adds a regex location, Stays traffic cannot silently fall back to the
@@ -122,9 +126,11 @@ curl -s -o /dev/null -w '%{http_code}\n' https://apiv1.travioafrica.com/api/v1/t
 ## Rollback
 
 Restore the pre-include vhost backups (or delete the `include` line), run
-`nginx -t`, then `systemctl reload nginx`. Stays requests return to port 5000,
-where the Platform API still mounts the same router and the same guards. No
-application change is required.
+`nginx -t`, then `systemctl reload nginx`. Supplier Stays requests return to
+port 5000, where the Platform API still mounts the same supplier router and the
+same guards. The public storefront checkout, Stays webhooks and `/stays-socket`
+do **not** exist on the Platform API, so rolling back ingress also disables live
+marketplace checkout until the include is restored.
 
 This path was drilled live on 2026-11-16 with no downtime: both upstreams served
 Stays during the drill. Backups from the cutover are under

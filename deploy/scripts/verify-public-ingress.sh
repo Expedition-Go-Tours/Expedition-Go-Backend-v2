@@ -127,6 +127,8 @@ for host in $HOSTS; do
     "canonical public Stays reached 5100" || true
   assert_header "https://${host}/api/travioghana/stays" "x-served-by" "stays-api" \
     "legacy public Stays reached 5100" || true
+  assert_status "https://${host}/stays-socket/?EIO=4&transport=polling" 200 \
+    "Stays Socket.IO handshake" || true
 
   assert_websocket "$host" || true
 done

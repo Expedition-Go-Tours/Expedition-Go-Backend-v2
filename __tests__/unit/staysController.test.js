@@ -455,7 +455,9 @@ describe('staysController endpoints', () => {
         agreement: { certifyBusiness: true, certifyTerms: true },
       },
     });
-    prisma.stayProperty.findFirst.mockResolvedValue(complete);
+    prisma.stayProperty.findFirst.mockImplementation(({ where }) => (
+      where?.slug ? Promise.resolve(null) : Promise.resolve(complete)
+    ));
     prisma.stayProperty.update.mockResolvedValue({ ...complete, status: 'ACTIVE', step: 17 });
 
     req.params = { id: 'sp-1' };
@@ -464,7 +466,12 @@ describe('staysController endpoints', () => {
     expect(next).not.toHaveBeenCalled();
     expect(prisma.stayProperty.update).toHaveBeenCalledWith({
       where: { id: 'sp-1' },
-      data: { status: 'ACTIVE', step: 17 },
+      data: {
+        status: 'ACTIVE',
+        step: 17,
+        slug: 'complete-stay',
+        revision: { increment: 1 },
+      },
     });
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       data: { property: expect.objectContaining({ status: 'Live', step: 17 }) },
