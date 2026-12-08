@@ -15,8 +15,16 @@ SOURCE FILES (with line numbers):
 PREVIOUS ATTEMPT FEEDBACK (what went wrong on an earlier attempt — the agent is retrying. Fix this specific problem; do not repeat the same mistake):
 {{PREV_ATTEMPT_FEEDBACK}}
 
+REPOSITORY LAYOUT (this is NOT a flat controllers/routes tree):
+- Controllers:   src/core/domain/<name>Controller.js
+- Services:      src/core/services/<name>.js
+- Brand routes:  src/brands/<ghana|africa|expedition>/routes.js and <name>Controller.js
+- Prisma schema: prisma/schema.prisma (enums and models live here)
+- Tests:         __tests__/unit/..., __tests__/api/..., __tests__/integration/...
+Look for the failing source in those paths, not in controllers/ or routes/ at the root.
+
 ENVIRONMENT:
-- Verification runs `npm test -- --forceExit` and `npm run lint` against a REAL Postgres (PostGIS) + Redis test environment (migrations and seed are already applied). So `__tests__/api/*` suites run for real — do NOT assume they are skipped.
+- Verification runs the FAILING suites named in the log, then `npm run lint`, against a REAL Postgres (PostGIS) + Redis test environment (migrations and seed are already applied). So `__tests__/api/*` suites run for real — do NOT assume they are skipped. CI runs the full suite afterwards.
 - After you emit a fix, scripts/ai-diff-guard.js runs `node --check` on every changed JS file and REJECTS the whole attempt on ANY syntax error. Line surgery (remove_lines / replace_lines) that leaves a dangling construct (e.g. a closing brace whose opening line was removed) gets rejected. Include EVERY line that must change (all braces, all parts of a block). When in doubt, use "write_file" to emit the complete corrected file instead of line surgery.
 - Jest mocks the prisma client in API tests. A test that returns 500 usually means a controller calls a prisma model/method the mock does not define (e.g. `prisma.tourImageAnalysis.groupBy` where `tourImageAnalysis` is missing from the jest.mock factory) OR `$queryRaw` / `$queryRawUnsafe` is not mocked to a resolved value.
 - Common integration-test failures and their fixes:
@@ -32,15 +40,23 @@ YOUR TASK:
 
 RULES:
 1. Maximum 10 files can be changed.
-2. NEVER modify: .env, .github/workflows/*, prisma/migrations/*, package.json (unless a genuine missing devDependency forces it), package-lock.json, Dockerfile, docker-compose.*.
+2. NEVER modify: .env, .github/workflows/*, package.json (unless a genuine missing devDependency forces it), package-lock.json, Dockerfile, docker-compose.*, or an EXISTING migration under prisma/migrations/*.
 3. Keep changes minimal — fix the exact bug, nothing else.
 4. Fix EVERY lint "error" line (warnings can be ignored).
-5. For test failures where production changed intentionally: update the test to match the NEW behavior EXACTLY. NEVER weaken tests:
-   - NEVER replace toHaveBeenCalledWith(...) with toHaveBeenCalled()
-   - NEVER delete or comment out expect(...) lines
-   - NEVER remove .not assertions or loosen exact matchers (toBe, toEqual, toStrictEqual)
-   - A patch that removes more strong assertions than it adds will be REJECTED by scripts/ai-diff-guard.js.
-6. A fix is verified ONLY when `npm test -- --forceExit` AND `npm run lint` both pass AND scripts/ai-diff-guard.js accepts the patch. The real test DB is available — run the actual test suite.
+5. Tests may be updated when production changed intentionally, but ONLY to assert the new intended behaviour EXACTLY. NEVER:
+   - replace toHaveBeenCalledWith(...) with toHaveBeenCalled()
+   - delete or comment out expect(...) lines
+   - remove .not assertions or loosen exact matchers (toBe, toEqual, toStrictEqual)
+   - delete a test file, or mark a test .skip/.only (xit/xdescribe)
+   scripts/ai-diff-guard.js rejects all of the above.
+6. Prisma schema drift is fixable. If a failure says an enum value or field is missing (e.g. NotificationType has no BOOKING_CREATED), you MUST:
+   a. edit prisma/schema.prisma (the SCHEMA SNIPPET shows the real line numbers), and
+   b. create a NEW migration: `write_file` to
+      prisma/migrations/<14-digit UTC timestamp>_<snake_case_name>/migration.sql
+      containing the SQL (e.g. ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'BOOKING_CREATED';).
+   Never edit an existing migration directory.
+7. `write_file` may create a file that does not exist yet (that is how new migrations are added). Every other action requires an existing file.
+8. A fix is verified ONLY when the failing suites AND `npm run lint` both pass AND scripts/ai-diff-guard.js accepts the patch. The real test DB is available — run the actual tests.
 
 Return ONLY valid JSON (no markdown fences, no extra text):
 

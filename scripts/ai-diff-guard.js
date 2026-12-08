@@ -29,17 +29,24 @@ const PROTECTED = [
   /(^|\/)\.env(\.[a-zA-Z0-9_-]+)?$/,
   /^render\.yaml$/,
   /^\.github\/workflows\//,
-  /^prisma\/migrations\//,
   /^package-lock\.json$/,
   /^package\.json$/,
   /^Dockerfile/,
   /^docker-compose.*\.ya?ml$/,
   /^ecosystem\.config\.js$/,
-  // The agent must never edit tests: a "fix" that skips/removes/loosens a test
-  // turns CI green without fixing anything. Test changes are a human decision.
-  /^__tests__\//,
-  /\.(test|spec)\.(js|ts|jsx|tsx|mjs|cjs)$/,
 ];
+
+/**
+ * Tests and migrations are not protected wholesale any more — both used to make
+ * the agent structurally unable to fix real failures (a stale expectation, an
+ * enum that needs a migration). They are constrained instead:
+ *   - tests may be updated to match intended production behaviour, but never
+ *     deleted, skipped, focused, or weakened;
+ *   - migrations may only be ADDED as a brand-new directory, never edited.
+ */
+const TEST_FILE = /^__tests__\//;
+const TEST_FILE_NAME = /\.(test|spec)\.(js|ts|jsx|tsx|mjs|cjs)$/;
+const MIGRATION_DIR = /^prisma\/migrations\/[^/]+\//;
 
 // Assertion matchers whose removal is suspect (weakening) unless re-added stronger.
 const ASSERTION = /(toHaveBeenCalledWith|toBe\(|toEqual\(|toStrictEqual\(|toContain\(|toHaveLength\(|toHaveProperty\(|\.not\.to|toHaveBeenCalledTimes)/;
@@ -52,6 +59,21 @@ function diffFiles(range) {
   return git(`diff --name-only ${range}`).split('\n').filter(Boolean);
 }
 
+/** [status, path] pairs (status is the first letter of --name-status). */
+function diffStatuses(range) {
+  return git(`diff --name-status ${range}`)
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [status, ...rest] = line.split('\t');
+      return { status: status[0], path: rest[rest.length - 1] };
+    });
+}
+
+function untrackedFiles() {
+  return git('ls-files --others --exclude-standard').split('\n').filter(Boolean);
+}
+
 function numstat(range) {
   return git(`diff --numstat ${range}`).split('\n').filter(Boolean);
 }
@@ -62,7 +84,19 @@ function main() {
   const range = base ? `${base}...HEAD` : 'HEAD';
 
   let files = [];
-  try { files = diffFiles(range); } catch { errors.push('Could not compute diff (are you on a git repo?)'); }
+  let statuses = [];
+  try {
+    files = diffFiles(range);
+    statuses = diffStatuses(range);
+  } catch { errors.push('Could not compute diff (are you on a git repo?)'); }
+  try {
+    for (const path of untrackedFiles()) {
+      if (!files.includes(path)) {
+        files.push(path);
+        statuses.push({ status: 'A', path });
+      }
+    }
+  } catch { /* not a repo */ }
   let stats = [];
   try { stats = numstat(range); } catch { /* same diff failure */ }
 
@@ -85,6 +119,51 @@ function main() {
         errors.push(`Protected path changed: ${f}`);
         break;
       }
+    }
+  }
+
+  // ── 1b. Migrations: new directories only ────────────────────────
+  const migrations = statuses.filter((c) => MIGRATION_DIR.test(c.path));
+  if (migrations.length > 0) {
+    let tracked = [];
+    try {
+      tracked = git(`ls-tree -r --name-only ${base || 'HEAD'} -- prisma/migrations/`)
+        .split('\n')
+        .filter(Boolean);
+    } catch { /* no base */ }
+    const existingDirs = new Set(tracked.map((p) => p.split('/').slice(0, 3).join('/')));
+    for (const change of migrations) {
+      if (change.status !== 'A') {
+        errors.push(`Existing migration modified or deleted: ${change.path} (add a NEW migration directory instead)`);
+        continue;
+      }
+      const dir = change.path.split('/').slice(0, 3).join('/');
+      if (existingDirs.has(dir)) {
+        errors.push(`File added inside an existing migration directory: ${dir}`);
+      }
+      if (!/^prisma\/migrations\/[0-9]{14}_[A-Za-z0-9_]+\/migration\.sql$/.test(change.path)) {
+        errors.push(`New migration must be prisma/migrations/<14-digit timestamp>_<snake_name>/migration.sql — got ${change.path}`);
+      }
+    }
+  }
+
+  // ── 1c. Tests: never deleted, skipped or focused ────────────────
+  for (const change of statuses) {
+    if (!(TEST_FILE.test(change.path) || TEST_FILE_NAME.test(change.path))) continue;
+    if (change.status === 'D') {
+      errors.push(`Test file deleted: ${change.path}`);
+      continue;
+    }
+    let added = '';
+    try { added = git(`diff -U0 ${range} -- "${change.path}"`); } catch { /* untracked */ }
+    // A brand-new test file is untracked, so the diff is empty: scan its whole
+    // body instead of pretending there is nothing to check.
+    if (!added && fs.existsSync(change.path)) added = fs.readFileSync(change.path, 'utf8');
+    if (/^(\+)?(?!\+\+).*\b(it|test|describe)\.(skip|only)\b/m.test(added)) {
+      errors.push(`Test skipped or focused in ${change.path} — fixing CI by skipping tests is not allowed`);
+    }
+    if (/^(\+)?(?!\+\+).*\b(xit|xdescribe|xtest)\s*\(/m.test(added)) {
+      errors.push(`Test disabled (xit/xdescribe) in ${change.path}`);
     }
   }
 

@@ -73,7 +73,19 @@ jobs:
           mkdir -p .ci-results
           RUN_ID="${{ github.event.workflow_run.id }}"
 
-          gh run view "$RUN_ID" --log-failed 2>/dev/null | tail -2000 > .ci-results/failed-logs.txt || true
+          gh run view "$RUN_ID" --log-failed 2>/dev/null > .ci-results/failed-logs-full.txt || true
+          # A 5k-test run puts the FAIL lines far above any tail cutoff. Keep
+          # the failure blocks and stacks from the whole log, then a short tail
+          # for the exit banner and migration noise.
+          {
+            grep -E 'FAIL |● ' .ci-results/failed-logs-full.txt 2>/dev/null | head -400 || true
+            echo ""
+            echo "=== FAILURE BLOCKS ==="
+            grep -A 16 '● ' .ci-results/failed-logs-full.txt 2>/dev/null | head -2500 || true
+            echo ""
+            echo "=== TAIL ==="
+            tail -400 .ci-results/failed-logs-full.txt 2>/dev/null || true
+          } > .ci-results/failed-logs.txt
           gh run view "$RUN_ID" --json jobs \
             --jq '.jobs[] | select(.conclusion == "failure") | .name' \
             > .ci-results/failed-jobs.txt 2>/dev/null || true
@@ -220,6 +232,7 @@ jobs:
           ATTEMPT=0
           FIXED=false
           ATTEMPT_FEEDBACK=""
+          AI_FAILURE_REASON=""
 
           while [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ] && [ "$FIXED" = "false" ]; do
             ATTEMPT=$((ATTEMPT + 1))
@@ -242,6 +255,11 @@ jobs:
             echo "$FAIL_LOG" | grep -oE '\((controllers|utils|routes|middleware|models|services|__tests__)/[a-zA-Z0-9_/.-]+\.(js|ts|mjs|cjs)(:[0-9]+(:[0-9]+)?)?\)' \
               | sed -E 's/^\((.*)\)$/\1/' | sed -E 's/:[0-9]+(:[0-9]+)?$//' >> "$REL_FILES" || true
 
+            # 2b) Any repo path in a stack frame, e.g.
+            #     "at confirmBooking (src/brands/ghana/staysPublicController.js:587:13)"
+            echo "$FAIL_LOG" | grep -oE '(src|config|scripts|prisma)/[a-zA-Z0-9_/.-]+\.(js|ts|mjs|cjs)(:[0-9]+(:[0-9]+)?)?' \
+              | sed -E 's/:[0-9]+(:[0-9]+)?$//' >> "$REL_FILES" || true
+
             # 3) ESLint errors (already extracted to lint-errors.txt with file paths)
             if [ -s .ci-results/lint-errors.txt ]; then
               grep -oE '^[a-zA-Z0-9_/.-]+\.(js|ts|jsx|tsx|mjs)$' .ci-results/lint-errors.txt >> "$REL_FILES" || true
@@ -261,6 +279,18 @@ jobs:
                   STEM=$(basename "$TEST_PATH" .js)
                   STEM=${STEM%.test}; STEM=${STEM%.spec}
                   for C in \
+                    "src/core/domain/${STEM}Controller.js" \
+                    "src/core/domain/${STEM}AdminController.js" \
+                    "src/core/domain/admin${STEM}.js" \
+                    "src/core/services/${STEM}.js" \
+                    "src/core/services/${STEM}Service.js" \
+                    "src/core/services/${STEM}Helpers.js" \
+                    "src/core/services/payments/${STEM}.js" \
+                    "src/brands/ghana/${STEM}Controller.js" \
+                    "src/brands/ghana/${STEM}.js" \
+                    "src/brands/africa/${STEM}Controller.js" \
+                    "src/brands/expedition/${STEM}Controller.js" \
+                    "config/${STEM}.js" \
                     "controllers/${STEM}Controller.js" \
                     "controllers/${STEM}AdminController.js" \
                     "controllers/admin${STEM}.js" \
@@ -298,6 +328,37 @@ jobs:
               fi
             done
             rm -f "$REL_FILES" "$MAPPED"
+
+            # Prisma enum/field drift: show only the named enum/model blocks
+            # with their real line numbers. Loading the 4k-line schema whole
+            # would crowd out the file that actually failed.
+            if echo "$FAIL_LOG" | grep -qiE 'prisma|NotificationType|unknown field|enum '; then
+              SNIPPET=$(mktemp)
+              for NAME in $(echo "$FAIL_LOG" | grep -oE '(enum|model) [A-Za-z0-9_]+' | awk '{print $2}' | sort -u | head -6); do
+                START=$(grep -nE "^(enum|model) ${NAME} \{" prisma/schema.prisma | head -1 | cut -d: -f1)
+                [ -n "$START" ] || continue
+                END=$(awk -v s="$START" 'NR>s && /^}/{print NR; exit}' prisma/schema.prisma)
+                echo "--- ${NAME} (lines ${START}-${END}) ---" >> "$SNIPPET"
+                sed -n "${START},${END}p" prisma/schema.prisma | nl -ba -v "$START" >> "$SNIPPET"
+              done
+              if [ -s "$SNIPPET" ]; then
+                {
+                  echo ""
+                  echo "=== PRISMA SCHEMA SNIPPET (real line numbers; edit prisma/schema.prisma AND add a new migration directory) ==="
+                  cat "$SNIPPET"
+                  echo ""
+                } >> /tmp/ai-schema-context.txt
+                echo "Loaded: prisma schema snippet" | tee -a .ci-results/debug-log.txt
+              fi
+              rm -f "$SNIPPET"
+            fi
+
+            # Append the schema snippet written above to the file context.
+            if [ -s /tmp/ai-schema-context.txt ]; then
+              FILE_CONTEXT+=$(cat /tmp/ai-schema-context.txt)
+              rm -f /tmp/ai-schema-context.txt
+            fi
+
             echo "FILE_CONTEXT length: ${#FILE_CONTEXT}" | tee -a .ci-results/debug-log.txt
 
             # Build prompt by writing values to files and substituting with jq --rawfile
@@ -325,7 +386,8 @@ jobs:
             echo "PROMPT length: ${#PROMPT}" | tee -a .ci-results/debug-log.txt
 
             if [ -z "$MIMO_API_KEY" ]; then
-              echo "MIMO_API_KEY not set" | tee -a .ci-results/debug-log.txt
+              AI_FAILURE_REASON="AI provider unavailable: MIMO_API_KEY is not set in this repository's secrets."
+              echo "$AI_FAILURE_REASON" | tee -a .ci-results/debug-log.txt
               break
             fi
 
@@ -354,6 +416,7 @@ jobs:
             echo "$RESPONSE" > .ci-results/last-response-attempt-$ATTEMPT.json 2>/dev/null || true
 
             if [ -z "$RESPONSE" ]; then
+              AI_FAILURE_REASON="AI provider returned an empty response (endpoint unreachable or key rejected)."
               echo "ERROR: Empty response from API (attempt $ATTEMPT)" | tee -a .ci-results/debug-log.txt
               continue
             fi
@@ -363,6 +426,7 @@ jobs:
             # Check for API errors
             API_ERROR=$(echo "$RESPONSE" | jq -r '.error.message // empty' 2>/dev/null)
             if [ -n "$API_ERROR" ]; then
+              AI_FAILURE_REASON="AI provider error: $API_ERROR"
               echo "API error: $API_ERROR" | tee -a .ci-results/debug-log.txt
               continue
             fi
@@ -378,6 +442,7 @@ jobs:
             fi
 
             if [ -z "$CONTENT" ] || [ "$CONTENT" = "null" ]; then
+              AI_FAILURE_REASON="AI returned no content (finish_reason=$FINISH_REASON) — the prompt or response may exceed the model context limit."
               echo "AI returned empty content (attempt $ATTEMPT)" | tee -a .ci-results/debug-log.txt
               echo "Response keys: $(echo "$RESPONSE" | jq 'keys' 2>/dev/null)" | tee -a .ci-results/debug-log.txt
               continue
@@ -395,6 +460,7 @@ jobs:
             fi
 
             if [ -z "$PARSED" ] || [ "$PARSED" = "null" ]; then
+              AI_FAILURE_REASON="AI returned unparseable JSON (often a truncated response). Preview: $(echo "$CONTENT" | head -c 120 | tr '\n' ' ')"
               echo "FAILED to parse JSON (attempt $ATTEMPT)" | tee -a .ci-results/debug-log.txt
               echo "Content preview: $(echo "$CONTENT" | head -c 300)" | tee -a .ci-results/debug-log.txt
               continue
@@ -414,6 +480,7 @@ jobs:
 
             IS_LOW=$(echo "$CONFIDENCE" | jq 'if type == "number" and . < 0.5 then true else false end' 2>/dev/null)
             if [ "$IS_LOW" = "true" ]; then
+              AI_FAILURE_REASON="AI confidence too low ($CONFIDENCE) — it could not name a root cause from the context provided."
               echo "Confidence too low ($CONFIDENCE). Skipping." | tee -a .ci-results/debug-log.txt
               continue
             fi
@@ -431,8 +498,14 @@ jobs:
                 echo "  Fix $((i+1)): $FIX_ACTION on $FIX_FILE (lines: $FIX_LINES)" | tee -a .ci-results/debug-log.txt
 
                 if [ ! -f "$FIX_FILE" ]; then
-                  echo "  ERROR: File $FIX_FILE not found" | tee -a .ci-results/debug-log.txt
-                  continue
+                  if [ "$FIX_ACTION" = "write_file" ]; then
+                    mkdir -p "$(dirname "$FIX_FILE")"
+                    : > "$FIX_FILE"
+                    echo "  Creating new file: $FIX_FILE" | tee -a .ci-results/debug-log.txt
+                  else
+                    echo "  ERROR: File $FIX_FILE not found" | tee -a .ci-results/debug-log.txt
+                    continue
+                  fi
                 fi
 
                 cp "$FIX_FILE" ".ci-results/fix-backup-$(echo $FIX_FILE | tr '/' '_')"
@@ -493,7 +566,14 @@ jobs:
 
               VERIFY_CMD="$VERIFY"
               if [ -z "$VERIFY_CMD" ] || [ "$VERIFY_CMD" = "null" ]; then
-                VERIFY_CMD="npm test -- --forceExit && npm run lint"
+                # Run only the suites the log named. CI runs the full suite
+                # afterwards; three full runs do not fit in this job.
+                TARGET_TESTS=$(echo "$FAIL_LOG" | grep -oE '__tests__/[a-zA-Z0-9_/.-]+\.(test|spec)\.js' | sort -u | head -8 | tr '\n' ' ')
+                if [ -n "$TARGET_TESTS" ]; then
+                  VERIFY_CMD="NODE_ENV=test npx jest $TARGET_TESTS --no-coverage --forceExit && npm run lint"
+                else
+                  VERIFY_CMD="npm test -- --forceExit && npm run lint"
+                fi
               fi
               echo "Running verification: $VERIFY_CMD" | tee -a .ci-results/debug-log.txt
               if bash -c "$VERIFY_CMD" > .ci-results/verify-output.txt 2>&1; then
@@ -513,6 +593,12 @@ jobs:
             fi
           done
 
+          # If nothing was fixed and the model never produced an analysis, the
+          # alert should say WHY (provider, context), never "none".
+          if [ "$FIXED" != "true" ] && [ -n "$AI_FAILURE_REASON" ]; then
+            ANALYSIS="${ANALYSIS:-$AI_FAILURE_REASON}"
+          fi
+
           # Failure signature for dedup — same failing jobs + failing test files
           # = same underlying bug, regardless of which CI run triggered it.
           SIG=$( { echo "$FAIL_JOBS"; echo "$FAIL_LOG" | grep -oE '__tests__/[a-zA-Z0-9_/.-]+\.(test|spec)\.js' | sort -u; } | sha1sum | cut -c1-16 )
@@ -523,6 +609,9 @@ jobs:
           echo "last_analysis=${ANALYSIS:-}" >> $GITHUB_OUTPUT
           echo "sig=$SIG" >> $GITHUB_OUTPUT
           echo "last_confidence=${CONFIDENCE:-}" >> $GITHUB_OUTPUT
+          if [ "$FIXED" != "true" ] && [ -n "$AI_FAILURE_REASON" ]; then
+            echo "skip_reason=ai_unavailable" >> $GITHUB_OUTPUT
+          fi
 
           # Write step summary
           {
@@ -776,6 +865,18 @@ jobs:
               --arg run_val "[Open](${RUN_URL})" \
               --arg ts "${{ github.event.workflow_run.updated_at || '' }}" \
               '{embeds:[{title:$title,description:$desc,color:$color,fields:[{name:$run,value:$run_val,inline:true}],timestamp:$ts}]}' \
+              > /tmp/discord-payload.json
+          elif [ "$SKIP" = "ai_unavailable" ]; then
+            jq -n \
+              --arg title "AI Debug — Agent Unavailable" \
+              --arg desc "CI failure in **${WORKFLOW_NAME}** was not analysed: the AI agent produced no usable response" \
+              --argjson color 15548997 \
+              --arg run "Run" \
+              --arg run_val "[Open Logs](${RUN_URL})" \
+              --arg ana "Reason" \
+              --arg ana_val "$ANALYSIS" \
+              --arg ts "${{ github.event.workflow_run.updated_at || '' }}" \
+              '{embeds:[{title:$title,description:$desc,color:$color,fields:[{name:$run,value:$run_val,inline:true},{name:$ana,value:$ana_val,inline:false}],timestamp:$ts}]}' \
               > /tmp/discord-payload.json
           elif [ "$SKIP" = "server_dirty" ]; then
             jq -n \
