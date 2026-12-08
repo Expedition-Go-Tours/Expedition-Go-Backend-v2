@@ -62,6 +62,57 @@ const PRIORITY_WEIGHT = {
   standard: 0.25,
 };
 
+// ── Location awareness ────────────────────────────────────────────────
+/** A fix counts as "local" only when it lands in or around Ghana. */
+const GHANA_BBOX = { minLat: 4.4, maxLat: 11.4, minLng: -3.4, maxLng: 1.4 };
+/** Cache bucket for home payloads: 0.02° ≈ 2.2 km, so one bucket per area. */
+const LOCATION_BUCKET_DEG = 0.02;
+/** Proximity signal: smooth decay, halving at 25 km. */
+const PROXIMITY_SCALE_KM = 25;
+
+/**
+ * How strongly each editorial section leans toward nearby places when the
+ * user is local: score = (1 - w) * editorial + w * proximity. Every rail
+ * keeps its own filters and base weights — this only re-ranks within them.
+ * `nearby` is distance-first by design and absent here; `newlyAdded` moves
+ * least so the section still reads as "new".
+ */
+const LOCATION_WEIGHT = {
+  topAttractions: 0.12,
+  popular: 0.10,
+  hiddenGems: 0.15,
+  history: 0.12,
+  nature: 0.12,
+  trending: 0.08,
+  free: 0.12,
+  mostLoved: 0.10,
+  newlyAdded: 0.05,
+  family: 0.12,
+  photography: 0.12,
+  localFavourites: 0.15,
+  explore: 0.12,
+  different: 0.10,
+  cities: 0.20,
+};
+
+/** True when a coordinate fix is in or around Ghana (localized ranking). */
+function isLocalToCountry(lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return (
+    lat >= GHANA_BBOX.minLat &&
+    lat <= GHANA_BBOX.maxLat &&
+    lng >= GHANA_BBOX.minLng &&
+    lng <= GHANA_BBOX.maxLng
+  );
+}
+
+/** Stable cache key for a fix; coords inside one bucket share one payload. */
+function homeCacheKey(lat, lng) {
+  const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
+  const bucket = (value) => (Math.round(value / LOCATION_BUCKET_DEG) * LOCATION_BUCKET_DEG).toFixed(3);
+  return `hp:places:home:${hasLocation ? bucket(lat) : 'global'}:${hasLocation ? bucket(lng) : 'global'}`;
+}
+
 const FAMILY_PATTERN = /\b(park|parks|garden|gardens|beach|beaches|museum|museums|wildlife|zoo|aquarium|lake|nature|family|playground|resort)\b/i;
 const FAMILY_EXCLUDE = /\b(bar|bars|club|clubs|nightlife|party|pub|casino|adult|adults only)\b/i;
 const FAMILY_TOUR_PATTERN = /\b(family|kid|kids|child|children|child-friendly|family-friendly)\b/i;
@@ -120,7 +171,8 @@ function signals(place, lat, lng) {
   const distanceKm = lat != null && lng != null && place.latitude != null && place.longitude != null
     ? Math.round(haversineKm(lat, lng, place.latitude, place.longitude) * 10) / 10
     : null;
-  const p = distanceKm == null ? 0.5 : clamp01(1 - distanceKm / 50);
+  // Smooth decay (p = 0.5 at 25 km); neutral 0.5 when the user has no fix.
+  const p = distanceKm == null ? 0.5 : clamp01(1 / (1 + distanceKm / PROXIMITY_SCALE_KM));
   return { q, d, r, e, i, p, distanceKm };
 }
 
@@ -260,15 +312,24 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const card = (x) => toCard(x.place, { distanceKm: x.s.distanceKm }, tagCtx);
   const byScore = (scoreFn) => (a, b) => scoreFn(b) - scoreFn(a);
 
+  // Local users get proximity blended into every editorial section; a user
+  // outside Ghana (or without a fix) keeps the national ranking untouched.
+  const local = isLocalToCountry(lat, lng);
+  const locate = (key, scoreFn) => (x) => {
+    const base = scoreFn(x);
+    const w = local ? LOCATION_WEIGHT[key] ?? 0 : 0;
+    return w > 0 ? (1 - w) * base + w * x.s.p : base;
+  };
+
   // ── 1. Top Attractions — editorial quality + rating + supply, region-diverse.
   const topAttractions = pickDiverse(
-    [...enriched].sort(byScore((x) => 0.30 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.15 * x.s.d + 0.10 * x.s.i)),
+    [...enriched].sort(byScore(locate('topAttractions', (x) => 0.30 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.15 * x.s.d + 0.10 * x.s.i))),
     RAIL_SIZE, 2,
   );
 
   // ── 2. Popular — demand + supply + rating.
   const popular = [...enriched]
-    .sort(byScore((x) => 0.40 * x.s.d + 0.30 * x.s.r + 0.20 * x.s.q + 0.10 * x.s.e))
+    .sort(byScore(locate('popular', (x) => 0.40 * x.s.d + 0.30 * x.s.r + 0.20 * x.s.q + 0.10 * x.s.e)))
     .slice(0, RAIL_SIZE);
 
   // ── 3. Hidden Gems — strong rating, small but real supply, outside capitals.
@@ -277,20 +338,20 @@ function buildSections({ places, cities, tours, lat, lng }) {
       .filter((x) => (x.place.avgRating || 0) >= 4.2)
       .filter((x) => (x.place.tourCount || 0) <= 8)
       .filter((x) => !MAJOR_CITIES.has(normalize(x.place.town)))
-      .sort(byScore((x) => 0.45 * x.s.q + 0.25 * x.s.i + 0.20 * (1 - x.s.d) + 0.10 * x.s.e)),
+      .sort(byScore(locate('hiddenGems', (x) => 0.45 * x.s.q + 0.25 * x.s.i + 0.20 * (1 - x.s.d) + 0.10 * x.s.e))),
     RAIL_SIZE, 1,
   );
 
   // ── 4. Historical & Cultural Landmarks — theme classifier.
   const history = enriched
     .filter((x) => x.history > 0)
-    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.history + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
+    .sort(byScore(locate('history', (x) => 0.35 * x.s.q + 0.25 * x.history + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i)))
     .slice(0, RAIL_SIZE);
 
   // ── 5. Explore Nature & Wildlife — theme classifier.
   const nature = enriched
     .filter((x) => x.nature > 0)
-    .sort(byScore((x) => 0.30 * x.s.q + 0.25 * x.nature + 0.20 * x.s.r + 0.15 * x.s.i + 0.10 * x.s.e))
+    .sort(byScore(locate('nature', (x) => 0.30 * x.s.q + 0.25 * x.nature + 0.20 * x.s.r + 0.15 * x.s.i + 0.10 * x.s.e)))
     .slice(0, RAIL_SIZE);
 
   // ── 6. Nearby — distance first; national fallback keeps it non-empty.
@@ -312,7 +373,7 @@ function buildSections({ places, cities, tours, lat, lng }) {
     return pickDiverse(mixed, RAIL_SIZE, 2);
   };
   let nearby = [];
-  if (lat != null && lng != null) {
+  if (local) {
     const withDistance = nearbyPool.filter((x) => x.s.distanceKm != null);
     const close = withDistance.filter((x) => x.s.distanceKm <= 50);
     const pool = close.length >= 6 ? close : withDistance.filter((x) => x.s.distanceKm <= 150);
@@ -324,42 +385,42 @@ function buildSections({ places, cities, tours, lat, lng }) {
 
   // ── 7. Trending — recently active + supply + rating (momentum proxy).
   const trending = enriched
-    .sort(byScore((x) => 0.35 * x.s.r + 0.25 * x.recency + 0.20 * x.s.q + 0.20 * x.s.d))
+    .sort(byScore(locate('trending', (x) => 0.35 * x.s.r + 0.25 * x.recency + 0.20 * x.s.q + 0.20 * x.s.d)))
     .slice(0, RAIL_SIZE);
 
   // ── 8. Free Places — free-entry classifier, quality-ordered.
   const free = enriched
     .filter((x) => x.free > 0)
-    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.free + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
+    .sort(byScore(locate('free', (x) => 0.35 * x.s.q + 0.25 * x.free + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i)))
     .slice(0, RAIL_SIZE);
 
   // ── 9. Most Loved — highest rating, rating then supply.
   const mostLoved = enriched
     .filter((x) => (x.place.avgRating || 0) >= 4)
-    .sort(byScore((x) => 0.60 * x.s.q + 0.20 * x.s.r + 0.10 * x.s.d + 0.10 * x.s.e))
+    .sort(byScore(locate('mostLoved', (x) => 0.60 * x.s.q + 0.20 * x.s.r + 0.10 * x.s.d + 0.10 * x.s.e)))
     .slice(0, RAIL_SIZE);
 
   // ── 10. Newly Added — newest first, quality tie-break.
   const newlyAdded = [...enriched]
-    .sort(byScore((x) => 0.60 * x.recency + 0.20 * x.s.q + 0.20 * x.s.e))
+    .sort(byScore(locate('newlyAdded', (x) => 0.60 * x.recency + 0.20 * x.s.q + 0.20 * x.s.e)))
     .slice(0, RAIL_SIZE);
 
   // ── 11. Perfect for Families — category + tour family signals.
   const family = enriched
     .filter((x) => x.family > 0)
-    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.family + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.e))
+    .sort(byScore(locate('family', (x) => 0.35 * x.s.q + 0.25 * x.family + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.e)))
     .slice(0, RAIL_SIZE);
 
   // ── 13. Beautiful Places for Photography — image-led, landscape keywords.
   const photography = enriched
     .filter((x) => x.place.heroImage && x.scenic > 0)
-    .sort(byScore((x) => 0.35 * x.s.i + 0.30 * x.s.q + 0.20 * x.scenic + 0.15 * x.s.r))
+    .sort(byScore(locate('photography', (x) => 0.35 * x.s.i + 0.30 * x.s.q + 0.20 * x.scenic + 0.15 * x.s.r)))
     .slice(0, RAIL_SIZE);
 
   // ── 14. Recommended by Locals — local-culture classifier.
   const localFavourites = enriched
     .filter((x) => x.local > 0)
-    .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.local + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))
+    .sort(byScore(locate('localFavourites', (x) => 0.35 * x.s.q + 0.25 * x.local + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i)))
     .slice(0, RAIL_SIZE);
 
   // ── 15. Places Worth Exploring — diverse quality fallback (not already top).
@@ -367,7 +428,7 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const explore = pickDiverse(
     enriched
       .filter((x) => !topIds.has(x.place.id))
-      .sort(byScore((x) => 0.35 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.d)),
+      .sort(byScore(locate('explore', (x) => 0.35 * x.s.q + 0.25 * x.s.e + 0.20 * x.s.r + 0.10 * x.s.i + 0.10 * x.s.d))),
     RAIL_SIZE, 2,
   );
 
@@ -375,7 +436,7 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const different = pickDiverse(
     enriched
       .filter((x) => x.different > 0)
-      .sort(byScore((x) => 0.35 * x.different + 0.25 * x.s.q + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i)),
+      .sort(byScore(locate('different', (x) => 0.35 * x.different + 0.25 * x.s.q + 0.20 * x.s.e + 0.10 * x.s.r + 0.10 * x.s.i))),
     RAIL_SIZE, 1,
   );
 
@@ -384,10 +445,11 @@ function buildSections({ places, cities, tours, lat, lng }) {
   for (const x of enriched) {
     const region = x.place.region;
     if (!region) continue;
-    const entry = regionMap.get(region) || { region, count: 0, tourCount: 0, image: null, top: null, places: [] };
+    const entry = regionMap.get(region) || { region, count: 0, tourCount: 0, image: null, top: null, places: [], distanceKm: Infinity };
     entry.count += 1;
     entry.tourCount += x.place.tourCount || 0;
     entry.places.push(x.place);
+    if (x.s.distanceKm != null && x.s.distanceKm < entry.distanceKm) entry.distanceKm = x.s.distanceKm;
     if (!entry.top || (x.place.tourCount || 0) > (entry.top.tourCount || 0)) entry.top = x.place;
     if (!entry.image && x.place.heroImage) entry.image = x.place.heroImage;
     regionMap.set(region, entry);
@@ -405,9 +467,19 @@ function buildSections({ places, cities, tours, lat, lng }) {
         slug: entry.top?.slug || null,
         topPlace: entry.top?.name || null,
         topPlaces: ranked.slice(0, 2).map((place) => place.name).filter(Boolean),
+        distanceKm: Number.isFinite(entry.distanceKm) ? Math.round(entry.distanceKm) : null,
       };
     })
-    .sort((a, b) => b.tourCount - a.tourCount || b.count - a.count);
+    .sort((a, b) => {
+      // Local users see their nearest regions first; the national order is
+      // supply-first, which stays the fallback for everyone else.
+      if (local) {
+        const ax = a.distanceKm == null ? Infinity : a.distanceKm;
+        const bx = b.distanceKm == null ? Infinity : b.distanceKm;
+        if (ax !== bx) return ax - bx;
+      }
+      return b.tourCount - a.tourCount || b.count - a.count;
+    });
 
   // ── Moods — category entry points for the filter rail (?category=).
   const usedMoodImages = new Set();
@@ -428,7 +500,9 @@ function buildSections({ places, cities, tours, lat, lng }) {
   const cityCards = cities
     .map((place) => {
       const s = signals(place, lat, lng);
-      return { place, score: 0.40 * s.r + 0.30 * s.d + 0.20 * s.e + 0.10 * s.i };
+      const base = 0.40 * s.r + 0.30 * s.d + 0.20 * s.e + 0.10 * s.i;
+      const w = local ? LOCATION_WEIGHT.cities : 0;
+      return { place, score: w > 0 ? (1 - w) * base + w * s.p : base };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, CITY_SIZE);
@@ -504,15 +578,17 @@ async function computePlacesHome(lat, lng) {
 /**
  * GET /places/home?lat=&lng=
  *
- * One cached payload for all eight index rails. Location buckets to ~5km so a
- * mobile audience shares cache entries instead of creating one per GPS fix.
+ * One cached payload for all index rails. Location buckets to ~2 km so a
+ * mobile audience shares cache entries instead of creating one per GPS fix;
+ * distances are computed from the bucket centre so the payload is identical
+ * for everyone who shares it (error stays inside half a bucket).
  */
 async function getPlacesHome({ lat = null, lng = null } = {}) {
   const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
-  const latBucket = hasLocation ? Math.round(lat * 20) / 20 : null;
-  const lngBucket = hasLocation ? Math.round(lng * 20) / 20 : null;
-  const key = `hp:places:home:${latBucket ?? 'global'}:${lngBucket ?? 'global'}`;
-  return cache.getOrSet(key, () => computePlacesHome(latBucket, lngBucket), CACHE_TTL);
+  const bucket = (value) => Math.round(value / LOCATION_BUCKET_DEG) * LOCATION_BUCKET_DEG;
+  const latBucket = hasLocation ? bucket(lat) : null;
+  const lngBucket = hasLocation ? bucket(lng) : null;
+  return cache.getOrSet(homeCacheKey(lat, lng), () => computePlacesHome(latBucket, lngBucket), CACHE_TTL);
 }
 
 function isCityRow(place) {
@@ -548,4 +624,17 @@ function sortPlaceRows(rows, sort, opts = {}) {
   return pool.sort((a, b) => score(b) - score(a)).map((x) => x.place);
 }
 
-module.exports = { getPlacesHome, buildSections, pickDiverse, signals, normalize, sortPlaceRows };
+module.exports = {
+  getPlacesHome,
+  buildSections,
+  pickDiverse,
+  signals,
+  normalize,
+  sortPlaceRows,
+  isLocalToCountry,
+  homeCacheKey,
+  GHANA_BBOX,
+  LOCATION_WEIGHT,
+  PROXIMITY_SCALE_KM,
+  LOCATION_BUCKET_DEG,
+};
