@@ -3162,6 +3162,7 @@ model SystemError {
   @@index([severity, status])
   @@index([domain])
   @@index([lastSeenAt])
+  @@index([status, ignoredUntil])
 }
 
 model AuditLog {

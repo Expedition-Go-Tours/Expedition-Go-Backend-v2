@@ -326,9 +326,6 @@ function checkFirstLines(diag) {
   lines.push(diag?.database === 'ok' ? `✅ PostgreSQL: reachable` : `❌ PostgreSQL: unreachable`);
   lines.push(diag?.redis === 'ok' ? `✅ Redis: reachable` : `❌ Redis: unreachable`);
   lines.push(diag?.nginx === 'ok' ? `✅ Nginx: active` : `❌ Nginx: not active`);
-  if (Array.isArray(diag?.pm2daemons) && diag.pm2daemons.length > 1) {
-    lines.push(`🚨 ${diag.pm2daemons.length} PM2 daemons: ${diag.pm2daemons.map((d) => `${d.user}→${d.home}`).join(', ')}`);
-  }
   if (diag?.ssl) {
     lines.push(
       diag.ssl.days == null
@@ -370,7 +367,6 @@ const SIGNALS = [
   { id: 'redis', label: 'REDIS', fail: FAIL_THRESHOLD, titleDown: '🚨 REDIS DOWN', titleUp: '✅ REDIS OK' },
   { id: 'backup', label: 'BACKUP', fail: FAIL_THRESHOLD, titleDown: '🚨 BACKUP STALE', titleUp: '✅ BACKUP OK' },
   { id: 'scheduler', label: 'SCHEDULER', fail: FAIL_THRESHOLD, titleDown: '🚨 SCHEDULER STALLED', titleUp: '✅ SCHEDULER OK' },
-  { id: 'pm2daemons', label: 'PM2 DAEMON', fail: FAIL_THRESHOLD, titleDown: '🚨 DUPLICATE PM2 DAEMON', titleUp: '✅ PM2 SINGLE DAEMON' },
   { id: 'ssl', label: 'SSL', fail: FAIL_THRESHOLD, titleDown: '🚨 SSL CERT EXPIRING', titleUp: '✅ SSL CERT OK' },
   { id: 'apperrors', label: 'APP ERRORS', fail: FAIL_THRESHOLD, titleDown: '🚨 ERROR RATE SPIKE', titleUp: '✅ ERROR RATE NORMAL' },
 ];

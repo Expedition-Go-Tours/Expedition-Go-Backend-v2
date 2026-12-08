@@ -316,6 +316,12 @@ deploy_app() {
     [ -z "$previous" ] || state_set "$previous_key" "$previous"
     state_set "$current_key" "$image"
     log "$service is healthy on image $image"
+    # The ops bot runs from this checkout, not the container. Restart it so it
+    # picks up the code the deploy just pulled (guarded: it may not be installed).
+    if systemctl list-unit-files travio-discord-bot.service >/dev/null 2>&1; then
+      systemctl try-restart travio-discord-bot >/dev/null 2>&1 || true
+      log "travio-discord-bot restarted against the new checkout"
+    fi
     discord_deploy success "$app" "$image"
     return 0
   fi
