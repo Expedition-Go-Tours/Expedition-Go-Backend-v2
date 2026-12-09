@@ -57,11 +57,37 @@ function statusLine(incident) {
   return '🔴 Unclaimed';
 }
 
+/**
+ * A one-line reading of the stored error message, for the classes of 500 that
+ * are not the endpoint's fault.
+ *
+ * Without this the card leads with the Prisma error CLASS
+ * ("PrismaClientKnownRequestError"), which reads like a code bug. The most
+ * common one by far is a dropped database connection — a Postgres restart
+ * during a package upgrade took the API out for 50 seconds on 2026-12-09 and
+ * the card said nothing about it.
+ *
+ * @returns {{field: string, value: string}|null}
+ */
+function operatorHint(incident) {
+  const msg = String(incident.message || '');
+  if (/Can't reach database server|Server has closed the connection|P1001|P1017|ECONNREFUSED.*5432|connection .*terminated/i.test(msg)) {
+    return {
+      field: 'Likely cause',
+      value:
+        'Database connection lost — normally a Postgres restart (package upgrade, OOM kill or manual restart), not a bug in this endpoint. ' +
+        'Check `journalctl -u postgresql --since "10 min ago"` and `/var/log/apt/history.log`.',
+    };
+  }
+  return null;
+}
+
 function buildCard(incident) {
   const critical = incident.severity === 'critical';
   const resolved = incident.status === 'resolved';
   const ignored = incident.status === 'ignored';
   const colour = resolved ? 0x2ecc71 : ignored ? 0x95a5a6 : critical ? 0xff4444 : 0xffa500;
+  const hint = operatorHint(incident);
 
   const fields = [
     { name: 'Endpoint', value: `\`${incident.route}\``, inline: false },
@@ -74,6 +100,7 @@ function buildCard(incident) {
     { name: 'Owner', value: incident.claimedByName || 'Unclaimed', inline: true },
     { name: 'Status', value: statusLine(incident), inline: false },
   ];
+  if (hint) fields.push({ name: hint.field, value: hint.value, inline: false });
   if (incident.reopenCount > 0) {
     fields.push({ name: 'Reopened', value: `${incident.reopenCount}×`, inline: true });
   }

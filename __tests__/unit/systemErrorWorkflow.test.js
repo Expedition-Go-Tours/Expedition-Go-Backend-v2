@@ -181,6 +181,23 @@ describe('systemErrorCard', () => {
     expect(labels).toContain('Take over');
   });
 
+  it('names a dropped database connection as the likely cause', () => {
+    // 2026-12-09: unattended-upgrades restarted Postgres three times in 50s and
+    // the card opened with a raw Prisma error class, which reads like a bug.
+    const card = buildCard(incident({
+      message: "Invalid `prisma.supplierProfile.findFirst()` invocation: Can't reach database server at `localhost:5432`",
+    }));
+    const hint = card.embeds[0].fields.find((f) => f.name === 'Likely cause');
+    expect(hint).toBeTruthy();
+    expect(hint.value).toContain('Postgres restart');
+    expect(hint.value).not.toMatch(/localhost:5432/);
+  });
+
+  it('adds no hint when the message is an ordinary data error', () => {
+    const card = buildCard(incident({ message: 'Unique constraint failed on the fields: (`email`)' }));
+    expect(card.embeds[0].fields.find((f) => f.name === 'Likely cause')).toBeUndefined();
+  });
+
   it('removes the buttons once resolved and shows the resolution note', () => {
     const card = buildCard(incident({ status: 'resolved', resolutionNote: 'migrated', resolvedBy: 'Ada' }));
     expect(card.components).toHaveLength(0);
