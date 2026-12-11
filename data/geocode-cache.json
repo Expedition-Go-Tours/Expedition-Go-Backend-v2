@@ -1,0 +1,922 @@
+{
+ "mim lake mim ahafo ghana": {
+  "lat": 6.9192105,
+  "lng": -2.5529956
+ },
+ "bonwire kente weaving bonwire ashanti ghana": {
+  "lat": 6.791982,
+  "lng": -1.4711393
+ },
+ "national cultural centre kumasi ashanti ghana": {
+  "lat": 6.7016373,
+  "lng": -1.6294418
+ },
+ "okomfo anokye sword site kumasi ashanti ghana": {
+  "lat": 6.6964165,
+  "lng": -1.6290179
+ },
+ "prempeh ii museum kumasi ashanti ghana": {
+  "lat": 6.7016117,
+  "lng": -1.6300812
+ },
+ "fort victoria cape coast central ghana": {
+  "lat": 5.1067989,
+  "lng": -1.2491538
+ },
+ "centre for national culture accra accra greater accra ghana": {
+  "lat": 5.545823,
+  "lng": -0.2019865
+ },
+ "coco beach nungua accra greater accra ghana": {
+  "lat": 5.589938,
+  "lng": -0.0890252
+ },
+ "junction mall nungua accra greater accra ghana": {
+  "lat": 5.613383,
+  "lng": -0.072551
+ },
+ "nubuke foundation accra greater accra ghana": {
+  "lat": 5.6363555,
+  "lng": -0.1745988
+ },
+ "osu castle christiansborg osu accra greater accra ghana": {
+  "lat": 5.5500315,
+  "lng": -0.1907057
+ },
+ "savannah centre for contemporary art tamale northern ghana": {
+  "lat": 9.4147765,
+  "lng": -0.8154778
+ },
+ "kyabobo national park nkwanta oti ghana": {
+  "lat": 8.2811974,
+  "lng": 0.5302467
+ },
+ "paga crocodile pond paga upper east ghana": {
+  "lat": 10.9848305,
+  "lng": -1.108936
+ },
+ "pikworo slave camp paga upper east ghana": {
+  "lat": 10.964676,
+  "lng": -1.1171104
+ },
+ "upper east regional museum bolgatanga upper east ghana": {
+  "lat": 10.7943141,
+  "lng": -0.8560174
+ },
+ "amedzofe amedzofe volta ghana": {
+  "lat": 6.8453174,
+  "lng": 0.4408304
+ },
+ "cape st paul lighthouse woe volta ghana": {
+  "lat": 5.8275871,
+  "lng": 0.9693954
+ },
+ "fort prinzenstein keta volta ghana": {
+  "lat": 5.9219586,
+  "lng": 0.9935737
+ },
+ "mt gemi amedzofe volta ghana": {
+  "lat": 6.8546599,
+  "lng": 0.4335762
+ },
+ "volta regional museum ho volta ghana": {
+  "lat": 6.6086254,
+  "lng": 0.4688668
+ },
+ "busua beach busua western ghana": {
+  "lat": 4.808849,
+  "lng": -1.9346402
+ },
+ "vienna city beach takoradi western ghana": {
+  "lat": 4.8787052,
+  "lng": -1.7520177
+ },
+ "mim buo ahafo ghana": null,
+ "mim buo ghana": null,
+ "mim buo mim ghana": null,
+ "mim ahafo ghana": {
+  "lat": 6.9070026,
+  "lng": -2.5527997
+ },
+ "mim lake ahafo ghana": {
+  "lat": 6.9192105,
+  "lng": -2.5529956
+ },
+ "adanwomase kente village ashanti ghana": null,
+ "adanwomase kente village ghana": null,
+ "adanwomase kente village adanwomase ghana": null,
+ "adanwomase ashanti ghana": {
+  "lat": 6.8125318,
+  "lng": -1.4756719
+ },
+ "ahwiaa wood carving village ashanti ghana": null,
+ "ahwiaa wood carving village ghana": null,
+ "ahwiaa wood carving village ahwiaa ghana": null,
+ "ahwiaa ashanti ghana": {
+  "lat": 6.7599112,
+  "lng": -1.5958768
+ },
+ "asante traditional buildings ashanti ghana": null,
+ "asante traditional buildings ghana": null,
+ "asante traditional buildings multiple villages near kumasi including ejisu besease ghana": null,
+ "multiple villages near kumasi including ejisu besease ashanti ghana": null,
+ "bonwire kente weaving ashanti ghana": {
+  "lat": 6.791982,
+  "lng": -1.4711393
+ },
+ "knust botanical garden ashanti ghana": {
+  "lat": 6.6815148,
+  "lng": -1.5655434
+ },
+ "kumasi fort ghana armed forces museum ashanti ghana": null,
+ "kumasi fort ghana armed forces museum ghana": null,
+ "kumasi fort ghana armed forces museum kumasi ghana": null,
+ "kumasi ashanti ghana": {
+  "lat": 6.6985605,
+  "lng": -1.6233086
+ },
+ "lake bosumtwi ashanti ghana": {
+  "lat": 6.506002,
+  "lng": -1.4102123
+ },
+ "national cultural centre ashanti ghana": null,
+ "national cultural centre ghana": {
+  "lat": 6.7016373,
+  "lng": -1.6294418
+ },
+ "ntonso adinkra village ashanti ghana": null,
+ "ntonso adinkra village ghana": null,
+ "ntonso adinkra village ntonso ghana": null,
+ "ntonso ashanti ghana": {
+  "lat": 6.8297063,
+  "lng": -1.5199804
+ },
+ "okomfo anokye sword site ashanti ghana": {
+  "lat": 6.6964165,
+  "lng": -1.6290179
+ },
+ "prempeh ii museum ashanti ghana": {
+  "lat": 6.7016117,
+  "lng": -1.6300812
+ },
+ "st peter s cathedral basilica ashanti ghana": null,
+ "st peter s cathedral basilica ghana": null,
+ "st peter s cathedral basilica kumasi ghana": null,
+ "turbo gamez ashanti ghana": null,
+ "turbo gamez ghana": null,
+ "turbo gamez asokwa kumasi ghana": null,
+ "asokwa kumasi ashanti ghana": {
+  "lat": 6.6727609,
+  "lng": -1.6057742
+ },
+ "bui national park bono ghana": null,
+ "bui national park ghana": {
+  "lat": 8.4122619,
+  "lng": -2.349054
+ },
+ "buoyem caves bat colony bono east ghana": null,
+ "buoyem caves bat colony ghana": null,
+ "buoyem caves bat colony buoyem ghana": null,
+ "buoyem bono east ghana": {
+  "lat": 7.66519,
+  "lng": -1.9632781
+ },
+ "digya national park bono east ghana": {
+  "lat": 7.4715599,
+  "lng": -0.375002
+ },
+ "forikrom boten shrine caves bono east ghana": null,
+ "forikrom boten shrine caves ghana": null,
+ "forikrom boten shrine caves forikrom ghana": null,
+ "forikrom bono east ghana": {
+  "lat": 7.5941185,
+  "lng": -1.8595658
+ },
+ "geographical centre ghana bono east ghana": null,
+ "geographical centre ghana ghana": null,
+ "geographical centre ghana kintampo ghana": null,
+ "kintampo bono east ghana": {
+  "lat": 7.8895856,
+  "lng": -1.7756881
+ },
+ "kintampo falls bono east ghana": null,
+ "kintampo falls ghana": null,
+ "kintampo falls kintampo ghana": null,
+ "nkwantananso cultural center bono east ghana": null,
+ "nkwantananso cultural center ghana": null,
+ "nkwantananso cultural center techiman ghana": null,
+ "techiman bono east ghana": {
+  "lat": 7.584846,
+  "lng": -1.9267309
+ },
+ "tano sacred grove bono east ghana": null,
+ "tano sacred grove ghana": null,
+ "tano sacred grove tanoboase ghana": null,
+ "tanoboase bono east ghana": {
+  "lat": 7.6621287,
+  "lng": -1.8687925
+ },
+ "anomabo beach central ghana": {
+  "lat": 5.1715049,
+  "lng": -1.130425
+ },
+ "assin manso ancestral slave river park central ghana": null,
+ "assin manso ancestral slave river park ghana": null,
+ "assin manso ancestral slave river park assin manso ghana": null,
+ "assin manso central ghana": {
+  "lat": 5.5226051,
+  "lng": -1.1654198
+ },
+ "brenu beach central ghana": {
+  "lat": 5.0680175,
+  "lng": -1.4222291
+ },
+ "fort good hope central ghana": {
+  "lat": 5.3875667,
+  "lng": -0.4899239
+ },
+ "fort patience fort lijdzaamheid central ghana": null,
+ "fort patience fort lijdzaamheid ghana": null,
+ "fort patience fort lijdzaamheid apam ghana": null,
+ "apam central ghana": {
+  "lat": 5.283297,
+  "lng": -0.737975
+ },
+ "fort victoria central ghana": null,
+ "fort victoria ghana": {
+  "lat": 5.1067989,
+  "lng": -1.2491538
+ },
+ "fort william anomabo central ghana": null,
+ "fort william anomabo ghana": null,
+ "fort william anomabo anomabo ghana": null,
+ "anomabo central ghana": {
+  "lat": 5.4383388,
+  "lng": -1.093369
+ },
+ "gomoa wonderland central ghana": null,
+ "gomoa wonderland ghana": null,
+ "gomoa wonderland gomoa eduafo ghana": null,
+ "gomoa eduafo central ghana": null,
+ "lemon arcades vr centre central ghana": null,
+ "lemon arcades vr centre ghana": null,
+ "lemon arcades vr centre elmina ghana": null,
+ "elmina central ghana": {
+  "lat": 5.085879,
+  "lng": -1.350578
+ },
+ "mankoadze beach central ghana": null,
+ "mankoadze beach ghana": null,
+ "mankoadze beach mankoadze ghana": null,
+ "mankoadze central ghana": {
+  "lat": 5.3167597,
+  "lng": -0.6841174
+ },
+ "nyanyano community library museum central ghana": null,
+ "nyanyano community library museum ghana": null,
+ "nyanyano community library museum gomoa nyanyano ghana": null,
+ "gomoa nyanyano central ghana": {
+  "lat": 5.5282302,
+  "lng": -0.4236187
+ },
+ "ofarnyi kweigya fisherman monument central ghana": null,
+ "ofarnyi kweigya fisherman monument ghana": null,
+ "ofarnyi kweigya fisherman monument moree ghana": null,
+ "moree central ghana": {
+  "lat": 5.1301756,
+  "lng": -1.2039271
+ },
+ "winneba beach central ghana": null,
+ "winneba beach ghana": null,
+ "winneba beach winneba ghana": null,
+ "winneba central ghana": {
+  "lat": 5.35006,
+  "lng": -0.62134
+ },
+ "atv aburi eastern ghana": null,
+ "atv aburi ghana": null,
+ "atv aburi aburi ghana": null,
+ "aburi eastern ghana": {
+  "lat": 5.8474757,
+  "lng": -0.1752664
+ },
+ "aburi crafts village eastern ghana": null,
+ "aburi crafts village ghana": null,
+ "aburi crafts village aburi ghana": null,
+ "adomi bridge viewpoint eastern ghana": null,
+ "adomi bridge viewpoint ghana": null,
+ "adomi bridge viewpoint atimpoku ghana": null,
+ "atimpoku eastern ghana": null,
+ "akaa falls eastern ghana": {
+  "lat": 6.1750286,
+  "lng": -0.1961397
+ },
+ "bridgeview lakeside eastern ghana": null,
+ "bridgeview lakeside ghana": null,
+ "bridgeview lakeside akosombo area ghana": null,
+ "akosombo area eastern ghana": null,
+ "bunso eco park bunso arboretum eastern ghana": null,
+ "bunso eco park bunso arboretum ghana": null,
+ "bunso eco park bunso arboretum bunso ghana": null,
+ "bunso eastern ghana": {
+  "lat": 5.9383169,
+  "lng": -0.6711806
+ },
+ "cedi bead factory eastern ghana": null,
+ "cedi bead factory ghana": null,
+ "cedi bead factory odumase krobo ghana": null,
+ "odumase krobo eastern ghana": {
+  "lat": 6.1518553,
+  "lng": 0.0189578
+ },
+ "dodi island eastern ghana": {
+  "lat": 6.5574411,
+  "lng": 0.1114704
+ },
+ "koforidua beads craft market eastern ghana": null,
+ "koforidua beads craft market ghana": null,
+ "koforidua beads craft market galloway koforidua ghana": null,
+ "galloway koforidua eastern ghana": {
+  "lat": 6.0783882,
+  "lng": -0.2572326
+ },
+ "omni event play center eastern ghana": null,
+ "omni event play center ghana": null,
+ "omni event play center old estate koforidua ghana": null,
+ "old estate koforidua eastern ghana": {
+  "lat": 6.0982053,
+  "lng": -0.2627338
+ },
+ "safari valley resort eastern ghana": null,
+ "safari valley resort ghana": null,
+ "safari valley resort adukrom ghana": null,
+ "adukrom eastern ghana": {
+  "lat": 6.0164504,
+  "lng": -0.0766329
+ },
+ "tetteh quarshie cocoa farm eastern ghana": {
+  "lat": 5.9132632,
+  "lng": -0.1446261
+ },
+ "royal senchi eastern ghana": {
+  "lat": 6.2178061,
+  "lng": 0.0893559
+ },
+ "trident eastern ghana": null,
+ "trident ghana": null,
+ "trident akosombo ghana": null,
+ "akosombo eastern ghana": {
+  "lat": 6.2697987,
+  "lng": 0.0508987
+ },
+ "white house events more eastern ghana": null,
+ "white house events more ghana": null,
+ "white house events more koforidua ghana": null,
+ "koforidua eastern ghana": null,
+ "accra escape room games greater accra ghana": null,
+ "accra escape room games ghana": null,
+ "accra escape room games accra ghana": null,
+ "accra greater accra ghana": {
+  "lat": 5.5571096,
+  "lng": -0.2012376
+ },
+ "ada foah beach estuary greater accra ghana": null,
+ "ada foah beach estuary ghana": null,
+ "ada foah beach estuary ada foah ghana": null,
+ "ada foah greater accra ghana": {
+  "lat": 5.781638,
+  "lng": 0.633197
+ },
+ "aqua safari resort greater accra ghana": {
+  "lat": 5.8246958,
+  "lng": 0.6189205
+ },
+ "arcadia melcom mall spintex greater accra ghana": null,
+ "arcadia melcom mall spintex ghana": null,
+ "arcadia melcom mall spintex spintex road accra ghana": null,
+ "spintex road accra greater accra ghana": {
+  "lat": 5.6288265,
+  "lng": -0.0901987
+ },
+ "art without borders gallery greater accra ghana": null,
+ "art without borders gallery ghana": null,
+ "art without borders gallery kokrobite ghana": null,
+ "kokrobite greater accra ghana": {
+  "lat": 5.497718,
+  "lng": -0.364879
+ },
+ "arthaus greater accra ghana": null,
+ "arthaus ghana": null,
+ "arthaus osu accra ghana": null,
+ "osu accra greater accra ghana": {
+  "lat": 5.5605929,
+  "lng": -0.1824391
+ },
+ "brazil house greater accra ghana": null,
+ "brazil house ghana": null,
+ "brazil house jamestown accra ghana": null,
+ "jamestown accra greater accra ghana": {
+  "lat": 5.5349543,
+  "lng": -0.2164329
+ },
+ "centre for national culture accra greater accra ghana": null,
+ "centre for national culture accra ghana": {
+  "lat": 5.545823,
+  "lng": -0.2019865
+ },
+ "cheeky monkey club greater accra ghana": null,
+ "cheeky monkey club ghana": null,
+ "cheeky monkey club accra ghana": null,
+ "coco beach greater accra ghana": {
+  "lat": 5.589938,
+  "lng": -0.0890252
+ },
+ "cypher zone labone greater accra ghana": null,
+ "cypher zone labone ghana": null,
+ "cypher zone labone labone accra ghana": null,
+ "labone accra greater accra ghana": {
+  "lat": 5.5698193,
+  "lng": -0.1720821
+ },
+ "drc adventure park deon recreational centre greater accra ghana": null,
+ "drc adventure park deon recreational centre ghana": null,
+ "drc adventure park deon recreational centre sakumono lashibi ghana": null,
+ "sakumono lashibi greater accra ghana": {
+  "lat": 5.6411709,
+  "lng": -0.0602366
+ },
+ "dikan center greater accra ghana": {
+  "lat": 5.5537606,
+  "lng": -0.1682429
+ },
+ "family world park greater accra ghana": null,
+ "family world park ghana": null,
+ "family world park community 22 tema ghana": null,
+ "community 22 tema greater accra ghana": {
+  "lat": 5.6941874,
+  "lng": -0.0169107
+ },
+ "glaze art studio greater accra ghana": null,
+ "glaze art studio ghana": null,
+ "glaze art studio accra ghana": null,
+ "happy art academy greater accra ghana": null,
+ "happy art academy ghana": null,
+ "happy art academy shiashie accra ghana": null,
+ "shiashie accra greater accra ghana": {
+  "lat": 5.6289106,
+  "lng": -0.1696873
+ },
+ "holy trinity anglican cathedral greater accra ghana": null,
+ "holy trinity anglican cathedral ghana": null,
+ "holy trinity anglican cathedral accra ghana": null,
+ "horseriding xp ghana greater accra ghana": null,
+ "horseriding xp ghana ghana": null,
+ "horseriding xp ghana accra ghana": null,
+ "joshua s surf school greater accra ghana": null,
+ "joshua s surf school ghana": null,
+ "joshua s surf school kokrobite ghana": null,
+ "junction mall greater accra ghana": {
+  "lat": 5.6142814,
+  "lng": -0.0718845
+ },
+ "lakeside marina park water park greater accra ghana": null,
+ "lakeside marina park water park ghana": null,
+ "lakeside marina park water park adenta ghana": null,
+ "adenta greater accra ghana": {
+  "lat": 5.7042433,
+  "lng": -0.1690967
+ },
+ "marvelsgh greater accra ghana": null,
+ "marvelsgh ghana": null,
+ "marvelsgh accra ghana": null,
+ "maxmart funhouse greater accra ghana": null,
+ "maxmart funhouse ghana": null,
+ "maxmart funhouse 37 accra ghana": null,
+ "37 accra greater accra ghana": {
+  "lat": 5.5644867,
+  "lng": -0.2083399
+ },
+ "mmofra place greater accra ghana": null,
+ "mmofra place ghana": null,
+ "mmofra place dzorwulu accra ghana": null,
+ "dzorwulu accra greater accra ghana": {
+  "lat": 5.6123073,
+  "lng": -0.203837
+ },
+ "montgomery golf resort quad biking greater accra ghana": null,
+ "montgomery golf resort quad biking ghana": null,
+ "montgomery golf resort quad biking east legon hills accra ghana": null,
+ "east legon hills accra greater accra ghana": {
+  "lat": 5.6927588,
+  "lng": -0.1004742
+ },
+ "mr brights surf school greater accra ghana": null,
+ "mr brights surf school ghana": null,
+ "mr brights surf school kokrobite ghana": null,
+ "nubuke foundation greater accra ghana": {
+  "lat": 5.6363555,
+  "lng": -0.1745988
+ },
+ "o play zone greater accra ghana": null,
+ "o play zone ghana": null,
+ "o play zone oyarifa ghana": null,
+ "oyarifa greater accra ghana": {
+  "lat": 5.7441035,
+  "lng": -0.1764887
+ },
+ "osu castle christiansborg greater accra ghana": {
+  "lat": 5.5500315,
+  "lng": -0.1907057
+ },
+ "rufus green parks greater accra ghana": null,
+ "rufus green parks ghana": null,
+ "rufus green parks katamanso off adenta dodowa road ghana": null,
+ "katamanso off adenta dodowa road greater accra ghana": null,
+ "selfie studio accra greater accra ghana": null,
+ "selfie studio accra ghana": null,
+ "selfie studio accra accra ghana": null,
+ "shark island waterpark greater accra ghana": null,
+ "shark island waterpark ghana": null,
+ "shark island waterpark big ada ghana": null,
+ "big ada greater accra ghana": {
+  "lat": 5.816963,
+  "lng": 0.614866
+ },
+ "shornaa island amusement park greater accra ghana": null,
+ "shornaa island amusement park ghana": null,
+ "shornaa island amusement park la accra ghana": null,
+ "la accra greater accra ghana": {
+  "lat": 5.5602324,
+  "lng": -0.1576413
+ },
+ "silverbird cinemas accra mall greater accra ghana": null,
+ "silverbird cinemas accra mall ghana": null,
+ "silverbird cinemas accra mall accra mall accra ghana": null,
+ "accra mall accra greater accra ghana": {
+  "lat": 5.6221843,
+  "lng": -0.1729361
+ },
+ "mix design hub greater accra ghana": null,
+ "mix design hub ghana": null,
+ "mix design hub osu accra ghana": null,
+ "national theatre greater accra ghana": null,
+ "national theatre ghana": null,
+ "national theatre accra ghana": null,
+ "play yard greater accra ghana": null,
+ "play yard ghana": null,
+ "play yard roman ridge accra ghana": null,
+ "roman ridge accra greater accra ghana": {
+  "lat": 5.6041482,
+  "lng": -0.1949429
+ },
+ "trashy bags africa factory greater accra ghana": null,
+ "trashy bags africa factory ghana": null,
+ "trashy bags africa factory accra area ghana": null,
+ "accra area greater accra ghana": {
+  "lat": 5.545502,
+  "lng": -0.2048258
+ },
+ "tsenku falls chenku waterfall greater accra ghana": null,
+ "tsenku falls chenku waterfall ghana": null,
+ "tsenku falls chenku waterfall dodowa ghana": null,
+ "dodowa greater accra ghana": {
+  "lat": 5.8800281,
+  "lng": -0.1046646
+ },
+ "ussher fort museum greater accra ghana": null,
+ "ussher fort museum ghana": null,
+ "ussher fort museum accra ghana": null,
+ "w e b dubois center greater accra ghana": null,
+ "w e b dubois center ghana": null,
+ "w e b dubois center accra ghana": null,
+ "weave sew crafts basket weaving studio greater accra ghana": null,
+ "weave sew crafts basket weaving studio ghana": null,
+ "weave sew crafts basket weaving studio adenta ghana": null,
+ "wheel story house greater accra ghana": null,
+ "wheel story house ghana": null,
+ "wheel story house abelemkpe accra ghana": null,
+ "abelemkpe accra greater accra ghana": {
+  "lat": 5.6082398,
+  "lng": -0.2139557
+ },
+ "zeeland funworld greater accra ghana": null,
+ "zeeland funworld ghana": null,
+ "zeeland funworld legon city mall accra ghana": null,
+ "legon city mall accra greater accra ghana": {
+  "lat": 5.6534633,
+  "lng": -0.1787607
+ },
+ "e ananse library east legon greater accra ghana": null,
+ "e ananse library east legon ghana": null,
+ "e ananse library east legon east legon accra ghana": null,
+ "east legon accra greater accra ghana": {
+  "lat": 5.6354803,
+  "lng": -0.1617155
+ },
+ "nalerigu defence wall north east ghana": null,
+ "nalerigu defence wall ghana": null,
+ "nalerigu defence wall nalerigu ghana": null,
+ "nalerigu north east ghana": {
+  "lat": 10.5211864,
+  "lng": -0.3893509
+ },
+ "centre for national culture tamale northern ghana": null,
+ "centre for national culture tamale ghana": null,
+ "centre for national culture tamale tamale ghana": null,
+ "tamale northern ghana": {
+  "lat": 9.4051992,
+  "lng": -0.8423986
+ },
+ "red clay studio northern ghana": {
+  "lat": 9.4824988,
+  "lng": -0.793654
+ },
+ "savannah centre for contemporary art northern ghana": {
+  "lat": 9.4147765,
+  "lng": -0.8154778
+ },
+ "magnolia tamale northern ghana": null,
+ "magnolia tamale ghana": null,
+ "magnolia tamale tamale ghana": null,
+ "kyabobo national park oti ghana": {
+  "lat": 8.2811974,
+  "lng": 0.5302467
+ },
+ "daboya weaving dyeing savannah ghana": null,
+ "daboya weaving dyeing ghana": null,
+ "daboya weaving dyeing daboya ghana": null,
+ "daboya savannah ghana": {
+  "lat": 9.5302819,
+  "lng": -1.3836878
+ },
+ "mognori eco village savannah ghana": null,
+ "mognori eco village ghana": null,
+ "mognori eco village mognori ghana": null,
+ "mognori savannah ghana": {
+  "lat": 9.2903459,
+  "lng": -1.7762289
+ },
+ "salaga slave market savannah ghana": null,
+ "salaga slave market ghana": null,
+ "salaga slave market salaga ghana": null,
+ "salaga savannah ghana": {
+  "lat": 8.550609,
+  "lng": -0.519653
+ },
+ "salaga slave wells savannah ghana": null,
+ "salaga slave wells ghana": null,
+ "salaga slave wells salaga ghana": null,
+ "bolgatanga craft village upper east ghana": null,
+ "bolgatanga craft village ghana": null,
+ "bolgatanga craft village bolgatanga ghana": null,
+ "bolgatanga upper east ghana": {
+  "lat": 10.7853963,
+  "lng": -0.8487322
+ },
+ "paga crocodile pond upper east ghana": {
+  "lat": 10.9848305,
+  "lng": -1.108936
+ },
+ "pikworo slave camp upper east ghana": {
+  "lat": 10.964676,
+  "lng": -1.1171104
+ },
+ "sirigu women s organisation for pottery art upper east ghana": null,
+ "sirigu women s organisation for pottery art ghana": null,
+ "sirigu women s organisation for pottery art sirigu ghana": null,
+ "sirigu upper east ghana": {
+  "lat": 10.9522079,
+  "lng": -0.933629
+ },
+ "baba tree basket company upper east ghana": null,
+ "baba tree basket company ghana": null,
+ "baba tree basket company bolgatanga ghana": null,
+ "tongo hills tengzug shrine upper east ghana": null,
+ "tongo hills tengzug shrine ghana": null,
+ "tongo hills tengzug shrine tongo tengzug ghana": null,
+ "tongo tengzug upper east ghana": {
+  "lat": 10.6808868,
+  "lng": -0.811956
+ },
+ "upper east regional museum upper east ghana": {
+  "lat": 10.7943141,
+  "lng": -0.8560174
+ },
+ "gwollu slave defence wall upper west ghana": null,
+ "gwollu slave defence wall ghana": null,
+ "gwollu slave defence wall gwollu ghana": null,
+ "gwollu upper west ghana": null,
+ "nubuke centre for textiles clay upper west ghana": null,
+ "nubuke centre for textiles clay ghana": null,
+ "nubuke centre for textiles clay loho near wa ghana": null,
+ "loho near wa upper west ghana": null,
+ "st andrew s cathedral upper west ghana": null,
+ "st andrew s cathedral ghana": null,
+ "st andrew s cathedral wa ghana": null,
+ "wa upper west ghana": {
+  "lat": 10.0623261,
+  "lng": -2.5054273
+ },
+ "wa naa s palace upper west ghana": null,
+ "wa naa s palace ghana": null,
+ "wa naa s palace wa ghana": null,
+ "wechiau community hippo sanctuary upper west ghana": null,
+ "wechiau community hippo sanctuary ghana": null,
+ "wechiau community hippo sanctuary wa ghana": null,
+ "afadjato mount afadjato volta ghana": {
+  "lat": 7.0224982,
+  "lng": 0.5619525
+ },
+ "agotime kente weaving volta ghana": null,
+ "agotime kente weaving ghana": null,
+ "agotime kente weaving kpetoe ghana": null,
+ "kpetoe volta ghana": {
+  "lat": 6.547199,
+  "lng": 0.69721
+ },
+ "amedzofe volta ghana": {
+  "lat": 6.8473866,
+  "lng": 0.435497
+ },
+ "canopy walkway ote waterfalls volta ghana": null,
+ "canopy walkway ote waterfalls ghana": null,
+ "canopy walkway ote waterfalls amedzofe ghana": null,
+ "cape st paul lighthouse volta ghana": {
+  "lat": 5.8275871,
+  "lng": 0.9693954
+ },
+ "emancipation beach camp volta ghana": null,
+ "emancipation beach camp ghana": null,
+ "emancipation beach camp keta ghana": null,
+ "keta volta ghana": {
+  "lat": 5.9215688,
+  "lng": 0.9910728
+ },
+ "fort prinzenstein volta ghana": {
+  "lat": 5.9219586,
+  "lng": 0.9935737
+ },
+ "kalakpa resource reserve volta ghana": null,
+ "kalakpa resource reserve ghana": null,
+ "kalakpa resource reserve abutia area ghana": null,
+ "abutia area volta ghana": null,
+ "mt gemi volta ghana": {
+  "lat": 6.8546599,
+  "lng": 0.4335762
+ },
+ "praise city eco park resort volta ghana": null,
+ "praise city eco park resort ghana": null,
+ "praise city eco park resort ho kpetoe road near ho ghana": null,
+ "ho kpetoe road near ho volta ghana": null,
+ "sogakope beach resort spa volta ghana": null,
+ "sogakope beach resort spa ghana": null,
+ "sogakope beach resort spa sogakope ghana": null,
+ "sogakope volta ghana": {
+  "lat": 5.9989117,
+  "lng": 0.5951312
+ },
+ "tafi abuife kente village volta ghana": null,
+ "tafi abuife kente village ghana": null,
+ "tafi abuife kente village tafi abuife ghana": null,
+ "tafi abuife volta ghana": {
+  "lat": 6.8616097,
+  "lng": 0.3543434
+ },
+ "tafi atome monkey sanctuary cultural village volta ghana": null,
+ "tafi atome monkey sanctuary cultural village ghana": null,
+ "tafi atome monkey sanctuary cultural village tafi atome ghana": null,
+ "tafi atome volta ghana": {
+  "lat": 6.9060273,
+  "lng": 0.3855675
+ },
+ "tsatsadu falls volta ghana": null,
+ "tsatsadu falls ghana": null,
+ "tsatsadu falls alavanyo abehenease ghana": null,
+ "alavanyo abehenease volta ghana": null,
+ "volta regional museum volta ghana": {
+  "lat": 6.6086254,
+  "lng": 0.4688668
+ },
+ "vume pottery village volta ghana": null,
+ "vume pottery village ghana": null,
+ "vume pottery village vume near sogakope ghana": null,
+ "vume near sogakope volta ghana": null,
+ "ankasa conservation area western ghana": null,
+ "ankasa conservation area ghana": null,
+ "ankasa conservation area ankasa area near elubo ghana": null,
+ "ankasa area near elubo western ghana": null,
+ "ankobra beach western ghana": {
+  "lat": 4.8914435,
+  "lng": -2.2660223
+ },
+ "awangazule beach western ghana": null,
+ "awangazule beach ghana": null,
+ "awangazule beach near axim ghana": null,
+ "near axim western ghana": null,
+ "busua beach western ghana": {
+  "lat": 4.808849,
+  "lng": -1.9346402
+ },
+ "butre beach western ghana": null,
+ "butre beach ghana": null,
+ "butre beach butre ghana": null,
+ "butre western ghana": {
+  "lat": 4.8229415,
+  "lng": -1.9169347
+ },
+ "cape three points western ghana": {
+  "lat": 4.739811,
+  "lng": -2.0917101
+ },
+ "fort apollonia western ghana": {
+  "lat": 4.9871336,
+  "lng": -2.5900754
+ },
+ "his majesty place farm agro tourism centre western ghana": null,
+ "his majesty place farm agro tourism centre ghana": null,
+ "his majesty place farm agro tourism centre takoradi area ghana": null,
+ "takoradi area western ghana": null,
+ "loshe s surf school western ghana": null,
+ "loshe s surf school ghana": null,
+ "loshe s surf school cape three points ghana": null,
+ "nzulezu stilt village western ghana": null,
+ "nzulezu stilt village ghana": null,
+ "nzulezu stilt village beyin lake tadane ghana": null,
+ "beyin lake tadane western ghana": null,
+ "vienna city beach western ghana": {
+  "lat": 4.8787052,
+  "lng": -1.7520177
+ },
+ "west coast surf ghana western ghana": null,
+ "west coast surf ghana ghana": null,
+ "west coast surf ghana busua ghana": null,
+ "busua western ghana": {
+  "lat": 4.8066603,
+  "lng": -1.9388814
+ },
+ "bia national park western north ghana": {
+  "lat": 6.4870849,
+  "lng": -3.0986155
+ },
+ "larabanga mosque savannah ghana": {
+  "lat": 9.2203179,
+  "lng": -1.8599446
+ },
+ "mole national park savannah ghana": {
+  "lat": 9.6569044,
+  "lng": -1.8673508
+ },
+ "aflabo waterfall volta ghana": null,
+ "aflabo waterfall ghana": null,
+ "aflabo waterfall leklebi agbesia ghana": null,
+ "leklebi agbesia volta ghana": null,
+ "dagbe cultural institute arts centre volta ghana": null,
+ "dagbe cultural institute arts centre ghana": null,
+ "dagbe cultural institute arts centre kopeyia near denu ghana": null,
+ "kopeyia near denu volta ghana": null,
+ "holy trinity spa health farm volta ghana": {
+  "lat": 5.9882351,
+  "lng": 0.5968988
+ },
+ "keta lagoon volta ghana": {
+  "lat": 5.9198162,
+  "lng": 0.9383848
+ },
+ "lower volta bridge volta ghana": {
+  "lat": 5.9949014,
+  "lng": 0.5847939
+ },
+ "tagbo falls volta ghana": {
+  "lat": 7.0126852,
+  "lng": 0.5717591
+ },
+ "wli waterfalls volta ghana": {
+  "lat": 7.1058007,
+  "lng": 0.608494
+ },
+ "ahanta waves surf school camp western ghana": null,
+ "ahanta waves surf school camp ghana": null,
+ "ahanta waves surf school camp busua ghana": null,
+ "bisa aberwa museum western ghana": null,
+ "bisa aberwa museum ghana": null,
+ "bisa aberwa museum sekondi takoradi ghana": null,
+ "sekondi takoradi western ghana": {
+  "lat": 4.927456,
+  "lng": -1.7490216
+ },
+ "fort batenstein western ghana": {
+  "lat": 4.8242669,
+  "lng": -1.9172945
+ },
+ "fort metal cross western ghana": {
+  "lat": 4.7934451,
+  "lng": -1.9450165
+ },
+ "fort san sebastian western ghana": {
+  "lat": 5.0107855,
+  "lng": -1.6292112
+ },
+ "justice s brothers surf school camp western ghana": null,
+ "justice s brothers surf school camp ghana": null,
+ "justice s brothers surf school camp busua ghana": null
+}
