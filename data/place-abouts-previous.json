@@ -1,0 +1,1161 @@
+{
+ "takenAt": "2026-12-11T16:09:56.694Z",
+ "table": "attraction_about_backup_20261211",
+ "places": [
+  {
+   "slug": "a1-raceway",
+   "name": "A1 Raceway",
+   "about": "Go-karting with friends or a group"
+  },
+  {
+   "slug": "abetifi-stone-age-park",
+   "name": "Abetifi Stone Age Park",
+   "about": "A cave and outdoor interpretation site that presents local archaeology and earlier settlement."
+  },
+  {
+   "slug": "aburi-botanical-gardens",
+   "name": "Aburi Botanical Gardens",
+   "about": "A colonial-era garden on the Akuapem Ridge with mature tropical trees and plant collections."
+  },
+  {
+   "slug": "aburi-crafts-village",
+   "name": "Aburi Crafts Village",
+   "about": null
+  },
+  {
+   "slug": "accra-art-district",
+   "name": "Accra Art District",
+   "about": "Book a pottery class when a session is scheduled"
+  },
+  {
+   "slug": "accra-escape-room-games",
+   "name": "Accra Escape Room Games",
+   "about": null
+  },
+  {
+   "slug": "accra-mall",
+   "name": "Accra Mall",
+   "about": "Accra Mall is listed in Accra, Greater Accra under Shopping Malls. In the December 2026 review sample, visitors mentioned food or drink, service or communication and transport or timing. The published address is Plot C11, Spintex Rd. Tetteh Quarshie Interchange."
+  },
+  {
+   "slug": "accra-sports-stadium",
+   "name": "Accra Sports Stadium",
+   "about": "Accra Sports Stadium is listed in Accra, Greater Accra under Arenas & Stadiums. In the December 2026 review sample, visitors mentioned food or drink, cleanliness or facilities and guide or staff. The published address is 1272 Starlets 91 Rd."
+  },
+  {
+   "slug": "accra-zoo",
+   "name": "Accra Zoo",
+   "about": "The zoo in Achimota Forest keeps animals for public viewing and education."
+  },
+  {
+   "slug": "ada-foah-beach-and-estuary",
+   "name": "Ada Foah Beach and estuary",
+   "about": "A beach walk and views of the Volta estuary"
+  },
+  {
+   "slug": "adanwomase-kente-village",
+   "name": "Adanwomase Kente Village",
+   "about": "A traditional kente weaving community with visitor workshops."
+  },
+  {
+   "slug": "adomi-bridge-viewpoint",
+   "name": "Adomi Bridge Viewpoint",
+   "about": null
+  },
+  {
+   "slug": "afadjato-mount-afadjato",
+   "name": "Afadjato (Mount Afadjato)",
+   "about": null
+  },
+  {
+   "slug": "aflabo-waterfall",
+   "name": "Aflabo Waterfall",
+   "about": null
+  },
+  {
+   "slug": "agotime-kente-weaving",
+   "name": "Agotime Kente Weaving",
+   "about": null
+  },
+  {
+   "slug": "ahanta-waves-surf-school-and-camp",
+   "name": "Ahanta Waves Surf School and Camp",
+   "about": null
+  },
+  {
+   "slug": "ahwiaa-wood-carving-village",
+   "name": "Ahwiaa Wood Carving Village",
+   "about": "An Asante woodworking centre known for carved stools, figures and other objects."
+  },
+  {
+   "slug": "akaa-falls",
+   "name": "Akaa Falls",
+   "about": "A waterfall in the same district as Boti Falls."
+  },
+  {
+   "slug": "alliance-francaise-d-accra",
+   "name": "Alliance Française d’Accra",
+   "about": "Alliance Francaise d'Accra is listed in Accra, Greater Accra under Concerts and Theaters. In the December 2026 review sample, visitors mentioned food or drink, history or culture and price or value. The published address is South liberation Link Airport Residential Area."
+  },
+  {
+   "slug": "amedzofe",
+   "name": "Amedzofe",
+   "about": null
+  },
+  {
+   "slug": "ankasa-conservation-area",
+   "name": "Ankasa Conservation Area",
+   "about": null
+  },
+  {
+   "slug": "ankobra-beach",
+   "name": "Ankobra Beach",
+   "about": null
+  },
+  {
+   "slug": "anomabo-beach",
+   "name": "Anomabo Beach",
+   "about": null
+  },
+  {
+   "slug": "aqua-safari-resort",
+   "name": "Aqua Safari Resort",
+   "about": "Volta River setting with a bookable island cruise"
+  },
+  {
+   "slug": "arcadia-melcom-mall-spintex",
+   "name": "Arcadia (Melcom Mall, Spintex)",
+   "about": null
+  },
+  {
+   "slug": "art-without-borders-gallery",
+   "name": "Art Without Borders Gallery",
+   "about": "Art without borders gallery is listed in Kokrobite, Greater Accra under Art Galleries. The published address is Kokrobite Beach Rd ."
+  },
+  {
+   "slug": "arthaus",
+   "name": "Arthaus",
+   "about": null
+  },
+  {
+   "slug": "artists-alliance-gallery",
+   "name": "Artists Alliance Gallery",
+   "about": "The gallery was established by Ghanaian artist Ablade Glover and represents traditional and contemporary art."
+  },
+  {
+   "slug": "asante-traditional-buildings",
+   "name": "Asante Traditional Buildings",
+   "about": "Asante Traditional Buildings is listed in Ashanti Region under Historic Sites."
+  },
+  {
+   "slug": "asenema-waterfalls",
+   "name": "Asenema Waterfalls",
+   "about": "A forest waterfall near the Akuapem Ridge."
+  },
+  {
+   "slug": "assin-manso-ancestral-slave-river-park",
+   "name": "Assin Manso Ancestral Slave River Park",
+   "about": null
+  },
+  {
+   "slug": "atv-aburi",
+   "name": "ATV Aburi",
+   "about": "A guided quad-bike outing around Aburi"
+  },
+  {
+   "slug": "awangazule-beach",
+   "name": "Awangazule Beach",
+   "about": null
+  },
+  {
+   "slug": "bia-national-park",
+   "name": "Bia National Park",
+   "about": null
+  },
+  {
+   "slug": "bisa-aberwa-museum",
+   "name": "Bisa Aberwa Museum",
+   "about": null
+  },
+  {
+   "slug": "bliss-family-entertainment",
+   "name": "Bliss Family Entertainment",
+   "about": "Bliss Family Entertainment is listed in Accra, Greater Accra under Game & Entertainment Centers. The published address is Airport Bypass Rd Aviation Social Centre."
+  },
+  {
+   "slug": "boabeng-fiema-monkey-sanctuary",
+   "name": "Boabeng Fiema Monkey Sanctuary",
+   "about": "Neighbouring communities protect colobus and mona monkeys under local traditions that helped preserve the forest."
+  },
+  {
+   "slug": "bobiri-forest-reserve",
+   "name": "Bobiri Forest Reserve",
+   "about": "A protected forest reserve known for butterflies and forest trails."
+  },
+  {
+   "slug": "bojo-beach",
+   "name": "Bojo Beach",
+   "about": "A coastal sandbar separated from the mainland by a lagoon, with visitor access typically by boat."
+  },
+  {
+   "slug": "bolgatanga-craft-village",
+   "name": "Bolgatanga Craft Village",
+   "about": null
+  },
+  {
+   "slug": "bonwire-kente-weaving",
+   "name": "Bonwire Kente Weaving",
+   "about": "Bonwire is a long-established Asante kente weaving centre with workshops and a museum."
+  },
+  {
+   "slug": "boti-falls",
+   "name": "Boti Falls",
+   "about": "Twin cascades in the Eastern Region, often visited with Umbrella Rock and the three-headed palm."
+  },
+  {
+   "slug": "brazil-house",
+   "name": "Brazil House",
+   "about": null
+  },
+  {
+   "slug": "brenu-beach",
+   "name": "Brenu Beach",
+   "about": "A beach near the fishing communities west of Elmina."
+  },
+  {
+   "slug": "bridgeview-lakeside",
+   "name": "BridgeView LakeSide",
+   "about": null
+  },
+  {
+   "slug": "bui-national-park",
+   "name": "Bui National Park",
+   "about": "The park protects woodland and Black Volta river habitat, including habitat historically associated with hippos."
+  },
+  {
+   "slug": "bunso-eco-park-bunso-arboretum",
+   "name": "Bunso Eco Park (Bunso Arboretum)",
+   "about": null
+  },
+  {
+   "slug": "buoyem-caves-and-bat-colony",
+   "name": "Buoyem Caves and Bat Colony",
+   "about": "The regional council lists these caves and their bat colony among the area’s natural attractions."
+  },
+  {
+   "slug": "busua-beach",
+   "name": "Busua Beach",
+   "about": null
+  },
+  {
+   "slug": "butre-beach",
+   "name": "Butre Beach",
+   "about": null
+  },
+  {
+   "slug": "butuase-waterfall",
+   "name": "Butuase Waterfall",
+   "about": "Butuase Waterfall is listed in Nkwatia, Eastern Region under Waterfalls. The published address is Butuase Main Street."
+  },
+  {
+   "slug": "canopy-walkway-ote-waterfalls",
+   "name": "Canopy Walkway Ote Waterfalls",
+   "about": null
+  },
+  {
+   "slug": "cape-coast-castle",
+   "name": "Cape Coast Castle",
+   "about": "A European trading stronghold that became a major point of captivity and forced embarkation in the transatlantic slave trade."
+  },
+  {
+   "slug": "cape-st-paul-lighthouse",
+   "name": "Cape St Paul Lighthouse",
+   "about": null
+  },
+  {
+   "slug": "cape-three-points",
+   "name": "Cape Three Points",
+   "about": null
+  },
+  {
+   "slug": "cedi-bead-factory",
+   "name": "Cedi Bead Factory",
+   "about": "Cedi Bead Factory is listed in Odumase Krobo, Eastern Region under Factory Tours. In the December 2026 review sample, visitors mentioned scenery or photos, family or group and service or communication."
+  },
+  {
+   "slug": "centre-for-national-culture-accra",
+   "name": "Centre for National Culture, Accra",
+   "about": null
+  },
+  {
+   "slug": "centre-for-national-culture-tamale",
+   "name": "Centre for National Culture, Tamale",
+   "about": "The regional cultural centre includes workshops and a craft village."
+  },
+  {
+   "slug": "cheeky-monkey-club",
+   "name": "Cheeky Monkey Club",
+   "about": null
+  },
+  {
+   "slug": "coco-beach",
+   "name": "Coco Beach",
+   "about": "Coco Beach is listed in Accra, Greater Accra under Beaches. In the December 2026 review sample, visitors mentioned scenery or photos, food or drink and cleanliness or facilities."
+  },
+  {
+   "slug": "cypher-zone-labone",
+   "name": "Cypher Zone, Labone",
+   "about": null
+  },
+  {
+   "slug": "daboya-weaving-and-dyeing",
+   "name": "Daboya Weaving and Dyeing",
+   "about": null
+  },
+  {
+   "slug": "dagbe-cultural-institute-arts-centre",
+   "name": "Dagbe Cultural Institute & Arts Centre",
+   "about": null
+  },
+  {
+   "slug": "digya-national-park",
+   "name": "Digya National Park",
+   "about": null
+  },
+  {
+   "slug": "dikan-center",
+   "name": "Dikan Center",
+   "about": null
+  },
+  {
+   "slug": "dodi-island",
+   "name": "Dodi Island",
+   "about": "An inhabited Lake Volta island reached on scheduled cruises from Akosombo."
+  },
+  {
+   "slug": "drc-adventure-park-deon-recreational-centre",
+   "name": "DRC Adventure Park (Deon Recreational Centre)",
+   "about": null
+  },
+  {
+   "slug": "e-ananse-library-east-legon",
+   "name": "e-Ananse Library, East Legon",
+   "about": null
+  },
+  {
+   "slug": "elmina-castle",
+   "name": "Elmina Castle",
+   "about": "The Portuguese founded São Jorge da Mina in 1482. It later passed to the Dutch and became a major site of the Atlantic slave trade."
+  },
+  {
+   "slug": "emancipation-beach-camp",
+   "name": "Emancipation Beach Camp",
+   "about": null
+  },
+  {
+   "slug": "esi-s-ghanaian-cooking-workshop",
+   "name": "Esi’s Ghanaian Cooking Workshop",
+   "about": "Esi's Ghanaian Cooking Workshop is listed in Elmina, Central Region under Cooking Classes. In the December 2026 review sample, visitors mentioned food or drink. The published address is Esi's Restaurant."
+  },
+  {
+   "slug": "faith-pottery-by-annette",
+   "name": "Faith Pottery by Annette",
+   "about": "Faith Pottery By Annette is listed in Adenta, Greater Accra under Paint & Pottery Studios. In the December 2026 review sample, visitors mentioned transport or timing. The published address is Pantang Abokobi Rd Pantang Hospital Area."
+  },
+  {
+   "slug": "family-world-park",
+   "name": "Family World Park",
+   "about": null
+  },
+  {
+   "slug": "forikrom-boten-shrine-and-caves",
+   "name": "Forikrom Boten Shrine and Caves",
+   "about": "A cave and shrine complex identified by the regional coordinating council."
+  },
+  {
+   "slug": "fort-amsterdam",
+   "name": "Fort Amsterdam",
+   "about": "The Dutch took over an earlier English fort at this site. The surviving coastal fort is part of Ghana’s UNESCO serial listing."
+  },
+  {
+   "slug": "fort-apollonia",
+   "name": "Fort Apollonia",
+   "about": null
+  },
+  {
+   "slug": "fort-batenstein",
+   "name": "Fort Batenstein",
+   "about": null
+  },
+  {
+   "slug": "fort-good-hope",
+   "name": "Fort Good Hope",
+   "about": "A Dutch coastal fort that later served as a rest house."
+  },
+  {
+   "slug": "fort-metal-cross",
+   "name": "Fort Metal Cross",
+   "about": null
+  },
+  {
+   "slug": "fort-patience-fort-lijdzaamheid",
+   "name": "Fort Patience (Fort Lijdzaamheid)",
+   "about": null
+  },
+  {
+   "slug": "fort-prinzenstein",
+   "name": "Fort Prinzenstein",
+   "about": null
+  },
+  {
+   "slug": "fort-san-sebastian",
+   "name": "Fort San Sebastian",
+   "about": null
+  },
+  {
+   "slug": "fort-st-jago",
+   "name": "Fort St Jago",
+   "about": "Also called Fort Coenraadsburg, this hilltop fort was built by the Dutch to defend their position overlooking Elmina Castle."
+  },
+  {
+   "slug": "fort-victoria",
+   "name": "Fort Victoria",
+   "about": "A hilltop coastal defence site above Cape Coast."
+  },
+  {
+   "slug": "fort-william-anomabo",
+   "name": "Fort William, Anomabo",
+   "about": null
+  },
+  {
+   "slug": "fuller-falls",
+   "name": "Fuller Falls",
+   "about": "A separate cascade near Kintampo with a forested visitor area."
+  },
+  {
+   "slug": "gallerie-sqok",
+   "name": "Gallerie Sqok",
+   "about": "Gallerie Sqok is listed in Accra, Greater Accra under Art Galleries. The published address is GD-191, 8208 Nii Army Okle St,."
+  },
+  {
+   "slug": "gallery-1957",
+   "name": "Gallery 1957",
+   "about": "The gallery presents contemporary art and is named for the year Ghana gained independence."
+  },
+  {
+   "slug": "geographical-centre-of-ghana",
+   "name": "Geographical Centre of Ghana",
+   "about": null
+  },
+  {
+   "slug": "glaze-art-studio",
+   "name": "Glaze Art Studio",
+   "about": "Hands-on art and ceramics sessions"
+  },
+  {
+   "slug": "global-mamas-cultural-workshops",
+   "name": "Global Mamas Cultural Workshops",
+   "about": "Global Mamas Cultural Workshops is listed in Cape Coast, Central Region under Lessons & Workshops and Cooking Classes. In the December 2026 review sample, visitors mentioned transport or timing, food or drink and family or group. The published address is Beula Rd, , Cape Coast."
+  },
+  {
+   "slug": "global-mamas-fair-trade-zone",
+   "name": "Global Mamas Fair Trade Zone",
+   "about": "GLOBAL MAMAS FAIR TRADE ZONE is listed in Odumase Krobo, Eastern Region under Specialty & Gift Shops and Lessons & Workshops. The published address is Blikatako Kpong Airfields."
+  },
+  {
+   "slug": "gomoa-wonderland",
+   "name": "Gomoa Wonderland",
+   "about": null
+  },
+  {
+   "slug": "gwollu-slave-defence-wall",
+   "name": "Gwollu Slave Defence Wall",
+   "about": null
+  },
+  {
+   "slug": "happy-art-academy",
+   "name": "Happy Art Academy",
+   "about": "Happy Art Academy is listed in Accra, Greater Accra under Specialty & Gift Shops. In the December 2026 review sample, visitors mentioned transport or timing, service or communication and family or group. The published address is 9w 5°37'32.3n 0°10'57. Near GS Plasa Behind Gulf House Tetteh Quarshie."
+  },
+  {
+   "slug": "hendy-farms",
+   "name": "Hendy Farms",
+   "about": "Hendy Farms is listed in Dodowa, Greater Accra under Eco Tours and Lessons & Workshops."
+  },
+  {
+   "slug": "his-majesty-place-farm-agro-tourism-centre",
+   "name": "His Majesty Place Farm & Agro-Tourism Centre",
+   "about": null
+  },
+  {
+   "slug": "holy-trinity-anglican-cathedral",
+   "name": "Holy Trinity Anglican Cathedral",
+   "about": null
+  },
+  {
+   "slug": "holy-trinity-spa-and-health-farm",
+   "name": "Holy Trinity Spa and Health Farm",
+   "about": null
+  },
+  {
+   "slug": "holyland-city-water-park",
+   "name": "Holyland City Water Park",
+   "about": "Holyland City Water Park is listed in Obosomasi, Eastern Region under Water Parks. The published address is VRGQ+M6 Aburi."
+  },
+  {
+   "slug": "horseriding-xp-ghana",
+   "name": "HorseRiding XP Ghana",
+   "about": null
+  },
+  {
+   "slug": "independence-square",
+   "name": "Independence Square",
+   "about": "The ceremonial square and its monuments commemorate independence and host national events."
+  },
+  {
+   "slug": "international-stingless-bee-centre",
+   "name": "International Stingless Bee Centre",
+   "about": "An educational site that interprets stingless bees and their role in pollination."
+  },
+  {
+   "slug": "james-fort",
+   "name": "James Fort",
+   "about": "The former English coastal fort later served as a prison."
+  },
+  {
+   "slug": "jamestown-fishing-harbour",
+   "name": "Jamestown Fishing Harbour",
+   "about": "Jamestown Fishing Harbour is listed in Accra, Greater Accra under Points of Interest & Landmarks. In the December 2026 review sample, visitors mentioned guide or staff, price or value and scenery or photos."
+  },
+  {
+   "slug": "jamestown-lighthouse",
+   "name": "Jamestown Lighthouse",
+   "about": "The lighthouse overlooks one of Accra’s oldest coastal districts and its fishing harbour."
+  },
+  {
+   "slug": "jay-swim-and-fitness-club",
+   "name": "Jay Swim and Fitness Club",
+   "about": "Jay Swim and Fitness Club is listed in Accra, Greater Accra under Sports Complexes. In the December 2026 review sample, visitors mentioned family or group and safety or comfort. The published address is 1 Club Road RG clubhouse, Regimanuel Gray estates, east airport."
+  },
+  {
+   "slug": "joshua-s-surf-school",
+   "name": "Joshua’s Surf School",
+   "about": "Joshua's Surf School is listed in Accra, Greater Accra. In the December 2026 review sample, visitors mentioned transport or timing. The published address is Kokrobite beach."
+  },
+  {
+   "slug": "junction-mall",
+   "name": "Junction Mall",
+   "about": "Junction Mall is listed in Accra, Greater Accra under Shopping Malls. In the December 2026 review sample, visitors mentioned food or drink, family or group and price or value. The published address is Nungua, Mokwe St, Accra."
+  },
+  {
+   "slug": "justice-s-brothers-surf-school-and-camp",
+   "name": "Justice’s Brothers Surf School and Camp",
+   "about": null
+  },
+  {
+   "slug": "kakum-national-park",
+   "name": "Kakum National Park",
+   "about": "The protected rainforest is known for its canopy walkway and forest biodiversity."
+  },
+  {
+   "slug": "kalakpa-resource-reserve",
+   "name": "Kalakpa Resource Reserve",
+   "about": null
+  },
+  {
+   "slug": "kane-kwei-carpentry-workshop",
+   "name": "Kane Kwei Carpentry Workshop",
+   "about": "The workshop continues the Ga tradition of making sculptural coffins shaped around a person's life or work."
+  },
+  {
+   "slug": "kejetia-market",
+   "name": "Kejetia Market",
+   "about": "The long-established market is a trading hub for textiles, food and household goods in central Kumasi."
+  },
+  {
+   "slug": "keta-lagoon",
+   "name": "Keta Lagoon",
+   "about": null
+  },
+  {
+   "slug": "kintampo-falls",
+   "name": "Kintampo Falls",
+   "about": null
+  },
+  {
+   "slug": "knust-botanical-garden",
+   "name": "KNUST Botanical Garden",
+   "about": "A leafy campus garden for walking and a quiet break"
+  },
+  {
+   "slug": "koforidua-beads-and-craft-market",
+   "name": "Koforidua Beads and Craft Market",
+   "about": null
+  },
+  {
+   "slug": "kokrobite-beach",
+   "name": "Kokrobite Beach",
+   "about": "This fishing community also developed into a beach and live-music destination."
+  },
+  {
+   "slug": "kotokuraba-market",
+   "name": "Kotokuraba Market",
+   "about": "Browse produce, fabrics and everyday goods in Cape Coast’s main market"
+  },
+  {
+   "slug": "kumasi-city-mall",
+   "name": "Kumasi City Mall",
+   "about": "Shopping, snacks and a convenient indoor stop"
+  },
+  {
+   "slug": "kumasi-fort-ghana-armed-forces-museum",
+   "name": "Kumasi Fort - Ghana Armed Forces Museum",
+   "about": null
+  },
+  {
+   "slug": "kumasi-zoo",
+   "name": "Kumasi Zoo",
+   "about": "A city zoo and wildlife education site in central Kumasi."
+  },
+  {
+   "slug": "kwame-nkrumah-memorial-park",
+   "name": "Kwame Nkrumah Memorial Park",
+   "about": "Houses the mausoleum of Ghana’s first president and a museum about his life and the independence movement."
+  },
+  {
+   "slug": "kyabobo-national-park",
+   "name": "Kyabobo National Park",
+   "about": "This protected mountain and forest landscape adjoins the Togo border."
+  },
+  {
+   "slug": "labadi-pleasure-beach",
+   "name": "Labadi Pleasure Beach",
+   "about": "A long-established city beach and entertainment venue on Accra’s coast."
+  },
+  {
+   "slug": "laboma-beach-resort",
+   "name": "Laboma Beach Resort",
+   "about": "Seafront food, music and events"
+  },
+  {
+   "slug": "lake-bosumtwi",
+   "name": "Lake Bosumtwi",
+   "about": null
+  },
+  {
+   "slug": "lakeside-marina-park-water-park",
+   "name": "Lakeside Marina Park - Water Park",
+   "about": null
+  },
+  {
+   "slug": "larabanga-mosque",
+   "name": "Larabanga Mosque",
+   "about": null
+  },
+  {
+   "slug": "lemon-arcades-vr-centre",
+   "name": "Lemon Arcades VR Centre",
+   "about": null
+  },
+  {
+   "slug": "loshe-s-surf-school",
+   "name": "Loshe’s Surf School",
+   "about": null
+  },
+  {
+   "slug": "lower-volta-bridge",
+   "name": "Lower Volta Bridge",
+   "about": null
+  },
+  {
+   "slug": "makola-market",
+   "name": "Makola Market",
+   "about": "A major trading district where generations of market traders have supplied food, fabric and household goods."
+  },
+  {
+   "slug": "manhyia-palace-museum",
+   "name": "Manhyia Palace Museum",
+   "about": "The former royal residence, built in 1925, opened as a museum in 1995 and interprets Asante kingship."
+  },
+  {
+   "slug": "mankoadze-beach",
+   "name": "Mankoadze Beach",
+   "about": null
+  },
+  {
+   "slug": "marvelsgh",
+   "name": "MarvelsGH",
+   "about": null
+  },
+  {
+   "slug": "maxmart-funhouse",
+   "name": "MaxMart Funhouse",
+   "about": null
+  },
+  {
+   "slug": "mim-buo",
+   "name": "Mim Buo",
+   "about": "The Ghana Tourism Authority lists the Mim rock attraction among Ahafo’s visitor sites."
+  },
+  {
+   "slug": "mim-lake",
+   "name": "Mim Lake",
+   "about": "A local water attraction identified by the Ghana Tourism Authority in Ahafo."
+  },
+  {
+   "slug": "mmofra-place",
+   "name": "Mmofra Place",
+   "about": null
+  },
+  {
+   "slug": "mognori-eco-village",
+   "name": "Mognori Eco Village",
+   "about": null
+  },
+  {
+   "slug": "mole-national-park",
+   "name": "Mole National Park",
+   "about": null
+  },
+  {
+   "slug": "montgomery-golf-resort-quad-biking",
+   "name": "Montgomery Golf Resort Quad Biking",
+   "about": null
+  },
+  {
+   "slug": "mr-brights-surf-school",
+   "name": "Mr Brights Surf School",
+   "about": "Mr Brights Surf School is listed in Kokrobite, Greater Accra under Surfing & Windsurfing. In the December 2026 review sample, visitors mentioned service or communication, transport or timing and family or group."
+  },
+  {
+   "slug": "mt-gemi",
+   "name": "Mt. Gemi",
+   "about": null
+  },
+  {
+   "slug": "nalerigu-defence-wall",
+   "name": "Nalerigu Defence Wall",
+   "about": "The remaining earthen wall is listed by the Ghana Museums and Monuments Board and is associated with the Mamprugu kingdom."
+  },
+  {
+   "slug": "national-cultural-centre",
+   "name": "National Cultural Centre",
+   "about": null
+  },
+  {
+   "slug": "national-museum-of-ghana",
+   "name": "National Museum of Ghana",
+   "about": "The national museum opened on 5 March 1957 and holds archaeology, ethnography and art collections."
+  },
+  {
+   "slug": "nkwantananso-cultural-center",
+   "name": "Nkwantananso Cultural Center",
+   "about": "A cultural centre with local visitor and community resources"
+  },
+  {
+   "slug": "nkyinkyim-museum",
+   "name": "Nkyinkyim Museum",
+   "about": "An evolving museum that uses sculpture, oral histories and performance to explore African heritage."
+  },
+  {
+   "slug": "ntonso-adinkra-village",
+   "name": "Ntonso Adinkra Village",
+   "about": "The village is known for hand-stamped adinkra cloth and the preparation of traditional dye."
+  },
+  {
+   "slug": "nubuke-centre-for-textiles-and-clay",
+   "name": "Nubuke Centre for Textiles and Clay",
+   "about": null
+  },
+  {
+   "slug": "nubuke-foundation",
+   "name": "Nubuke Foundation",
+   "about": "The foundation supports Ghanaian contemporary art and culture through exhibitions and programming."
+  },
+  {
+   "slug": "nyanyano-community-library-and-museum",
+   "name": "Nyanyano Community Library and Museum",
+   "about": null
+  },
+  {
+   "slug": "nzulezu-stilt-village",
+   "name": "Nzulezu Stilt Village",
+   "about": null
+  },
+  {
+   "slug": "o-play-zone",
+   "name": "O-Play Zone",
+   "about": null
+  },
+  {
+   "slug": "ofarnyi-kweigya-fisherman-monument",
+   "name": "Ofarnyi Kweigya Fisherman Monument",
+   "about": null
+  },
+  {
+   "slug": "okomfo-anokye-sword-site",
+   "name": "Okomfo Anokye Sword Site",
+   "about": null
+  },
+  {
+   "slug": "omni-event-and-play-center",
+   "name": "Omni Event and Play Center",
+   "about": null
+  },
+  {
+   "slug": "osu-castle-christiansborg",
+   "name": "Osu Castle (Christiansborg)",
+   "about": null
+  },
+  {
+   "slug": "osu-night-market",
+   "name": "Osu Night Market",
+   "about": "Evening food stalls and street snacks"
+  },
+  {
+   "slug": "owabi-wildlife-sanctuary",
+   "name": "Owabi Wildlife Sanctuary",
+   "about": "A forest and wetland sanctuary that includes the Owabi reservoir."
+  },
+  {
+   "slug": "paga-crocodile-pond",
+   "name": "Paga Crocodile Pond",
+   "about": null
+  },
+  {
+   "slug": "paintball-aburi",
+   "name": "Paintball Aburi",
+   "about": "Paintball Aburi is listed in Aburi, Eastern Region under Parks. The published address is Vr2g+7q7 Paintball Aburi, Aburi Paintball Aburi."
+  },
+  {
+   "slug": "peakart-gallery",
+   "name": "PeakArt Gallery",
+   "about": "PeakArt Gallery is listed in Accra, Greater Accra under Art Galleries and Convention Centers. The published address is 1132, Awudome Estate, Klotey Road North Kaneshie."
+  },
+  {
+   "slug": "pikworo-slave-camp",
+   "name": "Pikworo Slave Camp",
+   "about": null
+  },
+  {
+   "slug": "polo-beach-club",
+   "name": "Polo Beach Club",
+   "about": "Polo Beach Club is listed in Accra, Greater Accra under Beach & Pool Clubs. In the December 2026 review sample, visitors mentioned service or communication, food or drink and cleanliness or facilities."
+  },
+  {
+   "slug": "praise-city-eco-park-resort",
+   "name": "Praise City Eco Park & Resort",
+   "about": null
+  },
+  {
+   "slug": "prempeh-ii-museum",
+   "name": "Prempeh II Museum",
+   "about": null
+  },
+  {
+   "slug": "rattray-park",
+   "name": "Rattray Park",
+   "about": "Urban park for a walk or group outing"
+  },
+  {
+   "slug": "red-clay-studio",
+   "name": "Red Clay Studio",
+   "about": "Artist Ibrahim Mahama established this arts complex with exhibition spaces and community programmes."
+  },
+  {
+   "slug": "rufus-green-parks",
+   "name": "Rufus Green Parks",
+   "about": null
+  },
+  {
+   "slug": "safari-valley-resort",
+   "name": "Safari Valley Resort",
+   "about": "Outdoor resort with bookable activities"
+  },
+  {
+   "slug": "sajuna-beach-club",
+   "name": "Sajuna Beach Club",
+   "about": "Sajuna Beach Club is listed in Tema, Greater Accra under Sports Complexes. In the December 2026 review sample, visitors mentioned family or group, food or drink and price or value. The published address is Akosombo Road between Senchi and Atimpoku."
+  },
+  {
+   "slug": "salaga-slave-market",
+   "name": "Salaga Slave Market",
+   "about": null
+  },
+  {
+   "slug": "salaga-slave-wells",
+   "name": "Salaga Slave Wells",
+   "about": null
+  },
+  {
+   "slug": "savannah-centre-for-contemporary-art",
+   "name": "Savannah Centre for Contemporary Art",
+   "about": "A contemporary arts institution in Tamale that presents exhibitions and supports arts education."
+  },
+  {
+   "slug": "selfie-studio-accra",
+   "name": "Selfie Studio Accra",
+   "about": null
+  },
+  {
+   "slug": "shai-hills-resource-reserve",
+   "name": "Shai Hills Resource Reserve",
+   "about": "Granite hills and caves preserve connections to the Shai people, alongside protected savanna habitat."
+  },
+  {
+   "slug": "shark-island-waterpark",
+   "name": "Shark Island Waterpark",
+   "about": null
+  },
+  {
+   "slug": "shornaa-island-amusement-park",
+   "name": "Shornaa Island Amusement Park",
+   "about": "Rides and play areas for a family outing"
+  },
+  {
+   "slug": "silverbird-cinemas-accra-mall",
+   "name": "Silverbird Cinemas Accra Mall",
+   "about": "Movies and a casual food-court stop"
+  },
+  {
+   "slug": "sirigu-women-s-organisation-for-pottery-and-art",
+   "name": "Sirigu Women’s Organisation for Pottery and Art",
+   "about": null
+  },
+  {
+   "slug": "sogakope-beach-resort-spa",
+   "name": "Sogakope Beach Resort & Spa",
+   "about": null
+  },
+  {
+   "slug": "splash-play",
+   "name": "Splash & Play",
+   "about": "Children’s water play and outdoor activities"
+  },
+  {
+   "slug": "splash-social-center",
+   "name": "Splash Social Center",
+   "about": "Splash Social Center is listed in Accra, Greater Accra under Beach & Pool Clubs. In the December 2026 review sample, visitors mentioned guide or staff, service or communication and cleanliness or facilities. The published address is Spintex Nii Martey Tsuru Street."
+  },
+  {
+   "slug": "st-andrew-s-cathedral",
+   "name": "St Andrew’s Cathedral",
+   "about": null
+  },
+  {
+   "slug": "st-peter-s-cathedral-basilica",
+   "name": "St Peter’s Cathedral Basilica",
+   "about": null
+  },
+  {
+   "slug": "sun-trade-beads",
+   "name": "Sun Trade Beads",
+   "about": "Sun Trade Beads is listed in Accra, Greater Accra under Specialty & Gift Shops. The published visitor information mentions local crafts. The published address is C522/3 Mango Tree Avenue, Asylum Down."
+  },
+  {
+   "slug": "tafi-abuife-kente-village",
+   "name": "Tafi Abuife Kente Village",
+   "about": null
+  },
+  {
+   "slug": "tafi-atome-monkey-sanctuary-and-cultural-village",
+   "name": "Tafi Atome Monkey Sanctuary And Cultural Village",
+   "about": null
+  },
+  {
+   "slug": "tagbo-falls",
+   "name": "Tagbo Falls",
+   "about": null
+  },
+  {
+   "slug": "tano-sacred-grove",
+   "name": "Tano Sacred Grove",
+   "about": "Tano Sacred Grove is listed in Tanoboase, Ahafo Region under Caverns & Caves."
+  },
+  {
+   "slug": "tetteh-quarshie-art-market",
+   "name": "Tetteh Quarshie art market",
+   "about": "Tetteh Quarshie art market is listed in Accra, Greater Accra under Flea & Street Markets. In the December 2026 review sample, visitors mentioned transport or timing. The published address is Tetteh Quarshie interchange, Madina Lapaz Rd."
+  },
+  {
+   "slug": "tetteh-quarshie-cocoa-farm",
+   "name": "Tetteh Quarshie Cocoa Farm",
+   "about": "The farm commemorates Tetteh Quarshie’s role in establishing cocoa cultivation in Ghana."
+  },
+  {
+   "slug": "the-baba-tree-basket-company",
+   "name": "The Baba Tree Basket Company",
+   "about": null
+  },
+  {
+   "slug": "the-cave-gaming-lounge",
+   "name": "The Cave Gaming Lounge",
+   "about": "The Cave Gaming Lounge is listed in Accra, Greater Accra under Game & Entertainment Centers. The published address is Amadia Shopping Center Community 18, Spintex."
+  },
+  {
+   "slug": "the-magnolia-tamale",
+   "name": "The Magnolia Tamale",
+   "about": null
+  },
+  {
+   "slug": "the-mix-design-hub",
+   "name": "The Mix Design Hub",
+   "about": null
+  },
+  {
+   "slug": "the-national-theatre",
+   "name": "The National Theatre",
+   "about": null
+  },
+  {
+   "slug": "the-play-yard",
+   "name": "The Play Yard",
+   "about": null
+  },
+  {
+   "slug": "the-royal-senchi",
+   "name": "The Royal Senchi",
+   "about": "Riverside dining and views of the Volta"
+  },
+  {
+   "slug": "the-trident",
+   "name": "The Trident",
+   "about": "The Trident is listed in Akosombo, Eastern Region. In the December 2026 review sample, visitors mentioned food or drink, transport or timing and wildlife or outdoors. The published address is 3 Trident Close Akwamufie."
+  },
+  {
+   "slug": "the-white-house-events-more",
+   "name": "The White House Events & More",
+   "about": null
+  },
+  {
+   "slug": "tongo-hills-and-tengzug-shrine",
+   "name": "Tongo Hills and Tengzug Shrine",
+   "about": null
+  },
+  {
+   "slug": "trashy-bags-africa-factory",
+   "name": "Trashy Bags Africa Factory",
+   "about": null
+  },
+  {
+   "slug": "tsatsadu-falls",
+   "name": "Tsatsadu Falls",
+   "about": null
+  },
+  {
+   "slug": "tsenku-falls-chenku-waterfall",
+   "name": "Tsenku Falls (Chenku Waterfall)",
+   "about": null
+  },
+  {
+   "slug": "turbo-gamez",
+   "name": "Turbo Gamez",
+   "about": null
+  },
+  {
+   "slug": "umbrella-rock",
+   "name": "Umbrella Rock",
+   "about": "A balanced rock formation connected to the Boti Falls visitor area by a hiking trail."
+  },
+  {
+   "slug": "upper-east-regional-museum",
+   "name": "Upper East Regional Museum",
+   "about": null
+  },
+  {
+   "slug": "ussher-fort-and-museum",
+   "name": "Ussher Fort and Museum",
+   "about": null
+  },
+  {
+   "slug": "vienna-city-beach",
+   "name": "Vienna City Beach",
+   "about": null
+  },
+  {
+   "slug": "volta-regional-museum",
+   "name": "Volta Regional Museum",
+   "about": null
+  },
+  {
+   "slug": "vume-pottery-village",
+   "name": "Vume Pottery Village",
+   "about": null
+  },
+  {
+   "slug": "w-e-b-dubois-center",
+   "name": "W.E.B. DuBois Center",
+   "about": null
+  },
+  {
+   "slug": "wa-naa-s-palace",
+   "name": "Wa Naa’s Palace",
+   "about": null
+  },
+  {
+   "slug": "war-games-paintball",
+   "name": "War Games Paintball",
+   "about": "War Games Paintball is listed in Accra, Greater Accra under Game & Entertainment Centers. In the December 2026 review sample, visitors mentioned wildlife or outdoors. The published address is 17-18 Block D, Community 22 Tema."
+  },
+  {
+   "slug": "watch-and-dine-cinema",
+   "name": "Watch and Dine Cinema",
+   "about": "Watch and Dine Cinema is listed in Kumasi, Ashanti Region under Movie Theaters and Theaters. The published address is Lake and Hudson Rd Kumasi City Mall."
+  },
+  {
+   "slug": "we-ape-mega-zipline-adventure-park",
+   "name": "We-Ape Mega Zipline & Adventure Park",
+   "about": "We-Ape Mega Zipline & Adventure Park is listed in Aburi, Eastern Region under Zipline & Aerial Adventure Parks. In the December 2026 review sample, visitors mentioned guide or staff, scenery or photos and safety or comfort."
+  },
+  {
+   "slug": "weave-sew-crafts-basket-weaving-studio",
+   "name": "Weave & Sew Crafts Basket Weaving Studio",
+   "about": null
+  },
+  {
+   "slug": "wechiau-community-hippo-sanctuary",
+   "name": "Wechiau Community Hippo Sanctuary",
+   "about": null
+  },
+  {
+   "slug": "west-coast-surf-ghana",
+   "name": "West Coast Surf Ghana",
+   "about": null
+  },
+  {
+   "slug": "wheel-story-house",
+   "name": "Wheel Story House",
+   "about": "Wheel Story House is listed in Accra, Greater Accra under Specialty Museums. In the December 2026 review sample, visitors mentioned scenery or photos, family or group and transport or timing. The published address is 38 Achimota Forest, Abelenpke ."
+  },
+  {
+   "slug": "wild-gecko-handicrafts",
+   "name": "Wild Gecko Handicrafts",
+   "about": "Wild Gecko Handicrafts is listed in Accra, Greater Accra under Specialty & Gift Shops. In the December 2026 review sample, visitors mentioned guide or staff, price or value and wildlife or outdoors. The published address is Gulf Street."
+  },
+  {
+   "slug": "wine-and-art-studio",
+   "name": "Wine and Art Studio",
+   "about": "Wine And Art Studio is listed in Accra, Greater Accra under Paint & Pottery Studios. In the December 2026 review sample, visitors mentioned service or communication. The published address is 35 Lagos Avenue."
+  },
+  {
+   "slug": "winneba-beach",
+   "name": "Winneba Beach",
+   "about": null
+  },
+  {
+   "slug": "wli-waterfalls",
+   "name": "Wli Waterfalls",
+   "about": null
+  },
+  {
+   "slug": "wonderland-park",
+   "name": "Wonderland Park",
+   "about": "Wonderland Park is listed in Tema, Greater Accra under Game & Entertainment Centers. In the December 2026 review sample, visitors mentioned family or group, food or drink and transport or timing. The published address is 1 Rabbat Street Devtraco Courts, City of Hope, Community 25."
+  },
+  {
+   "slug": "zeeland-funworld",
+   "name": "Zeeland FunWorld",
+   "about": null
+  }
+ ]
+}
