@@ -8,7 +8,7 @@
 
 const catchAsync = require('../services/catchAsync');
 const AppError = require('../services/appError');
-const { processStripeWebhook, verifyWebhookSignature } = require('../services/stripeHelpers');
+const { processStripeWebhook, verifyWebhookSignature, describeUnbookedPayment } = require('../services/stripeHelpers');
 const { enqueueWebhookRetry } = require('../services/queue');
 const { logActivity } = require('../services/auditLogger');
 const { notifyDiscord } = require('../services/discordNotifier');
@@ -241,6 +241,25 @@ exports.handleStripeWebhook = catchAsync(async (req, res, next) => {
           booking_modify: 'Booking modification',
           dispute_release: 'Refund request resolved by admin',
         };
+        // A refund issued straight from the Stripe dashboard carries no metadata
+        // but Stripe still records the reason code it was filed under.
+        const stripeReasonLabels = {
+          requested_by_customer: 'Requested by customer',
+          duplicate: 'Duplicate charge',
+          fraudulent: 'Fraudulent',
+        };
+
+        // No booking means the money came through a standalone Payment Link.
+        // Read the checkout line item so the alert names the sale instead of
+        // leaving support with "Booking # —".
+        let purchase = null;
+        if (!booking && ch.payment_intent) {
+          try {
+            purchase = await describeUnbookedPayment(ch.payment_intent);
+          } catch { /* the refund notice matters more than the description */ }
+        }
+
+        const billing = ch.billing_details || {};
 
         let issuedBy = null;
         try {
@@ -268,12 +287,15 @@ exports.handleStripeWebhook = catchAsync(async (req, res, next) => {
           currency: ch.currency || 'USD',
           chargeId: ch.id,
           bookingNumber: booking?.bookingNumber || null,
-          customerName: booking?.customer?.name || null,
-          customerEmail: booking?.customer?.email || null,
+          customerName: booking?.customer?.name || billing.name || null,
+          customerEmail: booking?.customer?.email || ch.receipt_email || billing.email || null,
           supplierName: booking?.tour?.supplier?.name || null,
           tourTitle: booking?.tour?.title || null,
+          productName: purchase?.productName || null,
+          paymentLink: purchase?.paymentLinkUrl || null,
+          unmapped: !booking,
           issuedBy,
-          reason: reasonLabels[meta.reason] || null,
+          reason: reasonLabels[meta.reason] || stripeReasonLabels[newest?.reason] || null,
         });
         notifyDiscord('sales', refunded.content, refunded.opts);
       }

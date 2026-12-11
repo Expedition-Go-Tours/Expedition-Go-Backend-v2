@@ -613,6 +613,61 @@ async function findExistingRefund(paymentIntentId, match, opts = {}) {
 }
 
 /**
+ * Describe what a PaymentIntent bought when no booking owns it.
+ *
+ * Money also arrives through standalone Stripe Payment Links created in the
+ * dashboard, where there is no Booking row to name. The refund alert could
+ * only say "Booking # —", which leaves support guessing which sale was
+ * refunded. The Checkout Session still knows the line item that was paid for
+ * and which link sold it, so read that and let the alert name the sale.
+ *
+ * Never throws: a missing description must not suppress the refund notice.
+ *
+ * @param {string} paymentIntentId
+ * @returns {Promise<{productName: string|null, paymentLinkUrl: string|null,
+ *   paymentLinkName: string|null}|null>}
+ */
+async function describeUnbookedPayment(paymentIntentId) {
+  if (!paymentIntentId) return null;
+  try {
+    const stripe = getStripe();
+    const sessions = await stripe.checkout.sessions.list({
+      payment_intent: paymentIntentId,
+      limit: 1,
+      expand: ['data.line_items'],
+    });
+    const session = (sessions && sessions.data && sessions.data[0]) || null;
+    if (!session) return null;
+
+    const productName = ((session.line_items && session.line_items.data) || [])
+      .map((item) => item && item.description)
+      .filter(Boolean)
+      .join(', ') || null;
+
+    let paymentLinkUrl = null;
+    let paymentLinkName = null;
+    const linkId = typeof session.payment_link === 'string'
+      ? session.payment_link
+      : (session.payment_link && session.payment_link.id) || null;
+    if (linkId) {
+      try {
+        const link = await stripe.paymentLinks.retrieve(linkId);
+        paymentLinkUrl = (link && link.url) || null;
+        paymentLinkName = (link && link.name) || null;
+      } catch (err) {
+        console.warn('[Stripe] Could not read payment link', linkId, err.message);
+      }
+    }
+
+    if (!productName && !paymentLinkUrl) return null;
+    return { productName, paymentLinkUrl, paymentLinkName };
+  } catch (err) {
+    console.warn('[Stripe] Could not describe unbooked payment', paymentIntentId, err.message);
+    return null;
+  }
+}
+
+/**
  * Try to cancel a PaymentIntent before deleting a tour.
  *
  * Returns:
@@ -2089,6 +2144,7 @@ module.exports = {
   resolveSessionBookingIds,
   createRefund,
   findExistingRefund,
+  describeUnbookedPayment,
   refundIdempotencyKey,
   cancelPaymentIntent,
   calculateCommission,

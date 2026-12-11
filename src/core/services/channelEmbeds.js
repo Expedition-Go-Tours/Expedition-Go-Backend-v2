@@ -198,6 +198,9 @@ function salesRefundIssued({
   customerEmail,
   supplierName,
   tourTitle,
+  productName,
+  paymentLink,
+  unmapped = false,
   issuedBy,
   reason,
 }) {
@@ -216,13 +219,25 @@ function salesRefundIssued({
         ...(customer ? [{ name: 'Customer', value: customer, inline: true }] : []),
         ...(supplierName ? [{ name: 'Supplier', value: supplierName, inline: true }] : []),
         ...(tourTitle ? [{ name: 'Tour', value: tourTitle, inline: true }] : []),
+        // A standalone payment link sale has no booking and no tour, so name
+        // what the customer actually bought — otherwise the alert is unmatchable.
+        ...(productName ? [{ name: 'Product', value: clipValue(productName, 250), inline: true }] : []),
+        ...(paymentLink ? [{ name: 'Payment link', value: paymentLink, inline: false }] : []),
         ...(issuedBy ? [{ name: 'Issued by', value: issuedBy, inline: true }] : []),
         ...(reason ? [{ name: 'Reason', value: reason, inline: true }] : []),
+        ...(unmapped && !bookingNumber
+          ? [{
+            name: 'Note',
+            value: 'No booking matched this payment — the refund was issued outside the booking flow.',
+            inline: false,
+          }]
+          : []),
       ],
       cooldownKey: chargeId,
     },
   };
 }
+
 
 /**
  * Posted when a PayPal capture settles a booking. Stripe's equivalent lives in

@@ -51,7 +51,8 @@ jest.mock('stripe', () => {
     paymentIntents: { create: jest.fn(), retrieve: jest.fn(), update: jest.fn(), cancel: jest.fn() },
     charges: { retrieve: jest.fn() },
     refunds: { list: jest.fn(async () => ({ data: [] })), create: jest.fn() },
-    checkout: { sessions: { create: jest.fn() } },
+    checkout: { sessions: { create: jest.fn(), list: jest.fn() } },
+    paymentLinks: { retrieve: jest.fn() },
     customerSessions: { create: jest.fn() },
   };
   return jest.fn(() => mockStripeInstance);
@@ -74,6 +75,7 @@ const {
   handlePaymentSucceeded,
   createRefund,
   findExistingRefund,
+  describeUnbookedPayment,
   refundIdempotencyKey,
 } = require('../../src/core/services/stripeHelpers');
 const redis = require('../../src/core/services/redisClient');
@@ -1400,5 +1402,83 @@ describe('findExistingRefund', () => {
     mockStripeInstance.refunds.list.mockRejectedValue(new Error('network down'));
 
     expect(await findExistingRefund('pi_1', () => true)).toBeNull();
+  });
+});
+
+describe('describeUnbookedPayment', () => {
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('names the line item and the payment link that sold it', async () => {
+    mockStripeInstance.checkout.sessions.list.mockResolvedValue({
+      data: [{
+        id: 'cs_1',
+        payment_link: 'plink_1',
+        line_items: { data: [{ description: '3 DAYS PRIVATE TOUR EXPERIENCE' }] },
+      }],
+    });
+    mockStripeInstance.paymentLinks.retrieve.mockResolvedValue({
+      id: 'plink_1',
+      url: 'https://buy.stripe.com/abc',
+      name: '3 Day Private Tour',
+    });
+
+    const result = await describeUnbookedPayment('pi_1');
+
+    expect(result).toEqual({
+      productName: '3 DAYS PRIVATE TOUR EXPERIENCE',
+      paymentLinkUrl: 'https://buy.stripe.com/abc',
+      paymentLinkName: '3 Day Private Tour',
+    });
+    expect(mockStripeInstance.checkout.sessions.list).toHaveBeenCalledWith({
+      payment_intent: 'pi_1',
+      limit: 1,
+      expand: ['data.line_items'],
+    });
+  });
+
+  it('joins several line items into one product label', async () => {
+    mockStripeInstance.checkout.sessions.list.mockResolvedValue({
+      data: [{
+        payment_link: null,
+        line_items: { data: [{ description: 'Cape Coast Tour' }, { description: 'Airport pickup' }] },
+      }],
+    });
+
+    const result = await describeUnbookedPayment('pi_2');
+
+    expect(result.productName).toBe('Cape Coast Tour, Airport pickup');
+    expect(result.paymentLinkUrl).toBeNull();
+    expect(mockStripeInstance.paymentLinks.retrieve).not.toHaveBeenCalled();
+  });
+
+  it('keeps the product name when the payment link lookup fails', async () => {
+    mockStripeInstance.checkout.sessions.list.mockResolvedValue({
+      data: [{ payment_link: 'plink_1', line_items: { data: [{ description: 'Accra City Tour' }] } }],
+    });
+    mockStripeInstance.paymentLinks.retrieve.mockRejectedValue(new Error('link deleted'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await describeUnbookedPayment('pi_3');
+
+    expect(result.productName).toBe('Accra City Tour');
+    expect(result.paymentLinkUrl).toBeNull();
+    console.warn.mockRestore();
+  });
+
+  it('returns null when no checkout session exists', async () => {
+    mockStripeInstance.checkout.sessions.list.mockResolvedValue({ data: [] });
+
+    expect(await describeUnbookedPayment('pi_4')).toBeNull();
+  });
+
+  it('never throws when Stripe is unavailable', async () => {
+    mockStripeInstance.checkout.sessions.list.mockRejectedValue(new Error('network down'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect(await describeUnbookedPayment('pi_5')).toBeNull();
+    expect(await describeUnbookedPayment(null)).toBeNull();
+    console.warn.mockRestore();
   });
 });

@@ -111,6 +111,32 @@ describe('channelEmbeds — sales', () => {
     expect(names).not.toContain('Issued by');
     expect(names).toContain('Amount Refunded');
   });
+
+  it('salesRefundIssued names the product and payment link when no booking exists', () => {
+    const rf = salesRefundIssued({
+      amount: 475,
+      currency: 'usd',
+      chargeId: 'ch_3Ukot6',
+      customerName: 'Basma Ghareeb',
+      customerEmail: 'basma76@hotmail.com',
+      productName: '3 DAYS PRIVATE TOUR EXPERIENCE',
+      paymentLink: 'https://buy.stripe.com/9B6eVcdG83nG5JNdaG0011M',
+      unmapped: true,
+    });
+    const byName = (name) => rf.opts.fields.find((f) => f.name === name)?.value;
+
+    expect(byName('Booking #')).toBe('—');
+    expect(byName('Customer')).toBe('Basma Ghareeb · basma76@hotmail.com');
+    expect(byName('Product')).toBe('3 DAYS PRIVATE TOUR EXPERIENCE');
+    expect(byName('Payment link')).toBe('https://buy.stripe.com/9B6eVcdG83nG5JNdaG0011M');
+    expect(byName('Note')).toContain('outside the booking flow');
+  });
+
+  it('salesRefundIssued keeps the note off a booking it could match', () => {
+    const rf = salesRefundIssued({ amount: 35, currency: 'usd', chargeId: 'ch_1', bookingNumber: 'BK-1', unmapped: true });
+
+    expect(rf.opts.fields.map((f) => f.name)).not.toContain('Note');
+  });
 });
 
 describe('channelEmbeds — verification', () => {
