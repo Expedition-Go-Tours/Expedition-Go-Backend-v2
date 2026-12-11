@@ -62,7 +62,11 @@ function buildVisitInfo(visitInfo) {
     social: Object.keys(social).length > 0 ? social : null,
     tripadvisor:
       visitInfo.tripadvisorRating != null
-        ? { rating: visitInfo.tripadvisorRating, reviews: visitInfo.tripadvisorReviewCount }
+        ? {
+          rating: visitInfo.tripadvisorRating,
+          reviews: visitInfo.tripadvisorReviewCount,
+          url: visitInfo.tripadvisorUrl || null,
+        }
         : null,
   };
 }

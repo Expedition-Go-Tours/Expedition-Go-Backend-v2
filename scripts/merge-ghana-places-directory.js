@@ -94,6 +94,7 @@ function toVisitInfo(record) {
 
     tripadvisorRating: cleanFloat(record.tripadvisorRating),
     tripadvisorReviewCount: cleanInt(record.tripadvisorReviewCount),
+    tripadvisorUrl: cleanString(record.tripadvisorUrl),
 
     curatedId: Array.isArray(record.curatedIds) ? cleanString(record.curatedIds[0]) : cleanString(record.curatedIds),
     directoryCheckedOn: cleanDate(record.checkedOn),
@@ -199,6 +200,7 @@ async function main() {
   const fields = [
     'phone', 'email', 'website', 'address', 'hours', 'background',
     'visitorNotes', 'accessNote', 'bookingNotes', 'tripadvisorRating',
+    'tripadvisorUrl',
     'facebook', 'instagram', 'tiktok', 'youtube', 'x', 'linkedin',
   ];
   console.log('[merge] field coverage:');

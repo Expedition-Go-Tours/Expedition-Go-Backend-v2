@@ -3437,9 +3437,11 @@ model AttractionVisitInfo {
   bookingNotes String?
 
   // Tripadvisor snapshot (the rating Attraction.avgRating came from the same
-  // source; the review count is only available here).
+  // source; the review count is only available here). The URL is the listing
+  // the storefront links to for the full review history.
   tripadvisorRating      Float?
   tripadvisorReviewCount Int?
+  tripadvisorUrl         String?
 
   // Provenance: which curated directory record this came from and when the
   // source last checked it.
