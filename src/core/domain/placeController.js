@@ -197,6 +197,17 @@ exports.detail = catchAsync(async (req, res) => {
       take: 12,
     });
 
+    // The hero is excluded from the gallery above, so its credit has to travel
+    // separately: most of the catalogue's heroes are CC BY / CC BY-SA, and an
+    // unattributed hero is a licence breach, not a cosmetic gap. Matched by URL
+    // because some heroes are library rows promoted later.
+    const heroMedia = place.heroImage
+      ? await prisma.placeMedia.findFirst({
+          where: { attractionId: place.id, url: place.heroImage },
+          select: { credit: true, license: true },
+        })
+      : null;
+
     return {
       place: {
         id: place.id,
@@ -211,6 +222,8 @@ exports.detail = catchAsync(async (req, res) => {
         latitude: place.latitude,
         longitude: place.longitude,
         heroImage: place.heroImage,
+        heroCredit: heroMedia ? heroMedia.credit : null,
+        heroLicense: heroMedia ? heroMedia.license : null,
         tourCount: place.tourCount,
         avgRating: place.avgRating,
         // The displayed star: our review mean once reviews exist, falling
