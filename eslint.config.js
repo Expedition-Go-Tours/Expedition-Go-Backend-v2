@@ -19,7 +19,10 @@ module.exports = [
     ],
   },
   {
-    files: ['**/*.js'],
+    // .cjs is the same dialect; without it a CommonJS script lints as
+    // no-undef on `process` and `console` because js.configs.recommended
+    // supplies no Node globals.
+    files: ['**/*.js', '**/*.cjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'commonjs',
