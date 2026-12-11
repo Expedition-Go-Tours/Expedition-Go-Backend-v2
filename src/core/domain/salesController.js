@@ -10,12 +10,10 @@ const {
   dateOnly,
   diffSnapshots,
   isManager,
-  isSafeHttpsUrl,
   isTerminalBookingStatus,
   money,
   netCommission,
   normalizeReference,
-  parseAmountUsd,
   repricedCommission,
   roundMoney,
   tourTypeFrom,
@@ -734,33 +732,6 @@ exports.setCommission = catchAsync(async (req, res) => {
     metadata: { source: 'expedition-sales' },
     brand: 'expedition',
   }).catch(() => {});
-
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
-});
-
-/** PATCH /internal/sales/sales/:id/link */
-exports.updateLink = catchAsync(async (req, res) => {
-  const person = actor(req);
-  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
-  if (!existing) throw new AppError('Sale not found', 404);
-  if (existing.agentUid !== person.uid && !isManager(person.roles)) {
-    throw new AppError('You do not have permission to edit that sale', 403);
-  }
-
-  const link = req.body?.paymentLink;
-  if (link !== null && link !== undefined && !isSafeHttpsUrl(link)) {
-    throw new AppError('The payment link must be a valid https URL', 400);
-  }
-
-  const sale = await prisma.sale.update({
-    where: { id: existing.id },
-    data: {
-      paymentLink: link ? String(link).trim() : null,
-      paymentLinkSource: link ? 'MANUAL' : null,
-      paymentLinkSentAt: link ? new Date() : null,
-    },
-    include: SALE_INCLUDE,
-  });
 
   res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
 });

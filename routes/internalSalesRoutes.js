@@ -35,7 +35,6 @@ router.post('/sales/:id/resync', salesController.resyncSale);
 router.post('/sales/:id/forfeit', salesController.forfeitSale);
 router.post('/sales/:id/waive-deduction', salesController.waiveDeduction);
 router.patch('/sales/:id/commission', salesController.setCommission);
-router.patch('/sales/:id/link', salesController.updateLink);
 
 router.get('/reports/summary', salesController.summary);
 
