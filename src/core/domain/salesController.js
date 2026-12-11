@@ -8,6 +8,7 @@ const {
   commissionDeduction,
   commissionState,
   dateOnly,
+  diffSnapshots,
   isManager,
   isSafeHttpsUrl,
   isTerminalBookingStatus,
@@ -15,6 +16,7 @@ const {
   netCommission,
   normalizeReference,
   parseAmountUsd,
+  repricedCommission,
   roundMoney,
   tourTypeFrom,
 } = require('../services/salesHelpers');
@@ -314,17 +316,16 @@ exports.createSale = catchAsync(async (req, res) => {
   }
 
   const bookingAmount = Number(booking.grossAmount);
-  let amount = bookingAmount;
-  if (body.amountUsd !== undefined && body.amountUsd !== null && body.amountUsd !== '') {
-    const parsed = parseAmountUsd(body.amountUsd);
-    if (parsed === null) throw new AppError('Enter a USD amount greater than 0', 400);
-    amount = parsed;
+  const amount = bookingAmount;
+  if (
+    (body.amountUsd !== undefined && body.amountUsd !== null && body.amountUsd !== '') ||
+    (typeof body.customerName === 'string' && body.customerName.trim())
+  ) {
+    console.warn('[sales] Ignored amount/customerName override on create (booking is authoritative)', {
+      bookingId: booking.id,
+      actor: person.uid,
+    });
   }
-
-  const overrideName =
-    typeof body.customerName === 'string' && body.customerName.trim()
-      ? body.customerName.trim().slice(0, 200)
-      : null;
 
   // The sales desk no longer sends links. The URL shown is the Stripe attempt
   // the customer actually used, taken from the booking.
@@ -354,7 +355,7 @@ exports.createSale = catchAsync(async (req, res) => {
         recordedByUid: person.uid,
         bookingNumber: booking.bookingNumber,
         bookingSource: booking.source,
-        customerName: overrideName || customerName(booking),
+        customerName: customerName(booking),
         tourTitle: (booking.tour && booking.tour.title) || 'Tour',
         tourType: tourTypeFrom(booking.tour && booking.tour.categorization, booking.optionTitle),
         bookingDate: new Date(`${bookingDate}T00:00:00.000Z`),
@@ -760,6 +761,231 @@ exports.updateLink = catchAsync(async (req, res) => {
     },
     include: SALE_INCLUDE,
   });
+
+  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+});
+
+function snapshotFromBooking(booking) {
+  const bookingDate = dateOnly(booking.createdAt);
+  const activityDate = dateOnly(booking.travelDate);
+  if (!bookingDate || !activityDate) {
+    throw new AppError('Booking dates are incomplete', 422);
+  }
+  const bookingAmount = Number(booking.grossAmount);
+  if (!Number.isFinite(bookingAmount) || bookingAmount <= 0) {
+    throw new AppError('Booking amount is invalid', 422);
+  }
+  const bookingLink = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
+  return {
+    bookingNumber: booking.bookingNumber,
+    bookingSource: booking.source,
+    customerName: customerName(booking),
+    tourTitle: (booking.tour && booking.tour.title) || 'Tour',
+    tourType: tourTypeFrom(booking.tour && booking.tour.categorization, booking.optionTitle),
+    bookingDate: new Date(`${bookingDate}T00:00:00.000Z`),
+    activityDate: new Date(`${activityDate}T00:00:00.000Z`),
+    amountUsd: bookingAmount.toFixed(2),
+    bookingAmountUsd: bookingAmount.toFixed(2),
+    bookingCurrency: booking.currency,
+    paymentLink: bookingLink?.url || null,
+    paymentLinkSource: bookingLink ? 'BOOKING_SYSTEM' : null,
+    // Keep a sent timestamp only when a link exists; refresh it on resync.
+    paymentLinkSentAt: bookingLink?.url ? new Date() : null,
+  };
+}
+
+function saleSnapshot(sale) {
+  return {
+    bookingNumber: sale.bookingNumber,
+    bookingSource: sale.bookingSource,
+    customerName: sale.customerName,
+    tourTitle: sale.tourTitle,
+    tourType: sale.tourType,
+    bookingDate: dateOnly(sale.bookingDate),
+    activityDate: dateOnly(sale.activityDate),
+    amountUsd: money(sale.amountUsd),
+    bookingAmountUsd: money(sale.bookingAmountUsd),
+    bookingCurrency: sale.bookingCurrency,
+    paymentLink: sale.paymentLink || null,
+    paymentLinkSource: sale.paymentLinkSource || null,
+    commissionRate: sale.commissionRate === null ? null : Number(sale.commissionRate),
+    commissionAmount: money(sale.commissionAmount),
+    commissionBaseUsd: money(sale.commissionBaseUsd),
+    commissionNeedsReview: Boolean(sale.commissionNeedsReview),
+    status: sale.status,
+  };
+}
+
+
+
+async function loadBookingForSale(sale) {
+  const booking = await prisma.booking.findFirst({
+    where: { id: sale.bookingId, isSimulated: false },
+    select: BOOKING_SELECT,
+  });
+  if (!booking) throw new AppError('The booking for this sale could not be found', 404);
+  if (booking.currency !== 'USD') {
+    throw new AppError('Only USD bookings can be recorded', 400);
+  }
+  return booking;
+}
+
+/** POST /internal/sales/sales/:id/resync */
+exports.resyncSale = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Only a manager can sync a sale', 403);
+
+  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new AppError('Sale not found', 404);
+  if (existing.status === 'VOIDED') throw new AppError('A voided sale cannot be synced', 409);
+
+  const booking = await loadBookingForSale(existing);
+  const snapshot = snapshotFromBooking(booking);
+  // Preserve the original sent timestamp when the link itself did not change.
+  if (snapshot.paymentLink === (existing.paymentLink || null)) {
+    snapshot.paymentLinkSentAt = existing.paymentLinkSentAt || null;
+  }
+  const newAmount = Number(snapshot.amountUsd);
+  const amountChanged = money(existing.amountUsd) !== snapshot.amountUsd;
+
+  if (amountChanged && Number(existing.commissionPaidUsd || 0) > 0) {
+    throw new AppError('Reverse the commission payout before syncing a paid sale amount', 409);
+  }
+
+  const commission = repricedCommission(existing, newAmount);
+  const after = {
+    ...snapshot,
+    commissionRate: commission.commissionRate,
+    commissionBaseUsd: commission.commissionBaseUsd,
+    commissionAmount: commission.commissionAmount,
+    commissionNeedsReview: commission.commissionNeedsReview,
+  };
+  const before = saleSnapshot(existing);
+  const changes = diffSnapshots(before, {
+    ...after,
+    bookingDate: dateOnly(after.bookingDate),
+    activityDate: dateOnly(after.activityDate),
+  });
+
+  if (req.body?.dryRun === true) {
+    const current = await prisma.sale.findUnique({ where: { id: existing.id }, include: SALE_INCLUDE });
+    return res.status(200).json({
+      status: 'success',
+      data: { sale: serializeSale(current), changes, hasChanges: Object.keys(changes).length > 0 },
+    });
+  }
+
+  const reason =
+    typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim().slice(0, 500)
+      : 'Synced from booking';
+
+  if (Object.keys(changes).length === 0) {
+    const fresh = await prisma.sale.findUnique({ where: { id: existing.id }, include: SALE_INCLUDE });
+    return res.status(200).json({ status: 'success', data: { sale: serializeSale(fresh), changes: {}, hasChanges: false } });
+  }
+
+  const sale = await prisma.sale.update({
+    where: { id: existing.id },
+    data: {
+      bookingNumber: snapshot.bookingNumber,
+      bookingSource: snapshot.bookingSource,
+      customerName: snapshot.customerName,
+      tourTitle: snapshot.tourTitle,
+      tourType: snapshot.tourType,
+      bookingDate: snapshot.bookingDate,
+      activityDate: snapshot.activityDate,
+      amountUsd: snapshot.amountUsd,
+      bookingAmountUsd: snapshot.bookingAmountUsd,
+      bookingCurrency: snapshot.bookingCurrency,
+      paymentLink: snapshot.paymentLink,
+      paymentLinkSource: snapshot.paymentLinkSource,
+      paymentLinkSentAt: snapshot.paymentLinkSentAt,
+      commissionRate: commission.commissionRate,
+      commissionBaseUsd: commission.commissionBaseUsd,
+      commissionAmount: commission.commissionAmount,
+      commissionNeedsReview: commission.commissionNeedsReview,
+    },
+    include: SALE_INCLUDE,
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'sale.resynced',
+    resource: 'Sale',
+    resourceId: sale.id,
+    oldValues: before,
+    newValues: { ...saleSnapshot(sale), reason },
+    metadata: { source: 'expedition-sales', changes },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale), changes, hasChanges: true } });
+});
+
+/** POST /internal/sales/sales/:id/restore */
+exports.restoreSale = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Only a manager can restore a sale', 403);
+
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw new AppError('Give a reason for restoring the sale', 400);
+
+  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new AppError('Sale not found', 404);
+  if (existing.status !== 'VOIDED') throw new AppError('Only a voided sale can be restored', 409);
+
+  const booking = await loadBookingForSale(existing);
+  if (isTerminalBookingStatus(booking.status)) {
+    throw new AppError(`This booking is ${booking.status.toLowerCase()} and cannot be restored`, 409);
+  }
+
+  const snapshot = snapshotFromBooking(booking);
+  if (snapshot.paymentLink === (existing.paymentLink || null)) {
+    snapshot.paymentLinkSentAt = existing.paymentLinkSentAt || null;
+  }
+  const commission = repricedCommission(existing, Number(snapshot.amountUsd));
+  const before = saleSnapshot(existing);
+
+  const sale = await prisma.sale.update({
+    where: { id: existing.id },
+    data: {
+      status: 'ACTIVE',
+      // Keep void history columns; they are only surfaced when status is VOIDED.
+      // Refresh the snapshot so the restored row is authoritative.
+      bookingNumber: snapshot.bookingNumber,
+      bookingSource: snapshot.bookingSource,
+      customerName: snapshot.customerName,
+      tourTitle: snapshot.tourTitle,
+      tourType: snapshot.tourType,
+      bookingDate: snapshot.bookingDate,
+      activityDate: snapshot.activityDate,
+      amountUsd: snapshot.amountUsd,
+      bookingAmountUsd: snapshot.bookingAmountUsd,
+      bookingCurrency: snapshot.bookingCurrency,
+      paymentLink: snapshot.paymentLink,
+      paymentLinkSource: snapshot.paymentLinkSource,
+      paymentLinkSentAt: snapshot.paymentLinkSentAt,
+      commissionRate: commission.commissionRate,
+      commissionBaseUsd: commission.commissionBaseUsd,
+      commissionAmount: commission.commissionAmount,
+      commissionNeedsReview: commission.commissionNeedsReview,
+    },
+    include: SALE_INCLUDE,
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'sale.restored',
+    resource: 'Sale',
+    resourceId: sale.id,
+    oldValues: before,
+    newValues: { ...saleSnapshot(sale), reason },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
 
   res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
 });

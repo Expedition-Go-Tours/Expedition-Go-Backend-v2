@@ -144,6 +144,46 @@ function roundMoney(value) {
   return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 }
 
+/** Field-level diff of two plain objects. */
+function diffSnapshots(before, after) {
+  const changes = {};
+  for (const key of Object.keys(after)) {
+    const a = before[key] ?? null;
+    const b = after[key] ?? null;
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      changes[key] = { before: a, after: b };
+    }
+  }
+  return changes;
+}
+
+/**
+ * Recompute commission from a new sale amount while preserving who set it.
+ * A manager-set commission is flagged for review when the amount changes.
+ */
+function repricedCommission(sale, newAmount) {
+  if (sale.commissionRate === null || sale.commissionRate === undefined) {
+    return {
+      commissionRate: null,
+      commissionBaseUsd: null,
+      commissionAmount: null,
+      commissionNeedsReview: Boolean(sale.commissionNeedsReview),
+    };
+  }
+  const rate = Number(sale.commissionRate);
+  const recomputed = roundMoney(newAmount * rate);
+  const managerSet =
+    sale.commissionSetByUid && sale.commissionSetByUid !== 'default';
+  const amountChanged = money(sale.amountUsd) !== roundMoney(newAmount).toFixed(2);
+  return {
+    commissionRate: rate,
+    commissionBaseUsd: roundMoney(newAmount).toFixed(2),
+    commissionAmount: recomputed.toFixed(2),
+    commissionNeedsReview:
+      Boolean(sale.commissionNeedsReview) || (managerSet && amountChanged),
+  };
+}
+
 module.exports = {
   isManager,
   normalizeReference,
@@ -157,4 +197,6 @@ module.exports = {
   netCommission,
   isTerminalBookingStatus,
   roundMoney,
+  diffSnapshots,
+  repricedCommission,
 };

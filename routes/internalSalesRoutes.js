@@ -30,6 +30,8 @@ router.get('/sales', salesController.listSales);
 router.post('/sales', salesController.createSale);
 router.get('/sales/:id', salesController.getSale);
 router.post('/sales/:id/void', salesController.voidSale);
+router.post('/sales/:id/restore', salesController.restoreSale);
+router.post('/sales/:id/resync', salesController.resyncSale);
 router.post('/sales/:id/forfeit', salesController.forfeitSale);
 router.post('/sales/:id/waive-deduction', salesController.waiveDeduction);
 router.patch('/sales/:id/commission', salesController.setCommission);
