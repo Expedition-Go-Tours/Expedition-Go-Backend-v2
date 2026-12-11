@@ -1,0 +1,274 @@
+{
+ "generatedAt": "2026-12-11",
+ "source": "Ghana-Five-Photo-Supplement (14 images, 6 places, Photo-Credits.csv)",
+ "places": [
+  {
+   "slug": "assin-manso-ancestral-slave-river-park",
+   "name": "Assin Manso Ancestral Slave River Park",
+   "region": "Central",
+   "existingMedia": 1,
+   "existingHero": true,
+   "existingHeroWidth": 1280,
+   "files": [
+    {
+     "file": "Central/Assin-Manso-Ancestral-Slave-River-Park/01-An-Adventurous-Trip.jpg",
+     "title": "An Adventurous Trip.jpg",
+     "creator": "Spendilove Incoom",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:An_Adventurous_Trip.jpg",
+     "licence": "CC BY 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/4.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 810,
+     "inputHeight": 1080,
+     "outputWidth": 2880,
+     "outputHeight": 3840,
+     "caption": "English: On the 3rd of February 2024, my friends and i visited the Assin Manso Ancestral Slave River also called Nnonkonsuo or Donkor Nsuo which was one of the slave markets for gathering indigenes during the trans-Atlantic slave trade. It is located in the Central Region of Ghana, forty (40) kilometers along the Cape Coast-Kumasi highway. It served as the final link in the slavery route from Northern Ghana."
+    }
+   ],
+   "heroFile": null,
+   "heroAction": "keep"
+  },
+  {
+   "slug": "centre-for-national-culture-accra",
+   "name": "Centre for National Culture, Accra",
+   "region": "Greater Accra",
+   "existingMedia": 1,
+   "existingHero": true,
+   "existingHeroWidth": 1920,
+   "files": [
+    {
+     "file": "Greater-Accra/Centre-for-National-Culture-Accra/01-Woven-baskets-and-bags-market-stall-Ghana.jpg",
+     "title": "Woven baskets and bags market stall Ghana.jpg",
+     "creator": "Uduak123",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Woven_baskets_and_bags_market_stall_Ghana.jpg",
+     "licence": "CC0 1.0",
+     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 864,
+     "inputHeight": 1152,
+     "outputWidth": 2880,
+     "outputHeight": 3840,
+     "caption": "English: Exterior and interior view of a market stall selling handwoven baskets, bags, and other woven goods. Accra Arts Centre (Centre for National Culture), Accra, Ghana"
+    },
+    {
+     "file": "Greater-Accra/Centre-for-National-Culture-Accra/02-National-Cultural-Center-of-Ghana-Korle-Klottey-IMG-20230201-162214.jpg",
+     "title": "National Cultural Center of Ghana, Korle-Klottey (IMG 20230201 162214).jpg",
+     "creator": "Matti Blume",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:National_Cultural_Center_of_Ghana,_Korle-Klottey_(IMG_20230201_162214).jpg",
+     "licence": "CC BY-SA 2.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 2451,
+     "inputHeight": 1634,
+     "outputWidth": 3840,
+     "outputHeight": 2560,
+     "caption": "English: Dance rehearsal of Folkloric Selamta at National Cultural Center of Ghana"
+    },
+    {
+     "file": "Greater-Accra/Centre-for-National-Culture-Accra/03-Wooden-drummer-and-horn-player-sculptures-Ghana.jpg",
+     "title": "Wooden drummer and horn player sculptures Ghana.jpg",
+     "creator": "Uduak123",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Wooden_drummer_and_horn_player_sculptures_Ghana.jpg",
+     "licence": "CC0 1.0",
+     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 1920,
+     "inputHeight": 2946,
+     "outputWidth": 2503,
+     "outputHeight": 3840,
+     "caption": "English: Close-up of hand-carved wooden sculptures in a Ghanaian craft shop. Two larger standing figures of men playing curved horns Location matched by the photographer’s Accra Arts Centre series, including the adjacent mask and sculpture display."
+    },
+    {
+     "file": "Greater-Accra/Centre-for-National-Culture-Accra/04-Wooden-masks-and-sculptures-Ghana-craft-shop.jpg",
+     "title": "Wooden masks and sculptures Ghana craft shop.jpg",
+     "creator": "Uduak123",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Wooden_masks_and_sculptures_Ghana_craft_shop.jpg",
+     "licence": "CC0 1.0",
+     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 1920,
+     "inputHeight": 2968,
+     "outputWidth": 2484,
+     "outputHeight": 3840,
+     "caption": "English: Interior of a traditional crafts shop or market stall displaying a large collection of hand-carved wooden African masks, decorative shields, and sculptures."
+    }
+   ],
+   "heroFile": "Greater-Accra/Centre-for-National-Culture-Accra/02-National-Cultural-Center-of-Ghana-Korle-Klottey-IMG-20230201-162214.jpg",
+   "heroAction": "upgrade"
+  },
+  {
+   "slug": "daboya-weaving-and-dyeing",
+   "name": "Daboya Weaving and Dyeing",
+   "region": "Savannah",
+   "existingMedia": 0,
+   "existingHero": false,
+   "existingHeroWidth": 0,
+   "files": [
+    {
+     "file": "Savannah/Daboya-Weaving-and-Dyeing/01-Traditional-loom-at-Daboya.jpg",
+     "title": "Traditional loom at Daboya",
+     "creator": "Benjamin Kwablah Asinyo, Ebenezer Kofi Howard and Raphael Kanyire Seidu",
+     "sourcePage": "https://theartsjournal.org/index.php/site/article/view/2069",
+     "licence": "CC BY 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening. Extracted from a published field photograph.",
+     "inputWidth": 259,
+     "inputHeight": 215,
+     "outputWidth": 3840,
+     "outputHeight": 3188,
+     "caption": "Weaving Traditions of Daboya and Yendi Communities in Northern Ghana. Field research at Daboya, 2019. Plate 7a."
+    },
+    {
+     "file": "Savannah/Daboya-Weaving-and-Dyeing/02-Modernised-loom-at-Daboya.jpg",
+     "title": "Modernised loom at Daboya",
+     "creator": "Benjamin Kwablah Asinyo, Ebenezer Kofi Howard and Raphael Kanyire Seidu",
+     "sourcePage": "https://theartsjournal.org/index.php/site/article/view/2069",
+     "licence": "CC BY 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening. Extracted from a published field photograph.",
+     "inputWidth": 248,
+     "inputHeight": 215,
+     "outputWidth": 3840,
+     "outputHeight": 3329,
+     "caption": "Weaving Traditions of Daboya and Yendi Communities in Northern Ghana. Field research at Daboya, 2019. Plate 7b."
+    },
+    {
+     "file": "Savannah/Daboya-Weaving-and-Dyeing/03-Cotton-yarns-before-dyeing.jpg",
+     "title": "Cotton yarns before dyeing",
+     "creator": "Issahaku Boyong Gbene, Ebenezer Kofi Howard and Abdul Fatahi Ibrahim",
+     "sourcePage": "https://journal.itfpgh.com/ftr/article/view/182",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening. Extracted from a published field photograph.",
+     "inputWidth": 336,
+     "inputHeight": 340,
+     "outputWidth": 3795,
+     "outputHeight": 3840,
+     "caption": "Influence of Modernisation on the Smock Value Chain in Ghana. Figure 5a, original field photograph from Daboya, 2025."
+    },
+    {
+     "file": "Savannah/Daboya-Weaving-and-Dyeing/04-Dyeing-yarn-in-the-indigo-pit.jpg",
+     "title": "Dyeing yarn in the indigo pit",
+     "creator": "Issahaku Boyong Gbene, Ebenezer Kofi Howard and Abdul Fatahi Ibrahim",
+     "sourcePage": "https://journal.itfpgh.com/ftr/article/view/182",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening. Extracted from a published field photograph.",
+     "inputWidth": 372,
+     "inputHeight": 344,
+     "outputWidth": 3840,
+     "outputHeight": 3551,
+     "caption": "Influence of Modernisation on the Smock Value Chain in Ghana. Figure 5b, original field photograph from Daboya, 2025."
+    },
+    {
+     "file": "Savannah/Daboya-Weaving-and-Dyeing/05-Dyed-indigo-yarn-drying-outside.jpg",
+     "title": "Dyed indigo yarn drying outside",
+     "creator": "Issahaku Boyong Gbene, Ebenezer Kofi Howard and Abdul Fatahi Ibrahim",
+     "sourcePage": "https://journal.itfpgh.com/ftr/article/view/182",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening. Extracted from a published field photograph.",
+     "inputWidth": 375,
+     "inputHeight": 344,
+     "outputWidth": 3840,
+     "outputHeight": 3523,
+     "caption": "Influence of Modernisation on the Smock Value Chain in Ghana. Figure 5c, original field photograph from Daboya, 2025."
+    }
+   ],
+   "heroFile": "Savannah/Daboya-Weaving-and-Dyeing/05-Dyed-indigo-yarn-drying-outside.jpg",
+   "heroAction": "set"
+  },
+  {
+   "slug": "salaga-slave-market",
+   "name": "Salaga Slave Market",
+   "region": "Savannah",
+   "existingMedia": 1,
+   "existingHero": true,
+   "existingHeroWidth": 1280,
+   "files": [
+    {
+     "file": "Savannah/Salaga-Slave-Market/01-Banner-on-Slave-Tree---panoramio.jpg",
+     "title": "Banner on Slave Tree - panoramio.jpg",
+     "creator": "Gonzo Gooner",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Banner_on_Slave_Tree_-_panoramio.jpg",
+     "licence": "CC BY 3.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by/3.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 2592,
+     "inputHeight": 1944,
+     "outputWidth": 3840,
+     "outputHeight": 2880,
+     "caption": "Banner on Slave Tree"
+    }
+   ],
+   "heroFile": "Savannah/Salaga-Slave-Market/01-Banner-on-Slave-Tree---panoramio.jpg",
+   "heroAction": "upgrade"
+  },
+  {
+   "slug": "the-magnolia-tamale",
+   "name": "The Magnolia Tamale",
+   "region": "Northern",
+   "existingMedia": 1,
+   "existingHero": true,
+   "existingHeroWidth": 711,
+   "files": [
+    {
+     "file": "Northern/The-Magnolia-Tamale/01-Night-View-of-the-Magnolia-Park-in-Northern-Ghana-precisely-Tamale-01.jpg",
+     "title": "Night View of the Magnolia Park in Northern Ghana precisely Tamale 01.png",
+     "creator": "Sir Amugi",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Night_View_of_the_Magnolia_Park_in_Northern_Ghana_precisely_Tamale_01.png",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 612,
+     "inputHeight": 368,
+     "outputWidth": 3840,
+     "outputHeight": 2309,
+     "caption": "English: Night View of the Magnolia Park in Northern Ghana precisely Tamale"
+    },
+    {
+     "file": "Northern/The-Magnolia-Tamale/02-Night-View-of-the-Magnolia-Park-in-Northern-Ghana-precisely-Tamale-02.jpg",
+     "title": "Night View of the Magnolia Park in Northern Ghana precisely Tamale 02.png",
+     "creator": "Sir Amugi",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Night_View_of_the_Magnolia_Park_in_Northern_Ghana_precisely_Tamale_02.png",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 599,
+     "inputHeight": 579,
+     "outputWidth": 3840,
+     "outputHeight": 3712,
+     "caption": "English: Night View of the Magnolia Park in Northern Ghana precisely Tamale"
+    }
+   ],
+   "heroFile": null,
+   "heroAction": "keep"
+  },
+  {
+   "slug": "watch-and-dine-cinema",
+   "name": "Watch and Dine Cinema",
+   "region": "Ashanti",
+   "existingMedia": 1,
+   "existingHero": true,
+   "existingHeroWidth": 3120,
+   "files": [
+    {
+     "file": "Ashanti/Watch-and-Dine-Cinema/01-Watch-and-Dine.jpg",
+     "title": "Watch and Dine.jpg",
+     "creator": "Xibitgh",
+     "sourcePage": "https://commons.wikimedia.org/wiki/File:Watch_and_Dine.jpg",
+     "licence": "CC BY-SA 4.0",
+     "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0/deed.en",
+     "modifications": "Resized to 3840 px on longest edge with mild sharpening.",
+     "inputWidth": 3120,
+     "inputHeight": 4160,
+     "outputWidth": 2880,
+     "outputHeight": 3840,
+     "caption": "English: A picture of Watch and Dine Cinema entrance"
+    }
+   ],
+   "heroFile": null,
+   "heroAction": "keep"
+  }
+ ]
+}

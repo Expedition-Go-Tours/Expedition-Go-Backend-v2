@@ -53,6 +53,21 @@ const KNOWN_LICENCES = new Set([
   'CC0 1.0',
 ]);
 
+
+/**
+ * Who to credit the file to. "Wikimedia Commons" is only correct when the file
+ * really came from there — the supplement also cites journal articles, and
+ * crediting those to Commons would be a false attribution.
+ */
+function sourceLabel(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return host === 'commons.wikimedia.org' ? 'Wikimedia Commons' : host;
+  } catch {
+    return 'source';
+  }
+}
+
 async function uploadOne(localPath, publicId) {
   for (let attempt = 1; attempt <= 4; attempt += 1) {
     try {
@@ -83,8 +98,11 @@ function validate(payload) {
       if (seenFiles.has(file.file)) problems.push(`${label}: listed twice`);
       seenFiles.add(file.file);
       if (!file.creator) problems.push(`${label}: no creator to attribute`);
-      if (!file.sourcePage || !/^https:\/\/commons\.wikimedia\.org\//.test(file.sourcePage)) {
-        problems.push(`${label}: source page is not a Wikimedia Commons URL`);
+      // Wikimedia Commons for the batches, but a supplement can legitimately
+      // cite a journal article (CC BY figures). What matters is that a source
+      // exists and the licence is named.
+      if (!file.sourcePage || !/^https:\/\//.test(file.sourcePage)) {
+        problems.push(`${label}: no https source page to cite`);
       }
       if (!KNOWN_LICENCES.has(file.licence)) problems.push(`${label}: unrecognised licence "${file.licence}"`);
       if (!fs.existsSync(path.join(PHOTOS, file.file))) problems.push(`${label}: file missing on disk`);
@@ -148,7 +166,7 @@ async function main() {
         file,
         publicId,
         shortId: publicId.slice(FOLDER.length + 1),
-        kind: place.heroFile === file.file && !row.heroImage ? 'hero' : 'library',
+        kind: place.heroFile === file.file ? 'hero' : 'library',
       });
       taken.add(publicId);
       added += 1;
@@ -157,7 +175,6 @@ async function main() {
   }
 
   const heroCount = plan.filter((p) => p.kind === 'hero').length;
-  const toFill = places.filter((p) => !bySlug.get(p.slug).heroImage).length;
   const bytes = plan.reduce((n, p) => {
     try {
       return n + fs.statSync(path.join(PHOTOS, p.file.file)).size;
@@ -171,11 +188,12 @@ async function main() {
   log(`places              : ${places.length}  (${places.filter((p) => bySlug.get(p.slug)._count.media === 0).length} currently empty)`);
   log(`files to import     : ${plan.length}`);
   log('resume safety      : a publicId already in the table is skipped, never overwritten');
-  log(`heroes to set       : ${heroCount} of ${toFill} places without one`);
+  const upgrades = plan.filter((p) => p.kind === 'hero' && bySlug.get(p.place.slug).heroImage).length;
+  log(`heroes to set       : ${heroCount - upgrades} new, ${upgrades} replacing a lower-resolution hero`);
   log(`largest source width: ${biggestInput} px  (below 1600 renders soft at hero size)`);
   log(`bundle size         : ${(bytes / 1e6).toFixed(1)} MB`);
   log(`target              : ${PHOTOS}`);
-  log(`credit sample       : ${plan[0].file.creator} / Wikimedia Commons — ${plan[0].file.licence}`);
+  log(`credit sample       : ${plan[0].file.creator} / ${sourceLabel(plan[0].file.sourcePage)} — ${plan[0].file.licence}`);
 
   if (!APPLY) {
     log('');
@@ -213,7 +231,7 @@ async function main() {
           url: result.secure_url,
           sourceFile: item.file.file,
           kind: item.kind,
-          credit: `${item.file.creator} / Wikimedia Commons`,
+          credit: `${item.file.creator} / ${sourceLabel(item.file.sourcePage)}`,
           license: item.file.licence,
           rightsStatus: 'cc-attribution-required',
           bytes: result.bytes || null,
@@ -253,6 +271,12 @@ async function main() {
     await prisma.attraction.update({
       where: { id: attractionId },
       data: { heroImage: url, heroImageSource: 'manual' },
+    });
+    // The gallery query only reads kind 'library', so the hero this one just
+    // displaced would otherwise disappear from the page entirely.
+    await prisma.placeMedia.updateMany({
+      where: { attractionId, kind: 'hero', url: { not: url } },
+      data: { kind: 'library' },
     });
   }
 
