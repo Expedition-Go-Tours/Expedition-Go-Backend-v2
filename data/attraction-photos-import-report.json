@@ -1,0 +1,17 @@
+{
+ "summary": {
+  "mode": "applied",
+  "placesTouched": 66,
+  "uploaded": 327,
+  "skipped": 0,
+  "failed": 0,
+  "heroesSet": 20,
+  "cataloguePlaces": 231,
+  "placesWithNoImage": 44,
+  "placesWithOneImage": 30,
+  "placesWithFivePlus": 43,
+  "placesWithHero": 187,
+  "mediaRows": 644
+ },
+ "failures": []
+}
