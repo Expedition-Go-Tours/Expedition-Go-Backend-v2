@@ -45,6 +45,9 @@ const TYPE_PERMISSION = {
   BOOKING_CREATED: ['bookings.view', 'dashboard.*'],
   BOOKING_CONFIRMED: ['bookings.view', 'dashboard.*'],
   BOOKING_MODIFIED: ['bookings.view', 'dashboard.*'],
+  // Cancellations are read by whoever answers the phone about them, which is
+  // support — the same permission pair that already gates the booking bells.
+  BOOKING_CANCELLED: ['bookings.view', 'dashboard.*'],
   REFUND_CLAIM: ['payouts.view', 'payouts.approve'],
 };
 
@@ -70,6 +73,7 @@ const ADMIN_NOTIFICATION_TYPES = [
   'BOOKING_CREATED',
   'BOOKING_CONFIRMED',
   'BOOKING_MODIFIED',
+  'BOOKING_CANCELLED',
   'DOCUMENT_EXPIRING',
   'DOCUMENT_EXPIRED',
   'REFUND_REQUEST',

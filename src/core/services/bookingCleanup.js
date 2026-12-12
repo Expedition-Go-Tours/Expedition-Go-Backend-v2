@@ -29,6 +29,7 @@ const { getStripe, handlePaymentSucceeded, createRefund } = require('./stripeHel
 const { refundBookingPayment } = require('./payments');
 const { enqueueNotification, enqueueEvent, enqueueEmail } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
+const { notifyBookingCancelled } = require('./bookingCancelledNotice');
 const { logActivity } = require('./auditLogger');
 
 const DEFAULT_GRACE_MINUTES = 30;
@@ -70,6 +71,15 @@ async function expireBooking(booking, reason) {
     message: `Your booking for "${booking.tour?.title || 'the tour'}" was cancelled because payment was not completed. You can rebook anytime.`,
     data: { bookingId: booking.id },
   }).catch((err) => console.error('[BookingCleanup] notification failed:', err?.message));
+
+  // The supplier's calendar loses this reservation and their team was never
+  // told — the email goes to the business address, the bell is what they read.
+  notifyBookingCancelled(booking, {
+    origin: 'SYSTEM',
+    code: 'PAYMENT_NOT_COMPLETED',
+    refundStatus: 'NOT_APPLICABLE',
+    refundAmount: 0,
+  }).catch(() => {});
 
   // Same cancellation emails as every other platform cancel: no money moved, so
   // both sides get the "payment not collected" wording — never a late notice.
@@ -125,7 +135,9 @@ async function cancelStalePendingBookings() {
       paymentTiming: { not: 'later' },
       createdAt: { lt: cutoff },
     },
-    include: { tour: { select: { title: true } } },
+    // supplierId travels with the row so the cancellation notice can address
+    // the supplier's team without a second lookup per expired booking.
+    include: { tour: { select: { title: true, supplierId: true } } },
     orderBy: { createdAt: 'asc' },
     take: SWEEP_LIMIT,
   });

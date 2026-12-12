@@ -31,6 +31,7 @@ const { detachBookingFromActiveRequests } = require('./financeHelpers');
 const { detachBookingFromInvoices } = require('./invoiceService');
 const { enqueueEmail, enqueueNotification, enqueueEvent } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
+const { notifyAdminBookingCancelled } = require('./bookingCancelledNotice');
 const { logActivity } = require('./auditLogger');
 const {
   CATEGORIES,
@@ -375,6 +376,17 @@ async function cancelBySupplier({ booking, payload, supplierId, req, skipValidat
       data: { bookingId: booking.id, fee },
     }).catch((err) => console.error('[Cancellation] fee notification failed:', err.message));
   }
+
+  // Ops bell. The supplier is the actor here, so their own bell is noise — but
+  // the platform still has to know a supplier ended a reservation, and whether
+  // the customer was refunded, without reading the audit log.
+  notifyAdminBookingCancelled(booking, {
+    origin: isCustomerRequested ? 'CUSTOMER' : 'SUPPLIER',
+    code: input.cancellationCode,
+    reason: cancellationReasonLabel,
+    refundStatus: refundState,
+    refundAmount: refund.amount || 0,
+  }).catch((err) => console.error('[Cancellation] admin notice failed:', err.message));
 
   logActivity({
     userId: supplierId,

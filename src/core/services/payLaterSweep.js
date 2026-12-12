@@ -35,6 +35,7 @@
 const { getStripe, handlePaymentSucceeded } = require('./stripeHelpers');
 const { enqueueNotification, enqueueEvent, enqueueEmail } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
+const { notifyAdminBookingCancelled } = require('./bookingCancelledNotice');
 const { notifyDiscord } = require('./discordNotifier');
 const { logActivity } = require('./auditLogger');
 const { chargeWindowEnd } = require('./payLaterCharge');
@@ -477,6 +478,16 @@ async function finalizeBooking(booking, reason) {
     title: 'Booking Cancelled',
     message: `A reserve-now-pay-later booking for "${booking.tour?.title || 'the tour'}" was cancelled (payment not collected).`,
     data: { bookingId: booking.id },
+  }).catch(() => {});
+
+  // Ops bell. The Discord post above is a fire-hose; the bell is the durable
+  // record that survives the channel's message window.
+  notifyAdminBookingCancelled(booking, {
+    origin: 'SYSTEM',
+    code: 'PAYMENT_NOT_COLLECTED',
+    reason: reason || null,
+    refundStatus: 'NOT_APPLICABLE',
+    refundAmount: 0,
   }).catch(() => {});
 
   enqueueEvent({

@@ -33,6 +33,7 @@ function getStripe() {
 const prisma = require('./prismaClient');
 const { enqueueEmail, enqueueEvent, enqueueNotification } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
+const { notifyBookingCancelled } = require('./bookingCancelledNotice');
 const { sendWebSocketNotification } = require('./notificationService');
 const getConfig = require('./getConfig');
 const { normalizeCommissionRate, DEFAULT_SURCHARGE_RATE } = require('./commission');
@@ -1545,6 +1546,16 @@ async function processStripeWebhook(event) {
   // to the customer. Best-effort: failures are logged so an operator can
   // follow up, but they never affect the already-committed booking state.
   for (const booking of oversoldBookings) {
+    // The customer is refunded and the supplier's seat silently stops being
+    // sold — neither of them hears why. Both notices go out before the refund
+    // resolves so the cancellation is recorded even if Stripe is slow.
+    notifyBookingCancelled(booking, {
+      origin: 'SYSTEM',
+      reason: 'the offer sold out before the payment settled',
+      refundStatus: 'PENDING',
+      refundAmount: Number(booking.grossAmount) || 0,
+    }).catch(() => {});
+
     createRefund(booking.stripePaymentIntentId)
       .then((refund) => {
         console.log(` Refunded oversold booking ${booking.id}: ${refund.id}`);
@@ -1584,6 +1595,13 @@ async function processStripeWebhook(event) {
       resourceId: booking.id,
       properties: { tourId: booking.tourId, reason: 'checkout session expired', source: 'stripe' },
     }).catch(() => {});
+
+    notifyBookingCancelled(booking, {
+      origin: 'SYSTEM',
+      reason: 'the checkout session expired before payment completed',
+      refundStatus: 'NOT_APPLICABLE',
+      refundAmount: 0,
+    }).catch(() => {});
   }
 
   // ── Failed payments: notify the customer once, after commit ───────────
@@ -1606,6 +1624,20 @@ async function processStripeWebhook(event) {
 
     enqueueEmail({ type: 'payment-unsuccessful', bookingId: booking.id })
       .catch((err) => console.error('[Email] payment-unsuccessful failed:', err.message));
+
+    // A declined card cancels the pay-now booking inside the transaction and
+    // used to tell nobody on the supplier side: the guest vanished from their
+    // calendar, the customer got an email, and only #sales heard about it.
+    // Guarded on the committed status so a transient decline that left the
+    // booking alive is never announced as a cancellation.
+    if (booking.status === 'CANCELLED') {
+      notifyBookingCancelled(booking, {
+        origin: 'SYSTEM',
+        reason: 'the card payment was declined',
+        refundStatus: 'NOT_APPLICABLE',
+        refundAmount: 0,
+      }).catch(() => {});
+    }
   }
 
   // ── External refunds reconciled via webhook ───────────────────────────

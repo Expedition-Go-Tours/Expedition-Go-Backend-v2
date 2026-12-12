@@ -26,6 +26,10 @@ const DISCORD_MAP = {
   // decisions land in #incidents so ops sees them without opening the admin.
   SUPPLIER_CANCELLATION_REQUEST: { channel: 'incidents', color: 0xffa500 },
   SUPPLIER_CANCELLATION_DECIDED:  { channel: 'incidents', color: 0x00c853 },
+  // BOOKING_CANCELLED is deliberately absent. The customer-cancel and pay-later
+  // paths already post a richer cancellation embed to #sales/#incidents, so a
+  // generic mirror would double-post every cancellation; the bell is the
+  // durable record and the channel keeps its human-readable card.
   // Places + restaurant moderation mirrors (previously bell-only).
   PLACE_REVIEW_NEEDS_MODERATION:      { channel: 'sales', color: 0xffa500 },
   PLACE_REVIEW_REPORTED:              { channel: 'incidents', color: 0xffa500 },

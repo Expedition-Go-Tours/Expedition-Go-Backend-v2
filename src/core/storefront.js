@@ -22,6 +22,7 @@ const { acquireHold, releaseHold, HOLD_MINUTES } = require('./services/checkoutH
 const { findConflictingBooking, resolveCheckoutConflict } = require('./services/bookingConflict');
 const { validateEmailDomain } = require('./services/bookingEmail');
 const { notifyAdmin } = require('./services/adminNotificationService');
+const { notifyAdminBookingCancelled } = require('./services/bookingCancelledNotice');
 const getConfig = require('./services/getConfig');
 const { haversineKm, resolveCityCentroid } = require('./services/locationGeo');
 const { placeTourIds } = require('./services/placeListing');
@@ -3341,6 +3342,16 @@ controller.cancelBooking = catchAsync(async (req, res, next) => {
     message: `Booking ${booking.bookingNumber} was cancelled by the customer. Reason: ${reason || 'Not specified'}${note ? '. Note: ' + note : ''}`,
     data: { bookingId: booking.id, source: BRAND.eventNamespace },
   }).catch((err) => console.error('[Expedition] Supplier cancellation notification failed:', err.message));
+
+  // Ops bell — same reason a modification is recorded: support answers for the
+  // money afterwards, and the booking is gone from every operational list.
+  notifyAdminBookingCancelled(booking, {
+    origin: 'CUSTOMER',
+    code: 'CUSTOMER_REQUESTED_CANCEL',
+    reason: reason || null,
+    refundStatus: cancellationContext.refundStatus,
+    refundAmount: cancellationContext.refundAmount,
+  }).catch((err) => console.error('[Expedition] Admin cancellation notification failed:', err.message));
 
   // Supplier email — the outcome helper picks the right template from policy,
   // clock and refund state (never from refund success).

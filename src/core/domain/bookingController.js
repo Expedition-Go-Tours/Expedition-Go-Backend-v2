@@ -26,6 +26,7 @@ const { scopeBooking, scopeBookings, can } = require('../services/supplierFieldA
 const { evaluateBookingAvailability, resolveSlotCutoffHours, cutoffLabel, getTourTimezone, zonedDateKey, zonedTimeToUtc, toDateKey, travelerCount, parseBlob, cutoffAnchorUtc } = require('../services/availabilityCore');
 const { syncOfferSeats } = require('../services/offerSeats');
 const { enqueueNotification, enqueueEmail, enqueueEvent } = require('../services/queue');
+const { notifyAdminBookingCancelled } = require('../services/bookingCancelledNotice');
 const { resolvePickupSelection, pickupStatus, isPickupIncomplete } = require('../services/geoUtils');
 const { pickupChange } = require('../services/pickupChange');
 const getConfig = require('../services/getConfig');
@@ -1128,6 +1129,14 @@ exports.cancelBooking = catchAsync(async (req, res, next) => {
     message: `Booking for "${booking.tour.title}" has been cancelled`,
     data: { bookingId: booking.id }
   }).catch((err) => console.error('[Notification] enqueueNotification failed:', err.message));
+
+  notifyAdminBookingCancelled(booking, {
+    origin: 'CUSTOMER',
+    code: 'CUSTOMER_REQUESTED_CANCEL',
+    reason: reason || null,
+    refundStatus: needsRefund ? (refundSucceeded ? 'SUCCEEDED' : 'FAILED') : 'NOT_APPLICABLE',
+    refundAmount: needsRefund ? cancellationCheck.refundAmount : 0,
+  }).catch((err) => console.error('[Notification] admin cancellation notice failed:', err.message));
 
   // Log activity (fire-and-forget)
   logActivity({

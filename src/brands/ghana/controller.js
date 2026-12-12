@@ -30,6 +30,7 @@ const { findConflictingBooking, resolveCheckoutConflict } = require('../../core/
 const { validateEmailDomain } = require('../../core/services/bookingEmail');
 const { guestCheckoutEnabled, issueGuestAccess, bindGuestAccessToBooking, ownsGuest } = require('../../core/services/guestAccess');
 const { notifyAdmin } = require('../../core/services/adminNotificationService');
+const { notifyAdminBookingCancelled } = require('../../core/services/bookingCancelledNotice');
 const getConfig = require('../../core/services/getConfig');
 const { detachBookingFromActiveRequests } = require('../../core/services/financeHelpers');
 const { detachBookingFromInvoices } = require('../../core/services/invoiceService');
@@ -2080,6 +2081,16 @@ const cancelBooking = catchAsync(async (req, res, next) => {
     message: `Booking ${booking.bookingNumber} was cancelled by the customer. Reason: ${reason || 'Not specified'}${note ? '. Note: ' + note : ''}`,
     data: { bookingId: booking.id, source: 'ghana' },
   }).catch((err) => console.error('[Travio Ghana] Supplier cancellation notification failed:', err.message));
+
+  // Ops bell — support answers for the money afterwards, and a cancelled
+  // reservation otherwise leaves no trace in the admin feed.
+  notifyAdminBookingCancelled(booking, {
+    origin: 'CUSTOMER',
+    code: 'CUSTOMER_REQUESTED_CANCEL',
+    reason: reason || null,
+    refundStatus: cancellationContext.refundStatus,
+    refundAmount: cancellationContext.refundAmount,
+  }).catch((err) => console.error('[Travio Ghana] Admin cancellation notification failed:', err.message));
 
   // Supplier email — the outcome helper picks the right template from policy,
   // clock and refund state (never from refund success).

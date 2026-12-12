@@ -281,6 +281,10 @@ const NOTIFICATION_TYPES_BY_CATEGORY = {
   ],
   messages: ['NEW_MESSAGE'],
   cancellations: [
+    // A booking cancellation belongs to `bookings` as well (delivery picks the
+    // first category, which stays `bookings`), but a role that ticks only
+    // "Cancellations" must still receive it — see notificationCategoriesForType.
+    'BOOKING_CANCELLED',
     'CANCELLATION_RATE_ALERT', 'CANCELLATION_CHOICE_REQUIRED',
     'CANCELLATION_REQUEST_APPROVED', 'CANCELLATION_REQUEST_REJECTED',
   ],
@@ -297,6 +301,22 @@ function notificationCategoryForType(type) {
     if (types.includes(type)) return category;
   }
   return 'system';
+}
+
+/**
+ * Every category a type belongs to.
+ *
+ * Most types sit in exactly one, but a few belong to two on purpose: a booking
+ * cancellation is both a booking event and a cancellation. Inbox filtering
+ * wants the single value above, while team delivery has to accept any of them —
+ * otherwise a role that ticks only "Cancellations" receives no cancellations,
+ * which is exactly what the label promises.
+ */
+function notificationCategoriesForType(type) {
+  const categories = Object.entries(NOTIFICATION_TYPES_BY_CATEGORY)
+    .filter(([, types]) => types.includes(type))
+    .map(([category]) => category);
+  return categories.length > 0 ? categories : [notificationCategoryForType(type)];
 }
 
 function notificationTypesForCategories(categories) {
@@ -323,6 +343,7 @@ module.exports = {
   normalizePermissions,
   normalizeNotificationCategories,
   notificationCategoryForType,
+  notificationCategoriesForType,
   notificationTypesForCategories,
   hasPermissionInSet,
   canGrantPermissions,

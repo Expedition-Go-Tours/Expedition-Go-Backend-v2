@@ -23,6 +23,7 @@ const { syncOfferSeats } = require('./offerSeats');
 const { detachBookingFromActiveRequests } = require('./financeHelpers');
 const { detachBookingFromInvoices } = require('./invoiceService');
 const { enqueueEmail, enqueueNotification } = require('./queue');
+const { notifyAdminBookingCancelled } = require('./bookingCancelledNotice');
 const { logActivity } = require('./auditLogger');
 const emailUrls = require('../../../config/emailUrls');
 const { resolveEmailBrand, sendEmail } = require('./emailService');
@@ -256,6 +257,15 @@ async function decideCustomerCancellation({ booking, supplierId, approve, note =
 
   notifyCustomerApproved(booking);
   notifySupplierCancellationRecord(booking, supplierId);
+  // Ops bell: this cancellation is deliberately non-refundable, which is
+  // exactly the kind of decision support gets asked to re-explain later.
+  notifyAdminBookingCancelled(booking, {
+    origin: 'CUSTOMER',
+    code: 'CUSTOMER_REQUESTED_CANCEL',
+    reason: 'the customer asked to cancel on the activity day',
+    refundStatus: 'NOT_APPLICABLE',
+    refundAmount: 0,
+  }).catch(() => {});
   logActivity({
     userId: supplierId,
     action: 'booking.customer_cancellation_approved',

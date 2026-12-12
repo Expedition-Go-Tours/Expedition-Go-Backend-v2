@@ -352,6 +352,7 @@ enum AdminNotificationType {
   REFUND_NEEDS_ATTENTION
   REFUND_CLAIM
   BOOKING_MODIFIED
+  BOOKING_CANCELLED // A reservation ended — customer, supplier, admin or platform
   SUPPLIER_CANCELLATION_REQUEST // Supplier submitted a cancellation request awaiting approval
   SUPPLIER_CANCELLATION_DECIDED // Admin approved/rejected a supplier cancellation request
   RESTAURANT_VENUE_CLAIM_PENDING // Someone asked to manage a restaurant listing

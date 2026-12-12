@@ -270,6 +270,57 @@ describe('fanOutToTeamMembers — domain isolation', () => {
   });
 });
 
+describe('fanOutToTeamMembers — category routing', () => {
+  function teamOf(categories) {
+    prisma.supplierProfile.findFirst.mockResolvedValue({ id: 'sp-1' });
+    prisma.teamMember.findMany.mockResolvedValue([
+      { email: 'staff@example.com', notificationCategories: categories, customRoles: [] },
+    ]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'staff-1', email: 'staff@example.com' }]);
+    prisma.notification.create.mockResolvedValue({ id: 'n-staff', createdAt: new Date() });
+  }
+
+  it('delivers a booking cancellation to a role that only ticks "Cancellations"', async () => {
+    teamOf(['cancellations']);
+    await fanOutToTeamMembers({
+      userId: 'u-1', type: 'BOOKING_CANCELLED', title: 'T', message: 'M', data: {},
+    });
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('delivers a booking cancellation to a role that only ticks "Bookings"', async () => {
+    teamOf(['bookings']);
+    await fanOutToTeamMembers({
+      userId: 'u-1', type: 'BOOKING_CANCELLED', title: 'T', message: 'M', data: {},
+    });
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('withholds a payment failure from a role with no payments category', async () => {
+    teamOf(['bookings', 'cancellations']);
+    await fanOutToTeamMembers({
+      userId: 'u-1', type: 'BOOKING_PAYMENT_FAILED', title: 'T', message: 'M', data: {},
+    });
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+  });
+
+  it('delivers a payment failure to a role that includes payments', async () => {
+    teamOf(['bookings', 'payments']);
+    await fanOutToTeamMembers({
+      userId: 'u-1', type: 'BOOKING_PAYMENT_FAILED', title: 'T', message: 'M', data: {},
+    });
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an empty category list as "no filter"', async () => {
+    teamOf([]);
+    await fanOutToTeamMembers({
+      userId: 'u-1', type: 'BOOKING_PAYMENT_FAILED', title: 'T', message: 'M', data: {},
+    });
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('getUserNotifications', () => {
   it('returns notifications with pagination', async () => {
     const notifs = [{ id: 'n1', type: 'BOOKING_CONFIRMED', read: false, createdAt: new Date() }];

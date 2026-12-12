@@ -35,6 +35,17 @@ describe('adminNotificationController.buildPermissionWhere', () => {
     expect(types.has('BOOKING_MODIFIED')).toBe(true);
   });
 
+  it('shows BOOKING_CANCELLED to the support role that answers for it', () => {
+    // support_admin holds exactly bookings.view + dashboard.*
+    const types = visibleTypes(['bookings.view', 'dashboard.*']);
+    expect(types.has('BOOKING_CANCELLED')).toBe(true);
+  });
+
+  it('hides BOOKING_CANCELLED from admins without booking permissions', () => {
+    const types = visibleTypes(['users.view', 'reviews.view']);
+    expect(types.has('BOOKING_CANCELLED')).toBe(false);
+  });
+
   it('keeps ungated REFUND_REQUEST visible to every admin', () => {
     const types = visibleTypes([]);
     expect(types.has('REFUND_REQUEST')).toBe(true);

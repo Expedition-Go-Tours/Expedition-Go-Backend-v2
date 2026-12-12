@@ -14,7 +14,7 @@
 
 const prisma = require('./prismaClient');
 const { getIO } = require('./dataChangeEmitter');
-const { notificationCategoryForType } = require('../../../config/permissions');
+const { notificationCategoriesForType } = require('../../../config/permissions');
 const { sendEmail, resolveEmailBrand, buildReviewEmailData } = require('./emailService');
 const { categoryForType } = require('./notificationCategories');
 const { resolveRecipients } = require('./notificationRecipientService');
@@ -67,7 +67,10 @@ async function fanOutToTeamMembers({ userId, type, title, message, data, dedupeK
     });
     const userByEmail = new Map(users.map((user) => [user.email, user]));
 
-    const category = notificationCategoryForType(type);
+    // Delivery accepts any category the type belongs to. `BOOKING_CANCELLED`
+    // is both a booking and a cancellation, and a member whose role ticks only
+    // one of them has to receive it.
+    const deliveryCategories = notificationCategoriesForType(type);
     for (const member of members) {
       const user = userByEmail.get(member.email);
       if (!user) continue;
@@ -80,7 +83,7 @@ async function fanOutToTeamMembers({ userId, type, title, message, data, dedupeK
       const allowed = (member.notificationCategories || []).length
         ? member.notificationCategories
         : roleCategories;
-      if (allowed.length && !allowed.includes(category)) continue;
+      if (allowed.length && !deliveryCategories.some((c) => allowed.includes(c))) continue;
 
       try {
         const copy = await prisma.notification.create({

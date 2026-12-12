@@ -3,6 +3,7 @@ const {
   canGrantPermissions,
   permissionsForMember,
   notificationTypesForCategories,
+  notificationCategoriesForType,
   notificationCategoryForType,
   hasPermissionInSet,
 } = require('../../config/permissions');
@@ -48,5 +49,20 @@ describe('custom role permissions', () => {
     expect(notificationCategoryForType('NEW_MESSAGE')).toBe('messages');
     expect(notificationTypesForCategories(['bookings'])).toContain('BOOKING_CONFIRMED');
     expect(notificationTypesForCategories(['bookings'])).not.toContain('NEW_MESSAGE');
+  });
+
+  it('keeps a multi-category type visible under each of its categories', () => {
+    // Delivery accepts any category the type belongs to; inbox filtering keeps
+    // the single first match so a type never appears twice.
+    expect(notificationCategoriesForType('BOOKING_CANCELLED')).toEqual(
+      expect.arrayContaining(['bookings', 'cancellations']),
+    );
+    expect(notificationCategoryForType('BOOKING_CANCELLED')).toBe('bookings');
+    expect(notificationTypesForCategories(['cancellations'])).toContain('BOOKING_CANCELLED');
+  });
+
+  it('falls back to the single-category value for a type in no list', () => {
+    expect(notificationCategoriesForType('TEAM_INVITE_ACCEPTED')).toEqual(['team']);
+    expect(notificationCategoriesForType('SOMETHING_UNMAPPED')).toEqual(['system']);
   });
 });
