@@ -9,6 +9,7 @@
 const catchAsync = require('../services/catchAsync');
 const AppError = require('../services/appError');
 const { processStripeWebhook, verifyWebhookSignature, describeUnbookedPayment } = require('../services/stripeHelpers');
+const { describePaymentContext } = require('../services/paymentContext');
 const { enqueueWebhookRetry } = require('../services/queue');
 const { logActivity } = require('../services/auditLogger');
 const { notifyDiscord } = require('../services/discordNotifier');
@@ -66,6 +67,28 @@ function describeRejectedDelivery(req, signature) {
 /**
  * Handle Stripe webhooks
  */
+/**
+ * The tour, date and travellers behind a failed payment, or empty strings.
+ *
+ * A pay-now checkout holds a CheckoutDraft until Stripe confirms; the Booking
+ * row is only written when payment succeeds, so a decline has no booking
+ * number yet. The draft id travels in `metadata.bookingIds`. Never throws: the
+ * decline notice matters more than the description.
+ */
+async function safePaymentContext(paymentIntent) {
+  try {
+    const draftId = paymentIntent && paymentIntent.metadata && paymentIntent.metadata.bookingIds
+      ? String(paymentIntent.metadata.bookingIds).split(',')[0].trim() || null
+      : null;
+    return await describePaymentContext(
+      (paymentIntent && paymentIntent.id) || null,
+      draftId,
+    );
+  } catch {
+    return {};
+  }
+}
+
 exports.handleStripeWebhook = catchAsync(async (req, res, next) => {
   const signature = req.headers['stripe-signature'];
   const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -158,6 +181,8 @@ exports.handleStripeWebhook = catchAsync(async (req, res, next) => {
           }
         }
 
+        const context = await safePaymentContext(pi);
+
         const failed = salesPaymentFailed({
           amount: (pi.amount || 0) / 100,
           currency: pi.currency || 'USD',
@@ -165,6 +190,7 @@ exports.handleStripeWebhook = catchAsync(async (req, res, next) => {
           email,
           reason: formatDeclineReason(err, chargeOutcome),
           recoverable,
+          ...context,
         });
         notifyDiscord('sales', failed.content, failed.opts);
       } else if (event.type === 'payment_intent.succeeded') {

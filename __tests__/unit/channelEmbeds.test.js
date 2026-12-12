@@ -81,6 +81,37 @@ describe('channelEmbeds — sales', () => {
     expect(rf.opts.fields.find((x) => x.name === 'Amount Refunded').value).toContain('20.00');
   });
 
+  it('salesPaymentFailed names the tour, the trip and the held seats', () => {
+    const f = salesPaymentFailed({
+      amount: 475,
+      currency: 'usd',
+      paymentIntentId: 'pi_3UllUOCgYMgEuT2o1MhxVf9f',
+      email: 'ogbeviremarvel@gmail.com',
+      reason: '3-D Secure authentication failed',
+      recoverable: true,
+      tourTitle: 'Waterfalls Massage With Aburi Gardens & Cocoa Farm Activity',
+      tripDate: new Date('2026-12-14T00:00:00Z'),
+      travelers: '2 adults',
+      holdExpiresAt: new Date('2026-12-12T08:47:08Z'),
+    });
+    const byName = (name) => f.opts.fields.find((x) => x.name === name)?.value;
+
+    expect(byName('Tour')).toBe('Waterfalls Massage With Aburi Gardens & Cocoa Farm Activity');
+    expect(byName('Trip')).toMatch(/14 Dec 2026/);
+    expect(byName('Trip')).toContain('2 adults');
+    expect(byName('Seats held until')).toBe('08:47 UTC');
+    expect(byName('Status')).toContain('retry');
+  });
+
+  it('salesPaymentFailed omits what it cannot resolve', () => {
+    const f = salesPaymentFailed({ amount: 50, currency: 'usd', paymentIntentId: 'pi_1' });
+    const names = f.opts.fields.map((x) => x.name);
+
+    expect(names).not.toContain('Tour');
+    expect(names).not.toContain('Trip');
+    expect(names).not.toContain('Seats held until');
+  });
+
   it('salesRefundIssued names the people, the tour and who issued it', () => {
     const rf = salesRefundIssued({
       amount: 35,

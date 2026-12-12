@@ -36,6 +36,33 @@ function bookingLink(bookingNumber) {
   return bookingNumber ? `\`${bookingNumber}\`` : '—';
 }
 
+/** Travel dates are date-only values; format them in UTC so a server in any
+ *  timezone cannot shift the day the customer booked. */
+function formatTripDate(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+/** A hold deadline is only useful with the clock time, so show both. */
+function formatHoldTime(value) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return `${date.toLocaleTimeString('en-GB', {
+    timeZone: 'UTC',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })} UTC`;
+}
+
 // ── Sales channel ─────────────────────────────────────────────────
 
 function salesBookingConfirmed(booking) {
@@ -133,13 +160,33 @@ function formatDeclineReason(error = {}, outcome = {}) {
   return error.decline_code || error.code || error.message || null;
 }
 
-function salesPaymentFailed({ amount, currency, paymentIntentId, bookingNumber, email, reason, recoverable }) {
+function salesPaymentFailed({
+  amount,
+  currency,
+  paymentIntentId,
+  bookingNumber,
+  email,
+  reason,
+  recoverable,
+  tourTitle,
+  tripDate,
+  travelers,
+  holdExpiresAt,
+}) {
   const fields = [
     { name: 'Amount', value: money(amount, currency), inline: true },
     { name: 'Booking #', value: bookingNumber ? bookingLink(bookingNumber) : '—', inline: true },
     { name: 'PaymentIntent', value: `\`${paymentIntentId || 'unknown'}\``, inline: true },
   ];
   if (email) fields.push({ name: 'Customer', value: email, inline: true });
+  // What was being bought. Without this a failed checkout is just an amount
+  // and an email, and support has to guess which tour the customer wanted.
+  if (tourTitle) fields.push({ name: 'Tour', value: tourTitle, inline: true });
+  const trip = [formatTripDate(tripDate), travelers].filter(Boolean).join(' · ');
+  if (trip) fields.push({ name: 'Trip', value: trip, inline: true });
+  if (holdExpiresAt) {
+    fields.push({ name: 'Seats held until', value: formatHoldTime(holdExpiresAt), inline: true });
+  }
   fields.push({ name: 'Reason', value: reason || '—', inline: false });
   // A decline the customer can retry (issuer decline, 3-D Secure) is NOT final —
   // say so, otherwise a retry that succeeds minutes later makes this look wrong.
