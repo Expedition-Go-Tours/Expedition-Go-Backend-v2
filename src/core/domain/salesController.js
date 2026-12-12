@@ -487,10 +487,13 @@ function buildWhere(query, person) {
   };
   // `NOT paidBooking` is not enough: refundStatus is nullable, and SQL three-
   // valued logic would drop rows where it is NULL. Spell out both sides.
+  // Cancelled/refunded bookings are terminal: they will never settle, so they
+  // are not "unpaid" and do not belong in the attention filters.
   const unpaidBooking = {
     AND: [
       { paymentStatus: { notIn: ['SUCCEEDED', 'REFUNDED'] } },
       { OR: [{ refundStatus: null }, { refundStatus: { not: 'SUCCEEDED' } }] },
+      { status: { notIn: ['CANCELLED', 'REFUNDED'] } },
     ],
   };
   const safeBooking = {
@@ -535,7 +538,19 @@ function buildWhere(query, person) {
       stateFilters.push({ booking: { is: unpaidBooking } });
       break;
     case 'unset':
-      stateFilters.push({ commissionAmount: null }, { booking: { is: paidBooking } });
+      stateFilters.push(
+        { commissionAmount: null },
+        {
+          booking: {
+            is: {
+              AND: [
+                paidBooking,
+                { status: { notIn: ['CANCELLED', 'REFUNDED'] } },
+              ],
+            },
+          },
+        },
+      );
       break;
     case 'commission_pending':
       stateFilters.push(
@@ -676,9 +691,20 @@ exports.setCommission = catchAsync(async (req, res) => {
   const person = actor(req);
   if (!isManager(person.roles)) throw new AppError('Only a manager can set commission', 403);
 
-  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
+  const existing = await prisma.sale.findUnique({
+    where: { id: req.params.id },
+    include: { booking: { select: { status: true } } },
+  });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('A voided sale has no commission', 409);
+  // A cancelled or refunded booking can no longer earn commission. The UI
+  // greys the form out; this is the server-side copy of the same rule.
+  if (existing.booking && isTerminalBookingStatus(existing.booking.status)) {
+    throw new AppError(
+      `This booking is ${existing.booking.status.toLowerCase()} — commission cannot be set or changed`,
+      409,
+    );
+  }
   if (Number(existing.commissionPaidUsd || 0) > 0) {
     throw new AppError('Reverse the commission payout before changing this sale', 409);
   }
@@ -811,6 +837,14 @@ exports.resyncSale = catchAsync(async (req, res) => {
   if (existing.status === 'VOIDED') throw new AppError('A voided sale cannot be synced', 409);
 
   const booking = await loadBookingForSale(existing);
+  // A cancelled or refunded booking is frozen: syncing would reprice the
+  // commission on a sale that can no longer pay out.
+  if (isTerminalBookingStatus(booking.status)) {
+    throw new AppError(
+      `This booking is ${booking.status.toLowerCase()} — the sale cannot be synced`,
+      409,
+    );
+  }
   const snapshot = snapshotFromBooking(booking);
   // Preserve the original sent timestamp when the link itself did not change.
   if (snapshot.paymentLink === (existing.paymentLink || null)) {
@@ -1061,6 +1095,7 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     agentName = agentName || sale.agentName;
     const booking = sale.booking || {};
     const state = commissionState({ sale, booking });
+    const terminalBooking = isTerminalBookingStatus(booking.status);
     const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
     const earned = hasCommission ? Number(sale.commissionAmount) : null;
     // Only settled, still-live commission has a net figure. A commission on an
@@ -1071,12 +1106,13 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     const paid = paidBySale.get(sale.id) || 0;
     const remaining = net === null ? null : Math.max(0, net - paid);
 
-    if (state === 'UNSET') totals.unset += 1;
+    if (state === 'UNSET' && !terminalBooking) totals.unset += 1;
 
     if (earned !== null) {
       if (state === 'NOT_ELIGIBLE') {
-        // Stored but not yet payable: the booking has not settled.
-        totals.pending += earned;
+        // Stored but not yet payable. A cancelled or refunded booking will
+        // never settle, so it is not "pending" money.
+        if (!terminalBooking) totals.pending += earned;
       } else if (state === 'PAYABLE' || state === 'AT_RISK') {
         totals.earned += earned;
         totals.deductions += deduction;
@@ -1520,8 +1556,9 @@ exports.commissionOverview = catchAsync(async (req, res) => {
     const row = rowFor(sale);
     const booking = sale.booking || {};
     const state = commissionState({ sale, booking });
+    const terminalBooking = isTerminalBookingStatus(booking.status);
 
-    if (state === 'UNSET') {
+    if (state === 'UNSET' && !terminalBooking) {
       row.unset += 1;
       continue;
     }
@@ -1529,7 +1566,7 @@ exports.commissionOverview = catchAsync(async (req, res) => {
 
     const commission = Number(sale.commissionAmount);
     if (state === 'NOT_ELIGIBLE') {
-      row.pending += commission;
+      if (!terminalBooking) row.pending += commission;
       continue;
     }
     if (state !== 'PAYABLE' && state !== 'AT_RISK') continue;
@@ -1671,14 +1708,17 @@ exports.summary = catchAsync(async (req, res) => {
     totals.grossRecorded += amount;
     totals.bookingGross += bookingAmount;
     totals.variance += amount - bookingAmount;
+    const terminalBooking = isTerminalBookingStatus(booking.status);
 
-    if (state === 'UNSET') {
+    if (state === 'UNSET' && !terminalBooking) {
       totals.commissionUnset += 1;
       totals.salesUnset += 1;
     }
     if (state === 'NOT_ELIGIBLE') {
-      totals.salesUnpaid += 1;
-      if (hasCommission) totals.commissionPending += commission;
+      if (!terminalBooking) {
+        totals.salesUnpaid += 1;
+        if (hasCommission) totals.commissionPending += commission;
+      }
     }
     if (state === 'AT_RISK') totals.salesAtRisk += 1;
 
@@ -1712,13 +1752,15 @@ exports.summary = catchAsync(async (req, res) => {
     const row = agents.get(key);
     row.salesCount += 1;
     row.grossRecorded += amount;
-    if (state === 'UNSET') {
+    if (state === 'UNSET' && !terminalBooking) {
       row.commissionUnset += 1;
       row.salesUnset += 1;
     }
     if (state === 'NOT_ELIGIBLE') {
-      row.salesUnpaid += 1;
-      if (hasCommission) row.commissionPending += commission;
+      if (!terminalBooking) {
+        row.salesUnpaid += 1;
+        if (hasCommission) row.commissionPending += commission;
+      }
     }
     if (state === 'AT_RISK') row.salesAtRisk += 1;
     if (state === 'PAYABLE' || state === 'AT_RISK') {
