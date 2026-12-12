@@ -48,6 +48,13 @@ jest.mock('../../src/core/services/bookingHelpers', () => ({
   generateBookingNumber: jest.fn(),
   evaluateCancellationPolicy: jest.fn(() => ({ allowed: true, refundAmount: 105, refundPercentage: 100, reason: 'Full refund available', windowHours: 24 })),
   evaluateModifyPolicy: jest.fn(() => ({ allowed: true, reason: null, cutoffHours: 24, deadline: null })),
+  customerModifyState: jest.fn(async () => ({
+    allowed: true,
+    reason: null,
+    cutoffHours: 24,
+    deadline: '2027-01-01T00:00:00.000Z',
+    pendingPayment: null,
+  })),
   isValidEmail: jest.fn(() => true),
 }));
 jest.mock('../../src/core/services/tourHelpers', () => ({
@@ -408,5 +415,57 @@ describe('cancelBooking gives back the offer capacity it consumed', () => {
 
     expect(tx.specialOffer.update).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+  });
+});
+
+/**
+ * The storefront decides whether to offer "Edit trip" from `booking.modify`
+ * alone. This handler builds its own response — unlike the shared one — and
+ * once omitted the block entirely, which left every Travio Ghana customer
+ * unable to change a booking the API would happily have modified.
+ */
+describe('getBooking publishes the modify block', () => {
+  let req, res, next;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    req = { params: { id: 'b-1' }, body: {}, query: {}, headers: {}, user: { id: 'user-1' } };
+    res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis(), send: jest.fn().mockReturnThis() };
+    next = jest.fn();
+    prisma.booking.findFirst.mockResolvedValue({
+      id: 'b-1',
+      bookingNumber: 'TRG-0001-2026',
+      customerId: 'user-1',
+      status: 'PENDING',
+      paymentTiming: 'later',
+      paymentStatus: 'PENDING',
+      travelers: { adults: 4 },
+      currency: 'USD',
+      tour: { id: 'tour-1', title: 'Safari', bookingAndTickets: {} },
+      review: null,
+      disputes: [],
+    });
+  });
+
+  it('attaches modify so the storefront can render the edit control', async () => {
+    await controller.getBooking(req, res, next);
+
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.data.booking.modify).toEqual(
+      expect.objectContaining({ allowed: true, cutoffHours: 24 })
+    );
+  });
+
+  it('refuses a booking belonging to someone else', async () => {
+    prisma.booking.findFirst.mockResolvedValue({
+      id: 'b-1',
+      customerId: 'someone-else',
+      tour: { bookingAndTickets: {} },
+    });
+
+    await controller.getBooking(req, res, next);
+
+    expect(res.json).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
   });
 });

@@ -67,6 +67,13 @@ jest.mock('../../src/core/services/bookingHelpers', () => ({
   generateBookingNumber: jest.fn(),
   evaluateCancellationPolicy: jest.fn(() => ({ allowed: true, refundAmount: 105, refundPercentage: 100, reason: 'Full refund available', windowHours: 24 })),
   evaluateModifyPolicy: jest.fn(() => ({ allowed: true, reason: null, cutoffHours: 24, deadline: null })),
+  customerModifyState: jest.fn(async () => ({
+    allowed: true,
+    reason: null,
+    cutoffHours: 24,
+    deadline: null,
+    pendingPayment: null,
+  })),
 }));
 
 jest.mock('../../src/core/services/tourHelpers', () => ({
@@ -1198,7 +1205,11 @@ describe('expeditionController', () => {
         expect.objectContaining({
           status: 'success',
           data: expect.objectContaining({
-            booking: expect.objectContaining(mockBookingDetail),
+            booking: expect.objectContaining({
+              ...mockBookingDetail,
+              // The storefront hides "Edit trip" unless this block is present.
+              modify: expect.objectContaining({ allowed: true }),
+            }),
           }),
         })
       );
