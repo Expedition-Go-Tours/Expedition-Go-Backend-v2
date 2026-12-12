@@ -1,28 +1,32 @@
 /**
- * Internal cancellation notices — the supplier's team and the platform's ops
- * bell.
+ * The platform's record that a reservation ended.
  *
- * A booking ends in several ways: the customer cancels, the supplier cancels,
- * a payment never lands, an offer sells out while the customer is mid-checkout.
- * Every one of those paths has always emailed the customer. What varied was
- * whether anybody *internal* was told, so a reservation could leave a
- * supplier's calendar with no bell item and leave no trace in the admin feed
- * for support to answer "when did this cancel, and why" from.
+ * Every cancel path — customer, supplier, support, or the platform itself —
+ * notifies the customer. The supplier is told only about bookings they were
+ * told existed, which in practice means bookings that reached payment: their
+ * in-app copy is sent by the paths that own a confirmed reservation
+ * (`BOOKING_CONFIRMED` / `BOOKING_AWAITING_CONFIRMATION` is what first tells
+ * them a booking exists).
  *
- * Two audiences, two sinks:
- *   - the supplier holds the seat and the relationship. Their in-app
- *     notification fans out to every accepted team member whose role covers
- *     `bookings` (see notificationService.fanOutToTeamMembers), which is how
- *     the customer-service team hears about it;
- *   - the admin bell is the durable operations record, permission-gated to
- *     `bookings.view` / `dashboard.*`.
+ * That is deliberate, and it is how the market leader behaves. GetYourGuide
+ * separates the temporary "reservation" (a hold, made before payment) from the
+ * "booking", which only comes into existence once the customer pays; a hold
+ * that expires is released silently. A declined card therefore produces no
+ * supplier message, because from the supplier's point of view nothing was ever
+ * booked. Pushing "your booking was cancelled" at somebody who was never told
+ * it was booked reads as noise, and invites them to chase a customer who has
+ * nothing.
  *
- * Both are best-effort and must run AFTER the cancel transaction commits. A
+ * The admin bell is different: operations still needs to know. "My card was
+ * declined — did my booking go through?" is a support question, and a
+ * cancellation with no record anywhere is how an agent ends up rebuilding the
+ * timeline from logs.
+ *
+ * This is best-effort and must run AFTER the cancel transaction commits. A
  * notification failure cannot un-cancel a booking, and holding an interactive
  * transaction open for a queue write is how the 5s budget gets blown.
  */
 
-const { enqueueNotification } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
 
 /** Wording per cancellation origin, so the bell names who ended the booking. */
@@ -91,42 +95,13 @@ function sentence(text) {
 }
 
 /**
- * Tell the supplier (and, by fan-out, their team) that a booking is gone.
- *
- * @param {object} booking  Booking row; `tour.supplierId` (or `ctx.supplierId`)
- *                          identifies the recipient.
- * @param {{origin?: string, code?: string, reason?: string,
- *          refundStatus?: string, refundAmount?: number,
- *          supplierId?: string}} ctx
- */
-async function notifySupplierBookingCancelled(booking, ctx = {}) {
-  const supplierId = supplierIdFor(booking, ctx.supplierId);
-  if (!supplierId) {
-    console.warn('[CancelNotice] no supplier on booking', booking?.id, '— supplier notice skipped');
-    return { skipped: 'no-supplier' };
-  }
-  const origin = ctx.origin || 'SYSTEM';
-  const { title, verb } = copyFor(origin);
-  const money = moneyText(booking, ctx);
-
-  return enqueueNotification({
-    userId: supplierId,
-    type: 'BOOKING_CANCELLED',
-    title: `Booking Cancelled ${title}: ${tourTitle(booking)}`,
-    message: `Booking ${booking.bookingNumber} for "${tourTitle(booking)}" was cancelled ${verb} — ${reasonText(ctx)}. ${sentence(money)}.`,
-    data: {
-      bookingId: booking.id,
-      cancellationOrigin: origin,
-      cancellationCode: ctx.code || null,
-      paymentStatus: booking.paymentStatus || null,
-    },
-  }).catch((err) => console.error('[CancelNotice] supplier notification failed:', err.message));
-}
-
-/**
  * Record the cancellation in the platform's admin bell.
  *
- * @param {object} booking
+ * Call sites: customer self-cancel (both storefronts and the legacy API),
+ * supplier cancel, same-day customer-cancellation approval, unpaid expiry,
+ * pay-later never collected, card decline, oversold revoke, expired session.
+ *
+ * @param {object} booking  Booking row; `tour.supplierId` is optional.
  * @param {{origin?: string, code?: string, reason?: string,
  *          refundStatus?: string, refundAmount?: number,
  *          supplierId?: string}} ctx
@@ -153,24 +128,7 @@ async function notifyAdminBookingCancelled(booking, ctx = {}) {
       refundAmount: Number.isFinite(refundAmount) && refundAmount > 0 ? refundAmount : undefined,
       amount: booking.grossAmount != null ? Number(booking.grossAmount) : undefined,
     },
-  });
+  }).catch((err) => console.error('[CancelNotice] admin notification failed:', err.message));
 }
 
-/**
- * Both notices at once — for cancel paths that had no supplier copy of their
- * own. Call sites that already send a tailored supplier message (the customer
- * self-service cancels) use `notifyAdminBookingCancelled` alone, so a single
- * cancellation never produces two supplier bell items.
- */
-async function notifyBookingCancelled(booking, ctx = {}) {
-  await Promise.allSettled([
-    notifyAdminBookingCancelled(booking, ctx),
-    notifySupplierBookingCancelled(booking, ctx),
-  ]);
-}
-
-module.exports = {
-  notifyBookingCancelled,
-  notifyAdminBookingCancelled,
-  notifySupplierBookingCancelled,
-};
+module.exports = { notifyAdminBookingCancelled };

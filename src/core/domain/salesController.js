@@ -18,9 +18,64 @@ const {
   roundMoney,
   tourTypeFrom,
 } = require('../services/salesHelpers');
+const {
+  DEFAULT_PLAN_KEY,
+  PLANS,
+  commissionForAmount,
+  listPlans,
+} = require('../services/commissionPlans');
 
 const OPEN_DISPUTE_STATUSES = ['OPEN', 'UNDER_REVIEW'];
 const MAX_PAGE_SIZE = 100;
+
+/**
+ * Default commission for a sale amount under the agent's assigned plan. The
+ * plan tiers are fixed business definitions; the GHS figure is informational
+ * and stored with the tier, never derived from a live FX rate.
+ */
+async function planKeyForAgent(agentUid) {
+  const assignment = await prisma.agentCommissionPlan.findUnique({ where: { agentUid } });
+  return assignment?.planKey || DEFAULT_PLAN_KEY;
+}
+
+function planCommission(planKey, amount) {
+  const priced = commissionForAmount(planKey, amount);
+  if (!priced) return null;
+  return {
+    commissionRate: priced.rate,
+    commissionBaseUsd: Number(amount).toFixed(2),
+    commissionAmount: priced.amountUsd.toFixed(2),
+    commissionSource: 'PLAN',
+    commissionTierLabel: priced.tierLabel,
+    commissionSetByUid: 'plan',
+    commissionNeedsReview: false,
+  };
+}
+
+/**
+ * Re-price an existing sale when its booking amount changes. A manager's
+ * manual override is preserved (with a review flag when its base moved); a
+ * plan-priced sale takes the new tier.
+ */
+async function repricedForExisting(existing, newAmount) {
+  if (existing.commissionSource === 'MANUAL') {
+    const repriced = repricedCommission(existing, newAmount);
+    return { ...repriced, commissionSource: 'MANUAL', commissionTierLabel: null };
+  }
+  const planKey = await planKeyForAgent(existing.agentUid);
+  const priced = planCommission(planKey, newAmount);
+  if (!priced) {
+    return {
+      commissionRate: null,
+      commissionBaseUsd: null,
+      commissionAmount: null,
+      commissionSource: null,
+      commissionTierLabel: null,
+      commissionNeedsReview: Boolean(existing.commissionNeedsReview),
+    };
+  }
+  return priced;
+}
 
 const BOOKING_SELECT = {
   id: true,
@@ -232,6 +287,8 @@ function serializeSale(sale) {
       rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
       baseUsd: money(sale.commissionBaseUsd),
       amount: money(sale.commissionAmount),
+      source: sale.commissionSource || null,
+      tierLabel: sale.commissionTierLabel || null,
       deduction: settles ? money(commissionDeduction({ sale, booking })) : null,
       net: settles ? money(netUsd) : null,
       paidUsd: money(paidUsd),
@@ -331,13 +388,9 @@ exports.createSale = catchAsync(async (req, res) => {
   const paymentLink = bookingLink?.url || null;
   const paymentLinkSource = bookingLink ? 'BOOKING_SYSTEM' : null;
 
-  // The agent's manager-set default commission, applied to this new sale. A
-  // manager can still override it on the sale afterwards.
-  let commissionRate = null;
-  if (body.commissionRate !== undefined && body.commissionRate !== null && body.commissionRate !== '') {
-    const parsed = Number(body.commissionRate);
-    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) commissionRate = parsed;
-  }
+  // The agent's plan prices every new sale. Managers may override one sale,
+  // but the plan itself is fixed and cannot be edited from here.
+  const priced = planCommission(await planKeyForAgent(person.uid), amount);
 
   const bookingDate = dateOnly(booking.createdAt);
   const activityDate = dateOnly(booking.travelDate);
@@ -364,12 +417,13 @@ exports.createSale = catchAsync(async (req, res) => {
         paymentLink,
         paymentLinkSource,
         paymentLinkSentAt: paymentLink ? new Date() : null,
-        commissionRate,
-        commissionBaseUsd: commissionRate === null ? null : amount.toFixed(2),
-        commissionAmount:
-          commissionRate === null ? null : roundMoney(amount * commissionRate).toFixed(2),
-        commissionSetByUid: commissionRate === null ? null : 'default',
-        commissionSetAt: commissionRate === null ? null : new Date(),
+        commissionRate: priced ? priced.commissionRate : null,
+        commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
+        commissionAmount: priced ? priced.commissionAmount : null,
+        commissionSetByUid: priced ? 'plan' : null,
+        commissionSetAt: priced ? new Date() : null,
+        commissionSource: priced ? 'PLAN' : null,
+        commissionTierLabel: priced ? priced.commissionTierLabel : null,
       },
       include: SALE_INCLUDE,
     });
@@ -599,6 +653,79 @@ function orderByFor(sort) {
   }
 }
 
+/**
+ * Commission plans — fixed tier tables. Managers can read them and assign a
+ * plan to an agent; the tiers themselves are not editable through the API.
+ */
+
+/** GET /internal/sales/commission-plans */
+exports.listCommissionPlans = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can view commission plans', 403);
+  }
+  res.status(200).json({ status: 'success', data: { plans: listPlans() } });
+});
+
+/** GET /internal/sales/agents/:agentUid/commission-plan */
+exports.getAgentCommissionPlan = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can view a commission plan', 403);
+  }
+  const agentUid = String(req.params.agentUid || '');
+  const assignment = agentUid
+    ? await prisma.agentCommissionPlan.findUnique({ where: { agentUid } })
+    : null;
+  res.status(200).json({
+    status: 'success',
+    data: {
+      agentUid,
+      planKey: assignment?.planKey || DEFAULT_PLAN_KEY,
+      assigned: Boolean(assignment),
+      updatedByUid: assignment?.updatedByUid || null,
+      updatedAt: assignment?.updatedAt || null,
+    },
+  });
+});
+
+/** PUT /internal/sales/agents/:agentUid/commission-plan */
+exports.setAgentCommissionPlan = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can change a commission plan', 403);
+  }
+  const planKey = typeof req.body?.planKey === 'string' ? req.body.planKey.trim().toUpperCase() : '';
+  if (!PLANS[planKey]) throw new AppError('Choose a valid commission plan', 400);
+
+  const agentUid = String(req.params.agentUid || '');
+  if (!agentUid) throw new AppError('Agent is required', 400);
+
+  const previous = await prisma.agentCommissionPlan.findUnique({ where: { agentUid } });
+  const assignment = await prisma.agentCommissionPlan.upsert({
+    where: { agentUid },
+    update: { planKey, updatedByUid: person.uid },
+    create: { agentUid, planKey, updatedByUid: person.uid },
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'commission.plan_assigned',
+    resource: 'AgentCommissionPlan',
+    resourceId: agentUid,
+    oldValues: { planKey: previous?.planKey || null },
+    newValues: { planKey: assignment.planKey },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({
+    status: 'success',
+    data: { agentUid, planKey: assignment.planKey },
+  });
+});
+
 /** GET /internal/sales/sales */
 exports.listSales = catchAsync(async (req, res) => {
   const person = actor(req);
@@ -740,6 +867,9 @@ exports.setCommission = catchAsync(async (req, res) => {
       commissionSetByUid: person.uid,
       commissionSetAt: new Date(),
       commissionNeedsReview: false,
+      // A per-sale override is a deliberate manager decision, not the plan.
+      commissionSource: 'MANUAL',
+      commissionTierLabel: null,
     },
     include: SALE_INCLUDE,
   });
@@ -857,7 +987,7 @@ exports.resyncSale = catchAsync(async (req, res) => {
     throw new AppError('Reverse the commission payout before syncing a paid sale amount', 409);
   }
 
-  const commission = repricedCommission(existing, newAmount);
+  const commission = await repricedForExisting(existing, newAmount);
   const after = {
     ...snapshot,
     commissionRate: commission.commissionRate,
@@ -910,6 +1040,9 @@ exports.resyncSale = catchAsync(async (req, res) => {
       commissionBaseUsd: commission.commissionBaseUsd,
       commissionAmount: commission.commissionAmount,
       commissionNeedsReview: commission.commissionNeedsReview,
+      commissionSource: commission.commissionSource,
+      commissionTierLabel: commission.commissionTierLabel,
+      commissionSetByUid: commission.commissionSetByUid ?? existing.commissionSetByUid,
     },
     include: SALE_INCLUDE,
   });
@@ -950,7 +1083,7 @@ exports.restoreSale = catchAsync(async (req, res) => {
   if (snapshot.paymentLink === (existing.paymentLink || null)) {
     snapshot.paymentLinkSentAt = existing.paymentLinkSentAt || null;
   }
-  const commission = repricedCommission(existing, Number(snapshot.amountUsd));
+  const commission = await repricedForExisting(existing, Number(snapshot.amountUsd));
   const before = saleSnapshot(existing);
 
   const sale = await prisma.sale.update({
@@ -976,6 +1109,9 @@ exports.restoreSale = catchAsync(async (req, res) => {
       commissionBaseUsd: commission.commissionBaseUsd,
       commissionAmount: commission.commissionAmount,
       commissionNeedsReview: commission.commissionNeedsReview,
+      commissionSource: commission.commissionSource,
+      commissionTierLabel: commission.commissionTierLabel,
+      commissionSetByUid: commission.commissionSetByUid ?? existing.commissionSetByUid,
     },
     include: SALE_INCLUDE,
   });
@@ -1073,7 +1209,7 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     ...new Set(
       sales
         .map((sale) => sale.commissionSetByUid)
-        .filter((uid) => uid && uid !== 'default'),
+        .filter((uid) => uid && uid !== 'default' && uid !== 'plan'),
     ),
   ];
   const setters = setterUids.length
@@ -1125,7 +1261,9 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     const setBy = sale.commissionSetByUid
       ? sale.commissionSetByUid === 'default'
         ? 'Default rate'
-        : setterNames.get(sale.commissionSetByUid) || 'Manager'
+        : sale.commissionSetByUid === 'plan'
+          ? 'Plan tier'
+          : setterNames.get(sale.commissionSetByUid) || 'Manager'
       : null;
 
     earnings.push({

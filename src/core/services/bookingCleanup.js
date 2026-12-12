@@ -29,7 +29,7 @@ const { getStripe, handlePaymentSucceeded, createRefund } = require('./stripeHel
 const { refundBookingPayment } = require('./payments');
 const { enqueueNotification, enqueueEvent, enqueueEmail } = require('./queue');
 const { notifyAdmin } = require('./adminNotificationService');
-const { notifyBookingCancelled } = require('./bookingCancelledNotice');
+const { notifyAdminBookingCancelled } = require('./bookingCancelledNotice');
 const { logActivity } = require('./auditLogger');
 
 const DEFAULT_GRACE_MINUTES = 30;
@@ -72,9 +72,10 @@ async function expireBooking(booking, reason) {
     data: { bookingId: booking.id },
   }).catch((err) => console.error('[BookingCleanup] notification failed:', err?.message));
 
-  // The supplier's calendar loses this reservation and their team was never
-  // told — the email goes to the business address, the bell is what they read.
-  notifyBookingCancelled(booking, {
+  // Ops bell only. The supplier was never told this booking existed — they only
+  // hear about a reservation once it reaches payment, and this one never did —
+  // so a cancellation notice would be their first and only news of it.
+  notifyAdminBookingCancelled(booking, {
     origin: 'SYSTEM',
     code: 'PAYMENT_NOT_COMPLETED',
     refundStatus: 'NOT_APPLICABLE',

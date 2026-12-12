@@ -1964,6 +1964,9 @@ model Sale {
   commissionSetByUid              String?
   commissionSetAt                 DateTime?
   commissionNeedsReview           Boolean   @default(false)
+  // Where the commission came from: the agent's plan or a manager override.
+  commissionSource                String?
+  commissionTierLabel             String?
   // A refund normally claws back the commission. A manager may waive that
   // deduction for one sale (goodwill, supplier fault), with a reason kept.
   commissionDeductionWaived       Boolean   @default(false)
@@ -4998,4 +5001,16 @@ model PlaceReviewReport {
   @@index([reviewId, status])
   @@index([status, createdAt])
   @@map("place_review_reports")
+}
+
+// The commission plan assigned to an agent. Plans themselves are fixed code
+// constants (see src/core/services/commissionPlans.js); this table only records
+// which plan an agent is on and who changed it.
+model AgentCommissionPlan {
+  id           String   @id @default(cuid())
+  agentUid     String   @unique
+  planKey      String
+  updatedByUid String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
