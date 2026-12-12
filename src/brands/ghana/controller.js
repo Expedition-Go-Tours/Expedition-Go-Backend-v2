@@ -9,6 +9,7 @@ const { placeRankFor, normalizeRegion } = require('../../core/services/placeReso
 const { enqueueEvent, enqueueEmail, enqueueNotification } = require('../../core/services/queue');
 const { sendSupplierCancellationEmail } = require('../../core/services/emailService');
 const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('../../core/services/bookingHelpers');
+const { releaseUnsettledPayment } = require('../../core/services/releaseUnsettledPayment');
 const { withChoiceToken, displayCancellationReason } = require('../../core/services/cancellationReasons');
 const { notifyDiscord } = require('../../core/services/discordNotifier');
 const { salesBookingCancelled } = require('../../core/services/channelEmbeds');
@@ -2047,6 +2048,14 @@ const cancelBooking = catchAsync(async (req, res, next) => {
         data: { bookingId: booking.id },
       }).catch(() => {});
     }
+  }
+
+  // Nothing was charged, so there is no refund — but the reservation left a
+  // card hold open on Stripe. Release it now that the booking is cancelled;
+  // the sweep already refuses to charge a CANCELLED row, so this only stops an
+  // authorisation sitting on the customer's card for ever.
+  if (!needsRefund) {
+    await releaseUnsettledPayment(booking);
   }
 
   // One explicit cancellation context drives both emails, so the customer and

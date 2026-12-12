@@ -6,6 +6,7 @@ const cache = require('./services/cacheHelper');
 const { sendEmail, sendSupplierCancellationEmail } = require('./services/emailService');
 const { enqueueEvent, enqueueEmail, enqueueNotification } = require('./services/queue');
 const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('./services/bookingHelpers');
+const { releaseUnsettledPayment } = require('./services/releaseUnsettledPayment');
 const { checkTourAvailability, calculateTourPrice, cheapestRetailPrice } = require('./services/tourHelpers');
 const { evaluateBookingAvailability, resolveSlotCutoffHours, cutoffLabel, getTourTimezone, zonedDateKey, zonedTimeToUtc, toDateKey, travelerCount, parseBlob, cutoffAnchorUtc } = require('./services/availabilityCore');
 const { travelerParts } = require('./services/travelerBreakdown');
@@ -3309,6 +3310,12 @@ controller.cancelBooking = catchAsync(async (req, res, next) => {
         data: { bookingId: booking.id },
       }).catch(() => {});
     }
+  }
+
+  // Nothing was charged, so there is no refund — but the reservation left a
+  // card hold open on Stripe. Release it now the booking is cancelled.
+  if (!needsRefund) {
+    await releaseUnsettledPayment(booking);
   }
 
   // One explicit cancellation context drives both emails, so the customer and
