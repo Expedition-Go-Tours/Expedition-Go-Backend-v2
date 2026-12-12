@@ -138,6 +138,10 @@ const SCHEDULES = [
   // CLEANUP — reconciles
   { jobName: 'reconcile-ghana',             queue: 'cleanup',      everyMs: 30 * 60 * 1000 },
   { jobName: 'reconcile-travioafrica',      queue: 'cleanup',      everyMs: 30 * 60 * 1000 },
+  // Daily, not on the sweep cadence: every offer mutation already recounts its
+  // seats under a row lock, so this is a tripwire for the paths that bypass
+  // that — not a repair loop. Running it often would hide a regression.
+  { jobName: 'reconcile-offer-seats',       queue: 'cleanup',      everyMs: 24 * 3600 * 1000 },
   // Money events: a settled purchase GA never confirmed is a fault, not a
   // choice — the incident that cost a week of revenue went unnoticed until a
   // human compared dashboards. Every 6h is cheap and still same-day.
@@ -1351,6 +1355,11 @@ function registerWorkers() {
         case 'reconcile-travioafrica': {
           const { reconcileTravioAfricaPublish } = require('./autoPublishTravioAfrica');
           await reconcileTravioAfricaPublish();
+          break;
+        }
+        case 'reconcile-offer-seats': {
+          const { reconcileOfferSeats } = require('./offerSeatReconcile');
+          await reconcileOfferSeats();
           break;
         }
         case 'check-ga4-delivery': {

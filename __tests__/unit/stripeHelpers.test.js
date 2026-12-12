@@ -544,40 +544,56 @@ describe('processStripeWebhook', () => {
 });
 
 describe('handlePaymentSucceeded offer capacity guard', () => {
-  function baseClient() {
-    return {
+  /**
+   * `booking.findMany` answers two different questions here: "which bookings
+   * did this payment settle" (the loop) and "how many seats does this offer
+   * hold" (consumedSeats). They are told apart by the where clause, and the
+   * seat answers are consumed in order so a test can make the count change
+   * after the revocation inside the same run.
+   */
+  function baseClient({ capacityType = 'CAPPED', maxSpots = 10, seatAnswers } = {}) {
+    const settled = { ...mockBooking, appliedOfferId: 'offer-1' };
+    const answers = (seatAnswers || [[{ travelers: { adults: 2 } }]]).map((rows) => rows);
+    const client = {
       booking: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findMany: jest.fn().mockResolvedValue([{ ...mockBooking, appliedOfferId: 'offer-1' }]),
+        findMany: jest.fn(async (args) => {
+          if (args?.where?.appliedOfferId) {
+            return answers.length > 1 ? answers.shift() : answers[0];
+          }
+          return [settled];
+        }),
         update: jest.fn().mockResolvedValue({}),
       },
-      specialOffer: {
-        findUnique: jest.fn().mockResolvedValue({ capacityType: 'CAPPED', maxSpots: 10, spotsSold: 5 }),
-        update: jest.fn().mockResolvedValue({}),
-      },
-      $executeRaw: jest.fn().mockResolvedValue(1),
+      specialOffer: { update: jest.fn().mockResolvedValue({}) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 'offer-1', capacityType, maxSpots }]),
       notification: { create: jest.fn().mockResolvedValue({}) },
       supplierProfile: { update: jest.fn().mockResolvedValue({}) },
       tour: { update: jest.fn().mockResolvedValue({}) },
       payoutMethod: { findFirst: jest.fn().mockResolvedValue(null) },
       payout: { create: jest.fn().mockResolvedValue({}) },
     };
+    return client;
   }
 
-  it('consumes capacity atomically for capped offers with room left', async () => {
+  it('counts the offer seats from the bookings rather than incrementing a counter', async () => {
     const client = baseClient();
 
     const result = await handlePaymentSucceeded({ id: 'pi_1', metadata: { bookingIds: 'booking-1' } }, client);
 
-    expect(client.$executeRaw).toHaveBeenCalledTimes(1);
-    expect(client.specialOffer.update).not.toHaveBeenCalled();
+    expect(client.$queryRaw).toHaveBeenCalled();
+    expect(client.specialOffer.update).toHaveBeenCalledWith({
+      where: { id: 'offer-1' },
+      data: { spotsSold: 2 },
+    });
     expect(result.bookings).toHaveLength(1);
     expect(result.oversold).toHaveLength(0);
   });
 
-  it('cancels the booking and flags it for refund when capacity is exhausted', async () => {
-    const client = baseClient();
-    client.$executeRaw.mockResolvedValue(0);
+  it('cancels the booking and flags it for refund when the recount exceeds the cap', async () => {
+    // Two seats sold against a one-spot offer: the revocation must then give
+    // the seat back, so the recount after it comes back empty.
+    const client = baseClient({ maxSpots: 1, seatAnswers: [[{ travelers: { adults: 2 } }], []] });
 
     const result = await handlePaymentSucceeded({ id: 'pi_1', metadata: { bookingIds: 'booking-1' } }, client);
 
@@ -587,22 +603,37 @@ describe('handlePaymentSucceeded offer capacity guard', () => {
         data: expect.objectContaining({ status: 'CANCELLED', paymentStatus: 'FAILED' }),
       })
     );
+    // Once for the oversell, once for the release after revoking.
+    expect(client.specialOffer.update).toHaveBeenCalledTimes(2);
+    expect(client.specialOffer.update).toHaveBeenLastCalledWith({
+      where: { id: 'offer-1' },
+      data: { spotsSold: 0 },
+    });
     expect(result.bookings).toHaveLength(0);
     expect(result.oversold).toHaveLength(1);
     expect(result.oversold[0].id).toBe('booking-1');
   });
 
-  it('keeps the legacy increment for uncapped offers', async () => {
-    const client = baseClient();
-    client.specialOffer.findUnique.mockResolvedValue({ capacityType: 'UNLIMITED', maxSpots: null, spotsSold: 0 });
+  it('records the seats for uncapped offers too', async () => {
+    const client = baseClient({ capacityType: 'UNLIMITED', maxSpots: null });
 
     const result = await handlePaymentSucceeded({ id: 'pi_1', metadata: { bookingIds: 'booking-1' } }, client);
 
-    expect(client.$executeRaw).not.toHaveBeenCalled();
     expect(client.specialOffer.update).toHaveBeenCalledWith({
       where: { id: 'offer-1' },
-      data: { spotsSold: { increment: 2 } },
+      data: { spotsSold: 2 },
     });
+    expect(result.oversold).toHaveLength(0);
+  });
+
+  it('never revokes a capped offer that has no maxSpots', async () => {
+    // The old conditional UPDATE compared against NULL, matched nothing, and
+    // revoked every booking on such an offer.
+    const client = baseClient({ capacityType: 'CAPPED', maxSpots: null });
+
+    const result = await handlePaymentSucceeded({ id: 'pi_1', metadata: { bookingIds: 'booking-1' } }, client);
+
+    expect(client.booking.update).not.toHaveBeenCalled();
     expect(result.oversold).toHaveLength(0);
   });
 });

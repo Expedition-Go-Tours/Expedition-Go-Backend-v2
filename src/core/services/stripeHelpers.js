@@ -38,7 +38,8 @@ const getConfig = require('./getConfig');
 const { normalizeCommissionRate, DEFAULT_SURCHARGE_RATE } = require('./commission');
 const redis = require('./redisClient');
 const { invalidateUserCache } = require('../../../middleware/authMiddleware');
-const { travelerCount, parseBlob, activityStartExactUtc } = require('./availabilityCore');
+const { parseBlob, activityStartExactUtc } = require('./availabilityCore');
+const { syncOfferSeats, lockOffer } = require('./offerSeats');
 
 /**
  * A valid Stripe Customer ID is a non-empty `cus_...` string.
@@ -1926,6 +1927,17 @@ async function handlePaymentSucceeded(paymentIntent, tx = null) {
       }
     }
 
+    // Take every offer lock this payment touches up front, in id order, so two
+    // payments that span the same pair of offers can never take them in
+    // opposite orders and deadlock. syncOfferSeats() below re-acquires each one
+    // — a no-op now that this transaction holds it.
+    const offerIdsToLock = [...new Set(
+      bookings.map((b) => b.appliedOfferId).filter(Boolean)
+    )].sort();
+    for (const offerId of offerIdsToLock) {
+      await lockOffer(client, offerId);
+    }
+
     for (const booking of bookings) {
       const manualHold = manualHoldIds.includes(booking.id);
       await client.notification.create({
@@ -1991,46 +2003,41 @@ async function handlePaymentSucceeded(paymentIntent, tx = null) {
       });
 
       if (booking.appliedOfferId) {
-        const travelerCountValue = travelerCount(booking.travelers);
-        const offer = await client.specialOffer.findUnique({
-          where: { id: booking.appliedOfferId },
-          select: { capacityType: true, maxSpots: true, spotsSold: true },
-        });
+        // The booking was just marked SUCCEEDED above, inside this transaction,
+        // so this count includes it. Locking the offer first is what makes the
+        // cap check safe: concurrent confirmations of the same offer queue here
+        // instead of each counting from its own snapshot.
+        const { seats, offer } = await syncOfferSeats(booking.appliedOfferId, client);
+        const overCapacity = Boolean(
+          offer
+          && offer.capacityType === 'CAPPED'
+          // A CAPPED offer with no maxSpots has no cap. The old conditional
+          // UPDATE compared against NULL and matched nothing, which revoked
+          // every booking on such an offer.
+          && offer.maxSpots != null
+          && seats > offer.maxSpots
+        );
 
-        if (offer?.capacityType === 'CAPPED') {
-          // Atomic capacity guard: consume the spots only if they are actually
-          // available. A plain read-then-increment can oversell when two
-          // payments for the same capped offer confirm concurrently.
-          const consumed = await client.$executeRaw`
-            UPDATE "SpecialOffer"
-            SET "spotsSold" = "spotsSold" + ${travelerCountValue}
-            WHERE id = ${booking.appliedOfferId}
-              AND "spotsSold" + ${travelerCountValue} <= "maxSpots"
-          `;
-
-          if (consumed === 0) {
-            // The offer sold out between checkout and payment. Revoke the
-            // booking and refund so the customer never pays for a discount
-            // that no longer exists (refund is issued after commit).
-            await client.booking.update({
-              where: { id: booking.id },
-              data: {
-                status: 'CANCELLED',
-                paymentStatus: 'FAILED',
-                paidAt: null,
-                cancellationReason: 'Offer capacity was exhausted before payment could be confirmed',
-                cancelledAt: new Date(),
-              },
-            });
-            oversoldBookings.push(booking);
-            bookings = bookings.filter((b) => b.id !== booking.id);
-            continue;
-          }
-        } else {
-          await client.specialOffer.update({
-            where: { id: booking.appliedOfferId },
-            data: { spotsSold: { increment: travelerCountValue } },
+        if (overCapacity) {
+          // The offer sold out between checkout and payment. Revoke the
+          // booking and refund so the customer never pays for a discount
+          // that no longer exists (refund is issued after commit).
+          await client.booking.update({
+            where: { id: booking.id },
+            data: {
+              status: 'CANCELLED',
+              paymentStatus: 'FAILED',
+              paidAt: null,
+              cancellationReason: 'Offer capacity was exhausted before payment could be confirmed',
+              cancelledAt: new Date(),
+            },
           });
+          // The seat we just counted belongs to the booking we revoked, so
+          // recount rather than leaving it consumed.
+          await syncOfferSeats(booking.appliedOfferId, client);
+          oversoldBookings.push(booking);
+          bookings = bookings.filter((b) => b.id !== booking.id);
+          continue;
         }
       }
 

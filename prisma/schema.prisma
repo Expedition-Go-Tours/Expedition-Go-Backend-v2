@@ -361,6 +361,7 @@ enum AdminNotificationType {
   PLACE_REVIEW_NEEDS_MODERATION // A place review is waiting for a moderator
   PLACE_REVIEW_REPORTED // A traveller reported a place review
   RESTAURANT_REVIEW_RESPONSE_PENDING // An owner reply is waiting for a moderator
+  OFFER_SEATS_DRIFT // A nightly recount found spotsSold disagreeing with its bookings
 }
 
 enum ReviewStatus {
@@ -1463,6 +1464,7 @@ model Booking {
   @@index([paidAt]) // Admin activity feed
   @@index([cancelledAt]) // Admin activity feed
   @@index([refundedAt]) // Admin activity feed
+  @@index([appliedOfferId]) // Offer seat recounts (offerSeats.js) + nightly reconcile
 }
 
 // A single hosted Stripe Checkout Session created to collect an outstanding

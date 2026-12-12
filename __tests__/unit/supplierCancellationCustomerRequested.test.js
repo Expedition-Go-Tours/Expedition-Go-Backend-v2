@@ -18,6 +18,11 @@ jest.mock('../../src/core/services/prismaClient', () => {
     payout: { updateMany: jest.fn() },
   };
 });
+jest.mock('../../src/core/services/offerSeats', () => ({
+  syncOfferSeats: jest.fn(async () => ({ seats: 0, offer: null })),
+  consumedSeats: jest.fn(async () => 0),
+  lockOffer: jest.fn(async () => null),
+}));
 jest.mock('../../src/core/services/payments', () => ({ refundBookingPayment: jest.fn() }));
 jest.mock('../../src/core/services/financeHelpers', () => ({
   detachBookingFromActiveRequests: jest.fn(),
@@ -98,7 +103,9 @@ describe('cancelBySupplier — customer-requested', () => {
     expect(result.fee).toBe(0);
   });
 
-  it('returns every traveller category to an applied offer, including seniors', async () => {
+  it('recounts the applied offer inside the cancellation transaction', async () => {
+    const { syncOfferSeats } = require('../../src/core/services/offerSeats');
+
     await cancelBySupplier({
       booking: {
         ...booking(),
@@ -110,10 +117,11 @@ describe('cancelBySupplier — customer-requested', () => {
       req: {},
     });
 
-    expect(prisma.__tx.specialOffer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-1' },
-      data: { spotsSold: { decrement: 3 } },
-    });
+    // Recount, not decrement: the old code released `travelerCount(...) || 1`
+    // seats, which invented a seat for a booking with no numeric traveller
+    // keys. Which categories count is a property of the rule, pinned in
+    // offerSeats.test.js.
+    expect(syncOfferSeats).toHaveBeenCalledWith('offer-1', expect.anything());
   });
 
   it('sends the customer and supplier cancellation emails, not the supplier-cancelled pair', async () => {

@@ -7,6 +7,7 @@ const { sendEmail, sendSupplierCancellationEmail } = require('./services/emailSe
 const { enqueueEvent, enqueueEmail, enqueueNotification } = require('./services/queue');
 const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('./services/bookingHelpers');
 const { releaseUnsettledPayment } = require('./services/releaseUnsettledPayment');
+const { syncOfferSeats } = require('./services/offerSeats');
 const { checkTourAvailability, calculateTourPrice, cheapestRetailPrice } = require('./services/tourHelpers');
 const { evaluateBookingAvailability, resolveSlotCutoffHours, cutoffLabel, getTourTimezone, zonedDateKey, zonedTimeToUtc, toDateKey, travelerCount, parseBlob, cutoffAnchorUtc } = require('./services/availabilityCore');
 const { travelerParts } = require('./services/travelerBreakdown');
@@ -3262,14 +3263,11 @@ controller.cancelBooking = catchAsync(async (req, res, next) => {
     // cancelled booking must never be paid out through an invoice.
     await detachBookingFromInvoices(tx, id);
 
-    // Decrement special offer spotsSold if an offer was applied
-    if (booking.appliedOfferId) {
-      const seatsToRelease = travelerCount(booking.travelers);
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { decrement: seatsToRelease } },
-      });
-    }
+    // Recompute the offer's sold seats now this booking is cancelled. A
+    // decrement by headcount was wrong for a reservation that never paid: it
+    // released a seat that was never taken, which is how the counters went
+    // negative.
+    await syncOfferSeats(booking.appliedOfferId, tx);
 
     return updated;
   });

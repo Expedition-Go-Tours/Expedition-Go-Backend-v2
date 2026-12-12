@@ -24,6 +24,7 @@ const { checkTourAvailability, calculateTourPrice } = require('../services/tourH
 const { Prisma } = require('@prisma/client');
 const { scopeBooking, scopeBookings, can } = require('../services/supplierFieldAccess');
 const { evaluateBookingAvailability, resolveSlotCutoffHours, cutoffLabel, getTourTimezone, zonedDateKey, zonedTimeToUtc, toDateKey, travelerCount, parseBlob, cutoffAnchorUtc } = require('../services/availabilityCore');
+const { syncOfferSeats } = require('../services/offerSeats');
 const { enqueueNotification, enqueueEmail, enqueueEvent } = require('../services/queue');
 const { resolvePickupSelection, pickupStatus, isPickupIncomplete } = require('../services/geoUtils');
 const { pickupChange } = require('../services/pickupChange');
@@ -1063,15 +1064,10 @@ exports.cancelBooking = catchAsync(async (req, res, next) => {
     // cancelled booking must never be paid out through an invoice.
     await detachBookingFromInvoices(tx, id);
 
-    // Decrement spotsSold for applied special offer (one per traveler — the
-    // same count that was incremented at confirmation time)
-    if (booking.appliedOfferId) {
-      const travelerCountValue = travelerCount(booking.travelers);
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { decrement: travelerCountValue } },
-      });
-    }
+    // Recompute the offer's sold seats now this booking is cancelled — see
+    // offerSeats.js. Delta arithmetic here released seats for bookings that
+    // were never paid for, driving the counter negative.
+    await syncOfferSeats(booking.appliedOfferId, tx);
 
     return updatedBooking;
   });

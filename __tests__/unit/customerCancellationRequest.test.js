@@ -16,6 +16,11 @@ jest.mock('../../src/core/services/bookingHelpers', () => {
   const actual = jest.requireActual('../../src/core/services/bookingHelpers');
   return { ...actual, activityStart: jest.fn(), evaluateCancellationPolicy: jest.fn() };
 });
+jest.mock('../../src/core/services/offerSeats', () => ({
+  syncOfferSeats: jest.fn(async () => ({ seats: 0, offer: null })),
+  consumedSeats: jest.fn(async () => 0),
+  lockOffer: jest.fn(async () => null),
+}));
 jest.mock('../../src/core/services/financeHelpers', () => ({
   detachBookingFromActiveRequests: jest.fn(),
 }));
@@ -189,7 +194,9 @@ describe('decideCustomerCancellation', () => {
     expect(result.customerCancellationStatus).toBe('APPROVED');
   });
 
-  it('releases every traveller category, including seniors', async () => {
+  it('recounts the applied offer instead of releasing a fixed number of spots', async () => {
+    const { syncOfferSeats } = require('../../src/core/services/offerSeats');
+
     await service.decideCustomerCancellation({
       booking: booking({
         customerCancellationStatus: 'PENDING',
@@ -200,10 +207,7 @@ describe('decideCustomerCancellation', () => {
       approve: true,
     });
 
-    expect(prisma.specialOffer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-1' },
-      data: { spotsSold: { decrement: 3 } },
-    });
+    expect(syncOfferSeats).toHaveBeenCalledWith('offer-1', expect.anything());
   });
 
   it('uses the unpaid emails when no money was captured', async () => {

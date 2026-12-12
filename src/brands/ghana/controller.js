@@ -10,6 +10,7 @@ const { enqueueEvent, enqueueEmail, enqueueNotification } = require('../../core/
 const { sendSupplierCancellationEmail } = require('../../core/services/emailService');
 const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('../../core/services/bookingHelpers');
 const { releaseUnsettledPayment } = require('../../core/services/releaseUnsettledPayment');
+const { syncOfferSeats } = require('../../core/services/offerSeats');
 const { withChoiceToken, displayCancellationReason } = require('../../core/services/cancellationReasons');
 const { notifyDiscord } = require('../../core/services/discordNotifier');
 const { salesBookingCancelled } = require('../../core/services/channelEmbeds');
@@ -2004,14 +2005,10 @@ const cancelBooking = catchAsync(async (req, res, next) => {
     // cancelled booking must never be paid out through an invoice.
     await detachBookingFromInvoices(tx, id);
 
-    // Decrement special offer spotsSold if an offer was applied
-    if (booking.appliedOfferId) {
-      const seatsToRelease = travelerCount(booking.travelers);
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { decrement: seatsToRelease } },
-      });
-    }
+    // Recompute the offer's sold seats now this booking is cancelled — see
+    // offerSeats.js. Delta arithmetic here released seats for bookings that
+    // were never paid for, driving the counter negative.
+    await syncOfferSeats(booking.appliedOfferId, tx);
 
     return updated;
   });

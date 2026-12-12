@@ -33,6 +33,7 @@ const { calculateTourPrice } = require('./tourHelpers');
 const { evaluateBookingAvailability, travelerCount, parseBlob, toDateKey } = require('./availabilityCore');
 const { travelerLabel } = require('./travelerBreakdown');
 const { validatePassengerMix } = require('./passengerMix');
+const { syncOfferSeats } = require('./offerSeats');
 const {
   calculateCommission,
   createRefund,
@@ -789,9 +790,6 @@ async function applyBookingModification({ bookingId, customerId, body, user, bra
         optionScope: lockedSnapshot.optionScope,
       });
 
-      const travelerDelta =
-        lockedSnapshot.next.travelerTotal - lockedSnapshot.previous.travelerTotal;
-
       const updated = await tx.booking.update({
         where: { id: booking.id },
         data: {
@@ -807,13 +805,11 @@ async function applyBookingModification({ bookingId, customerId, body, user, bra
         },
       });
 
-      // Keep applied special-offer spotsSold in sync with the headcount.
-      if (booking.appliedOfferId && travelerDelta !== 0) {
-        await tx.specialOffer.update({
-          where: { id: booking.appliedOfferId },
-          data: { spotsSold: { increment: travelerDelta } },
-        }).catch(() => {});
-      }
+      // Recount the offer's seats from the bookings now the headcount changed.
+      // This used to increment by `travelerDelta` and swallow any failure, so a
+      // booking that never paid still moved the counter, and a failed update
+      // became permanent silent drift.
+      await syncOfferSeats(booking.appliedOfferId, tx);
 
       await tx.bookingChange.create({
         data: {
@@ -978,8 +974,6 @@ async function finalizeTopUpChangeInTx(tx, change, intent) {
   );
   if (!capacity.ok) return failWithRefund('capacity_lost');
 
-  const travelerDelta = target.travelerTotal - travelerCount(booking.travelers);
-
   await tx.booking.update({
     where: { id: change.bookingId },
     data: {
@@ -995,12 +989,8 @@ async function finalizeTopUpChangeInTx(tx, change, intent) {
     },
   });
 
-  if (booking.appliedOfferId && travelerDelta !== 0) {
-    await tx.specialOffer.update({
-      where: { id: booking.appliedOfferId },
-      data: { spotsSold: { increment: travelerDelta } },
-    }).catch(() => {});
-  }
+  // Recount after the headcount change; see the note in the locked branch.
+  await syncOfferSeats(booking.appliedOfferId, tx);
 
   await tx.bookingChange.update({
     where: { id: change.id },

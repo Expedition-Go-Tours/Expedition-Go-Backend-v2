@@ -19,7 +19,7 @@
 const prisma = require('./prismaClient');
 const AppError = require('./appError');
 const { activityStart, evaluateCancellationPolicy } = require('./bookingHelpers');
-const { travelerCount } = require('./availabilityCore');
+const { syncOfferSeats } = require('./offerSeats');
 const { detachBookingFromActiveRequests } = require('./financeHelpers');
 const { detachBookingFromInvoices } = require('./invoiceService');
 const { enqueueEmail, enqueueNotification } = require('./queue');
@@ -249,12 +249,9 @@ async function decideCustomerCancellation({ booking, supplierId, approve, note =
     await detachBookingFromActiveRequests(tx, booking.id);
     await detachBookingFromInvoices(tx, booking.id);
 
-    if (booking.appliedOfferId) {
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { decrement: travelerCount(booking.travelers) || 1 } },
-      }).catch(() => {});
-    }
+    // Recount rather than decrement: this request may have been approved for a
+    // booking that never paid, which must not release a seat.
+    await syncOfferSeats(booking.appliedOfferId, tx);
   });
 
   notifyCustomerApproved(booking);

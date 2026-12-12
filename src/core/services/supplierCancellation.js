@@ -25,7 +25,8 @@ const prisma = require('./prismaClient');
 const AppError = require('./appError');
 const { refundBookingPayment } = require('./payments');
 const { evaluateCancellationPolicy, activityStart } = require('./bookingHelpers');
-const { evaluateBookingAvailability, travelerCount } = require('./availabilityCore');
+const { evaluateBookingAvailability } = require('./availabilityCore');
+const { syncOfferSeats } = require('./offerSeats');
 const { detachBookingFromActiveRequests } = require('./financeHelpers');
 const { detachBookingFromInvoices } = require('./invoiceService');
 const { enqueueEmail, enqueueNotification, enqueueEvent } = require('./queue');
@@ -295,13 +296,10 @@ async function cancelBySupplier({ booking, payload, supplierId, req, skipValidat
       });
     }
 
-    // Return unused offer spots.
-    if (booking.appliedOfferId) {
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { decrement: travelerCount(booking.travelers) || 1 } },
-      });
-    }
+    // Give back the offer's seats by recounting, not by decrementing. The
+    // decrement used `travelerCount(...) || 1`, so a booking with no numeric
+    // traveller keys released a seat that was never taken.
+    await syncOfferSeats(booking.appliedOfferId, tx);
 
     return { updatedBooking };
   });
@@ -490,13 +488,8 @@ async function resolveChoiceReschedule(booking, newTravelDate) {
       data: { status: 'WAIVED', settledAt: now, notes: 'Waived — customer rescheduled (booking restored)' },
     });
 
-    // Offer spots were released at cancel time — take them again.
-    if (booking.appliedOfferId) {
-      await tx.specialOffer.update({
-        where: { id: booking.appliedOfferId },
-        data: { spotsSold: { increment: travelerCount(booking.travelers) || 1 } },
-      });
-    }
+    // The booking is back to a live status, so recount its offer's seats.
+    await syncOfferSeats(booking.appliedOfferId, tx);
 
     return restored;
   });

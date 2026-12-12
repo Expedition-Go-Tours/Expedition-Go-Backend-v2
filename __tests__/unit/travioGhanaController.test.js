@@ -43,6 +43,11 @@ jest.mock('../../src/core/services/queue', () => ({
   enqueueEmail: jest.fn(() => Promise.resolve()),
   enqueueNotification: jest.fn(() => Promise.resolve()),
 }));
+jest.mock('../../src/core/services/offerSeats', () => ({
+  syncOfferSeats: jest.fn(async () => ({ seats: 0, offer: null })),
+  consumedSeats: jest.fn(async () => 0),
+  lockOffer: jest.fn(async () => null),
+}));
 jest.mock('../../src/core/services/bookingHelpers', () => ({
   validateTravelerInfo: jest.fn(),
   generateBookingNumber: jest.fn(),
@@ -334,11 +339,10 @@ describe('travioGhanaController (Phase 1b characterization)', () => {
   });
 });
 
-// The offer round-trip had never been proven end to end. The INCREMENT on
-// checkout is covered by stripeHelpers.test.js, but nothing anywhere asserted
-// that cancelling gives the capacity back — a leak there strands a capped
-// offer at "sold out" forever, and production shows 0 bookings have ever
-// applied an offer, so no live traffic would have revealed it either.
+// Cancelling has to give the offer's capacity back, or a capped offer strands
+// at "sold out" forever. The count itself is derived from the bookings now, so
+// the handler's job is only to recount inside its transaction — that it does so
+// for an unpaid reservation too is the point: that booking never held a seat.
 describe('cancelBooking gives back the offer capacity it consumed', () => {
   const offerBooking = {
     id: 'b-1',
@@ -384,28 +388,15 @@ describe('cancelBooking gives back the offer capacity it consumed', () => {
     prisma.specialOffer.update.mockResolvedValue({});
   });
 
-  it('releases one spot per traveller when an offer was applied', async () => {
+  it('recounts the offer inside the cancellation transaction', async () => {
+    const { syncOfferSeats } = require('../../src/core/services/offerSeats');
+
     await controller.cancelBooking(req, res);
 
-    expect(tx.specialOffer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-9' },
-      data: { spotsSold: { decrement: 4 } },
-    });
+    // Same transaction as the booking write: a recount on the base client
+    // could read the pre-cancellation state and put the seat straight back.
+    expect(syncOfferSeats).toHaveBeenCalledWith('offer-9', tx);
     expect(res.status).toHaveBeenCalledWith(200);
-  });
-
-  it('counts supplier-defined traveller categories when releasing offer spots', async () => {
-    prisma.booking.findFirst.mockResolvedValue({
-      ...offerBooking,
-      travelers: { adults: 1, seniors: 2, students: 1 },
-    });
-
-    await controller.cancelBooking(req, res);
-
-    expect(tx.specialOffer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-9' },
-      data: { spotsSold: { decrement: 4 } },
-    });
   });
 
   it('leaves the offer untouched when the booking never applied one', async () => {
