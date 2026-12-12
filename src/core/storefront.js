@@ -5,7 +5,7 @@ const AppError = require('./services/appError');
 const cache = require('./services/cacheHelper');
 const { sendEmail, sendSupplierCancellationEmail } = require('./services/emailService');
 const { enqueueEvent, enqueueEmail, enqueueNotification } = require('./services/queue');
-const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, evaluateModifyPolicy, isValidEmail } = require('./services/bookingHelpers');
+const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('./services/bookingHelpers');
 const { checkTourAvailability, calculateTourPrice, cheapestRetailPrice } = require('./services/tourHelpers');
 const { evaluateBookingAvailability, resolveSlotCutoffHours, cutoffLabel, getTourTimezone, zonedDateKey, zonedTimeToUtc, toDateKey, travelerCount, parseBlob, cutoffAnchorUtc } = require('./services/availabilityCore');
 const { travelerParts } = require('./services/travelerBreakdown');
@@ -2940,40 +2940,9 @@ controller.getBooking = catchAsync(async (req, res, next) => {
 
   if (!booking) return next(new AppError('Booking not found', 404));
 
-  const modifyPolicy = evaluateModifyPolicy(booking, booking.tour);
-  let pendingPayment = null;
-  try {
-    if (prisma.bookingChange) {
-      pendingPayment = await prisma.bookingChange.findFirst({
-        where: { bookingId: booking.id, status: 'PENDING_PAYMENT' },
-        select: {
-          id: true,
-          delta: true,
-          expiresAt: true,
-          createdAt: true,
-          paymentIntentId: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-  } catch { pendingPayment = null; }
-
   const cleanBooking = sanitizeBookingPaymentInternals(withChoiceToken(booking));
   cleanBooking.refundState = bookingRefundState(booking);
-  cleanBooking.modify = {
-    allowed: modifyPolicy.allowed,
-    reason: modifyPolicy.reason,
-    cutoffHours: modifyPolicy.cutoffHours != null ? modifyPolicy.cutoffHours : null,
-    deadline: modifyPolicy.deadline ? modifyPolicy.deadline.toISOString() : null,
-    pendingPayment: pendingPayment
-      ? {
-          changeId: pendingPayment.id,
-          amount: pendingPayment.delta != null ? Number(pendingPayment.delta) : null,
-          expiresAt: pendingPayment.expiresAt ? pendingPayment.expiresAt.toISOString() : null,
-          createdAt: pendingPayment.createdAt.toISOString(),
-        }
-      : null,
-  };
+  cleanBooking.modify = await customerModifyState(booking);
   res.status(200).json({ status: 'success', data: { booking: cleanBooking } });
 });
 

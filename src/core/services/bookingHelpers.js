@@ -395,6 +395,58 @@ function evaluateModifyPolicy(booking, tour, now = new Date()) {
 }
 
 /**
+ * The `modify` block every customer-facing booking detail carries.
+ *
+ * It lives here, next to the policy it renders, because Travio Ghana's brand
+ * handler built its own response and quietly left this field out — so the
+ * storefront's "Edit trip" button, which only appears when `modify.allowed` is
+ * true, was hidden for every booking on that brand. The API accepted changes
+ * the whole time; the customer just had no way to ask for one.
+ *
+ * @param {object} booking row with `tour` included (policy reads bookingAndTickets)
+ * @returns {Promise<{allowed: boolean, reason: string|null, cutoffHours: number|null,
+ *   deadline: string|null, pendingPayment: object|null}>}
+ */
+async function customerModifyState(booking) {
+  const policy = evaluateModifyPolicy(booking, booking.tour);
+
+  // A parked change is one awaiting a top-up payment. BookingChange may not
+  // exist on very old databases, hence the guard; a missing table must not
+  // take the whole booking detail down.
+  let pendingPayment = null;
+  try {
+    if (prisma.bookingChange) {
+      pendingPayment = await prisma.bookingChange.findFirst({
+        where: { bookingId: booking.id, status: 'PENDING_PAYMENT' },
+        select: {
+          id: true,
+          delta: true,
+          expiresAt: true,
+          createdAt: true,
+          paymentIntentId: true,
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    }
+  } catch { pendingPayment = null; }
+
+  return {
+    allowed: policy.allowed,
+    reason: policy.reason,
+    cutoffHours: policy.cutoffHours != null ? policy.cutoffHours : null,
+    deadline: policy.deadline ? policy.deadline.toISOString() : null,
+    pendingPayment: pendingPayment
+      ? {
+          changeId: pendingPayment.id,
+          amount: pendingPayment.delta != null ? Number(pendingPayment.delta) : null,
+          expiresAt: pendingPayment.expiresAt ? pendingPayment.expiresAt.toISOString() : null,
+          createdAt: pendingPayment.createdAt.toISOString(),
+        }
+      : null,
+  };
+}
+
+/**
  * Evaluate a booking against its tour's cancellation policy.
  * Single source of truth for cancellation eligibility and refund amounts.
  *
@@ -544,6 +596,7 @@ module.exports = {
   generateBookingConfirmation,
   canModifyBooking,
   evaluateModifyPolicy,
+  customerModifyState,
   modificationCutoffHours,
   activityStart,
   evaluateCancellationPolicy,

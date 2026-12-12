@@ -8,7 +8,7 @@ const { placeTourIds } = require('../../core/services/placeListing');
 const { placeRankFor, normalizeRegion } = require('../../core/services/placeResolver');
 const { enqueueEvent, enqueueEmail, enqueueNotification } = require('../../core/services/queue');
 const { sendSupplierCancellationEmail } = require('../../core/services/emailService');
-const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, isValidEmail } = require('../../core/services/bookingHelpers');
+const { validateTravelerInfo, generateBookingNumber, evaluateCancellationPolicy, customerModifyState, isValidEmail } = require('../../core/services/bookingHelpers');
 const { withChoiceToken, displayCancellationReason } = require('../../core/services/cancellationReasons');
 const { notifyDiscord } = require('../../core/services/discordNotifier');
 const { salesBookingCancelled } = require('../../core/services/channelEmbeds');
@@ -1633,8 +1633,14 @@ const getBooking = catchAsync(async (req, res, next) => {
   // would have matched EVERY guest booking — reading any id would have worked.
   if (!requestOwnsBooking(req, booking)) return next(accessDenied(req, 'Booking not found'));
 
-  const decorated = withChoiceToken({ ...booking, refundState: bookingRefundState(booking) });
-  res.status(200).json({ status: 'success', data: { booking: sanitizeBookingPaymentInternals(decorated) } });
+  const cleaned = sanitizeBookingPaymentInternals(
+    withChoiceToken({ ...booking, refundState: bookingRefundState(booking) })
+  );
+  // The storefront shows "Edit trip" only when this block says the booking may
+  // be changed. It was missing here while the shared handler had it, so every
+  // Travio Ghana customer saw a booking with no way to change it.
+  cleaned.modify = await customerModifyState(booking);
+  res.status(200).json({ status: 'success', data: { booking: cleaned } });
 });
 
 /**
