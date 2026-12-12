@@ -85,3 +85,6 @@ restore_supplier.sql
 data/restaurant-photo-uploads.jsonl
 
 .git-rewrite/
+# Local rebuild/upload artifacts
+data/backups/
+data/*-uploads.jsonl
