@@ -1021,7 +1021,15 @@ router.get('/bookings/by-paypal-order/:orderId', ...guestCapable, travioGhanaCon
  *         description: Booking ID
  *     responses:
  *       200:
- *         description: Booking details
+ *         description: |
+ *           Booking details. The payload carries a `modify` block —
+ *           `{ allowed, reason, cutoffHours, deadline, pendingPayment }` —
+ *           computed from the tour's change policy. The storefront shows the
+ *           "Edit trip" control only when `modify.allowed` is true, uses
+ *           `deadline` for the "changes open until" line, and resumes an
+ *           unfinished top-up from `pendingPayment`. A handler that omits the
+ *           block takes the whole edit flow away, so it is part of the
+ *           contract, not decoration.
  *         content:
  *           application/json:
  *             schema:
@@ -1032,7 +1040,25 @@ router.get('/bookings/by-paypal-order/:orderId', ...guestCapable, travioGhanaCon
  *                   type: object
  *                   properties:
  *                     booking:
- *                       $ref: '#/components/schemas/TravioGhanaBookingDetail'
+ *                       allOf:
+ *                         - $ref: '#/components/schemas/TravioGhanaBookingDetail'
+ *                         - type: object
+ *                           properties:
+ *                             modify:
+ *                               type: object
+ *                               properties:
+ *                                 allowed: { type: boolean }
+ *                                 reason: { type: string, nullable: true }
+ *                                 cutoffHours: { type: integer, example: 24 }
+ *                                 deadline: { type: string, format: date-time, nullable: true }
+ *                                 pendingPayment:
+ *                                   type: object
+ *                                   nullable: true
+ *                                   properties:
+ *                                     changeId: { type: string }
+ *                                     amount: { type: number }
+ *                                     expiresAt: { type: string, format: date-time }
+ *                                     createdAt: { type: string, format: date-time }
  *       401:
  *         description: Authentication required
  *       404:
