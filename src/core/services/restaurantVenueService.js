@@ -730,9 +730,17 @@ async function getFacets({ brand = 'ghana' } = {}) {
       });
 
       const cover = (venue) => venue.coverPhoto || (venue.photos || [])[0] || null;
+      // A venue can satisfy several facets (a Ghanaian restaurant is also an
+      // African one), and borrowing the same cover for both makes the tiles
+      // look duplicated. Each facet gets its own photo; a facet only repeats a
+      // photo when the catalogue has no other illustrated venue in it.
+      const usedCovers = new Set();
       const firstCover = (matches) => {
-        const illustrated = matches.find((venue) => cover(venue));
-        return illustrated ? cover(illustrated) : null;
+        const fresh = matches.find((venue) => cover(venue) && !usedCovers.has(cover(venue)));
+        const illustrated = fresh || matches.find((venue) => cover(venue));
+        const url = illustrated ? cover(illustrated) : null;
+        if (url) usedCovers.add(url);
+        return url;
       };
       /** Most common city in a facet — the region tile reads "Accra · 22". */
       const topCity = (matches) => {

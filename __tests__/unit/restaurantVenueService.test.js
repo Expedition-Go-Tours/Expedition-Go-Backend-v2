@@ -865,6 +865,7 @@ describe('restaurantVenueService', () => {
         { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian', 'african'], dietary: [], coverPhoto: 'https://img/accra-1.jpg', photos: [] },
         { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: ['https://img/accra-2.jpg'] },
         { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: [] },
+        { region: 'Greater Accra', city: 'Accra', cuisines: ['african'], dietary: [], coverPhoto: 'https://img/african.jpg', photos: [] },
         { region: 'Ashanti', city: 'Kumasi', cuisines: ['indian'], dietary: [], coverPhoto: 'https://img/kumasi.jpg', photos: [] },
         { region: 'Ashanti', city: 'Kumasi', cuisines: ['indian'], dietary: [], coverPhoto: null, photos: [] },
       ]);
@@ -878,12 +879,17 @@ describe('restaurantVenueService', () => {
       expect(ghanaian.filter).toEqual({ cuisine: 'ghanaian' });
 
       // Single-venue cuisines still make a tile — the prototype shows them.
-      expect(facets.cuisines.find((f) => f.key === 'african').count).toBe(1);
+      expect(facets.cuisines.find((f) => f.key === 'african').count).toBe(2);
+      expect(facets.cuisines.find((f) => f.key === 'african').image).toBe('https://img/african.jpg');
 
       const accra = facets.regions.find((f) => f.key === 'Greater Accra');
-      expect(accra.count).toBe(3);
+      expect(accra.count).toBe(4);
       expect(accra.city).toBe('Accra');
       expect(accra.filter).toEqual({ region: 'Greater Accra' });
+
+      // A venue can satisfy several facets; the tiles must not repeat one photo.
+      const covers = facets.cuisines.map((f) => f.image).filter(Boolean);
+      expect(new Set(covers).size).toBe(covers.length);
 
       const ashanti = facets.regions.find((f) => f.key === 'Ashanti');
       expect(ashanti.count).toBe(2);
