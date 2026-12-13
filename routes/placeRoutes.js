@@ -1,6 +1,7 @@
 const express = require('express');
 const placeController = require('../src/core/domain/placeController');
 const placeReviewController = require('../src/core/domain/placeReviewController');
+const locationController = require('../src/core/domain/locationController');
 const { protect } = require('../middleware/authMiddleware');
 const { uploadReviewPhotos } = require('../middleware/uploadMiddleware');
 const { createUserLimiter } = require('../middleware/dynamicRateLimiter');
@@ -90,6 +91,12 @@ router.get('/search', placeController.search);
 
 // Scored home rails — must stay ahead of /:slug so \"home\" is not a place.
 router.get('/home', placeController.home);
+
+// The caller's approximate position from their IP (city-level, ~25 km). No
+// prompt and no consent question: this is the network's own idea of where the
+// request came from, it is never stored, and the storefront labels every
+// distance it feeds as approximate. Must stay ahead of /:slug.
+router.get('/my-location', locationController.myLocation);
 
 // Sitemap data — must stay ahead of /:slug so "sitemap" is not a place.
 router.get('/sitemap', placeController.sitemap);
