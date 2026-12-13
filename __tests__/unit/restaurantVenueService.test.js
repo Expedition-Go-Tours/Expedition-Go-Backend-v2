@@ -862,11 +862,11 @@ describe('restaurantVenueService', () => {
   describe('getFacets', () => {
     it('counts cuisines and regions and illustrates each with a venue photo', async () => {
       prisma.restaurantVenue.findMany.mockResolvedValue([
-        { region: 'Greater Accra', cuisines: ['ghanaian', 'african'], dietary: [], coverPhoto: 'https://img/accra-1.jpg', photos: [] },
-        { region: 'Greater Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: ['https://img/accra-2.jpg'] },
-        { region: 'Greater Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: [] },
-        { region: 'Ashanti', cuisines: ['indian'], dietary: [], coverPhoto: 'https://img/kumasi.jpg', photos: [] },
-        { region: 'Ashanti', cuisines: ['indian'], dietary: [], coverPhoto: null, photos: [] },
+        { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian', 'african'], dietary: [], coverPhoto: 'https://img/accra-1.jpg', photos: [] },
+        { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: ['https://img/accra-2.jpg'] },
+        { region: 'Greater Accra', city: 'Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: [] },
+        { region: 'Ashanti', city: 'Kumasi', cuisines: ['indian'], dietary: [], coverPhoto: 'https://img/kumasi.jpg', photos: [] },
+        { region: 'Ashanti', city: 'Kumasi', cuisines: ['indian'], dietary: [], coverPhoto: null, photos: [] },
       ]);
 
       const facets = await service.getFacets({ brand: 'ghana' });
@@ -877,14 +877,17 @@ describe('restaurantVenueService', () => {
       expect(ghanaian.image).toBe('https://img/accra-1.jpg');
       expect(ghanaian.filter).toEqual({ cuisine: 'ghanaian' });
 
-      // Below the 3-venue floor, so not a tile.
-      expect(facets.cuisines.find((f) => f.key === 'african')).toBeUndefined();
+      // Single-venue cuisines still make a tile — the prototype shows them.
+      expect(facets.cuisines.find((f) => f.key === 'african').count).toBe(1);
 
       const accra = facets.regions.find((f) => f.key === 'Greater Accra');
       expect(accra.count).toBe(3);
+      expect(accra.city).toBe('Accra');
       expect(accra.filter).toEqual({ region: 'Greater Accra' });
-      // Two venues is below the floor.
-      expect(facets.regions.find((f) => f.key === 'Ashanti')).toBeUndefined();
+
+      const ashanti = facets.regions.find((f) => f.key === 'Ashanti');
+      expect(ashanti.count).toBe(2);
+      expect(ashanti.city).toBe('Kumasi');
     });
   });
 });

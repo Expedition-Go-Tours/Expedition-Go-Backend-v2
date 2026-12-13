@@ -687,14 +687,15 @@ const FACET_CUISINES = [
   { key: 'italian', label: 'Italian' },
   { key: 'chinese', label: 'Chinese' },
   { key: 'indian', label: 'Indian' },
+  { key: 'japanese', label: 'Japanese' },
   { key: 'lebanese', label: 'Lebanese' },
   { key: 'american', label: 'American' },
   { key: 'seafood', label: 'Seafood' },
   { key: 'barbecue', label: 'BBQ & Grills' },
-  { key: 'cafe', label: 'Cafés' },
+  { key: 'vegetarian', label: 'Vegetarian & Vegan', dietary: ['vegetarian', 'vegan'] },
+  { key: 'mexican', label: 'Mexican' },
   { key: 'french', label: 'French' },
   { key: 'asian', label: 'Asian' },
-  { key: 'mexican', label: 'Mexican' },
 ];
 
 const FACET_REGIONS = [
@@ -716,7 +717,14 @@ async function getFacets({ brand = 'ghana' } = {}) {
     async () => {
       const venues = await prisma.restaurantVenue.findMany({
         where: { status: 'ACTIVE', listings: { some: listingFilter(brand) } },
-        select: { region: true, cuisines: true, dietary: true, coverPhoto: true, photos: true },
+        select: {
+          region: true,
+          city: true,
+          cuisines: true,
+          dietary: true,
+          coverPhoto: true,
+          photos: true,
+        },
         orderBy: [{ rankingScore: 'desc' }, { combinedReviewCount: 'desc' }],
         take: 2000,
       });
@@ -726,17 +734,40 @@ async function getFacets({ brand = 'ghana' } = {}) {
         const illustrated = matches.find((venue) => cover(venue));
         return illustrated ? cover(illustrated) : null;
       };
+      /** Most common city in a facet — the region tile reads "Accra · 22". */
+      const topCity = (matches) => {
+        const counts = new Map();
+        for (const venue of matches) {
+          if (!venue.city) continue;
+          counts.set(venue.city, (counts.get(venue.city) || 0) + 1);
+        }
+        let best = null;
+        let bestCount = 0;
+        for (const [city, count] of counts) {
+          if (count > bestCount) {
+            best = city;
+            bestCount = count;
+          }
+        }
+        return best;
+      };
 
+      // The prototype shows the whole taxonomy, including single-venue cuisines;
+      // an empty tile is the only thing worth hiding.
       const cuisineFacets = FACET_CUISINES.map((candidate) => {
-        const matches = venues.filter((venue) => (venue.cuisines || []).includes(candidate.key));
+        const matches = candidate.dietary
+          ? venues.filter((venue) => (venue.dietary || []).some((d) => candidate.dietary.includes(d)))
+          : venues.filter((venue) => (venue.cuisines || []).includes(candidate.key));
         return {
           key: candidate.key,
           label: candidate.label,
           count: matches.length,
           image: firstCover(matches),
-          filter: { cuisine: candidate.key },
+          filter: candidate.dietary
+            ? { dietary: [candidate.dietary[0]] }
+            : { cuisine: candidate.key },
         };
-      }).filter((facet) => facet.count >= 3);
+      }).filter((facet) => facet.count >= 1);
 
       const regionFacets = FACET_REGIONS.map((region) => {
         const matches = venues.filter(
@@ -745,11 +776,12 @@ async function getFacets({ brand = 'ghana' } = {}) {
         return {
           key: region,
           label: region,
+          city: topCity(matches),
           count: matches.length,
           image: firstCover(matches),
           filter: { region },
         };
-      }).filter((facet) => facet.count >= 3);
+      }).filter((facet) => facet.count >= 1);
 
       return { cuisines: cuisineFacets, regions: regionFacets };
     },
