@@ -21,7 +21,7 @@
 const prisma = require('./prismaClient');
 const logger = require('./logger');
 const { matchesMood, normalizeMoodKey, computePlaceTags, computeCardChips } = require('./placeMoods');
-const { sortPlaceRows } = require('./placesHome');
+const { sortPlaceRows, isPlaceSortKey } = require('./placesHome');
 const { resolveRegionCentroid } = require('./locationGeo');
 const { normalizeRegion } = require('./placeResolver');
 const { GHANA_REGION_CAPITALS, canonicalGhanaRegion, capitalForRegion } = require('./ghanaRegions');
@@ -313,7 +313,13 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     longitude: true,
     tourCount: true,
     avgRating: true,
+    reviewAvgRating: true,
+    reviewCount: true,
     startingPrice: true,
+    // Tripadvisor's attributed snapshot lives on the 1:1 visit-info row.
+    visitInfo: {
+      select: { tripadvisorRating: true, tripadvisorReviewCount: true },
+    },
     // Card carousels: hero first, then the place's own gallery photos.
     media: {
       where: { kind: 'library', mappingStatus: 'matched' },
@@ -340,6 +346,11 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     category: r.category ?? null,
     tourCount: r.tourCount ?? 0,
     avgRating: r.avgRating ?? null,
+    // The card footer prefers the Tripadvisor snapshot, then Travio reviews.
+    tripadvisorRating: r.visitInfo?.tripadvisorRating ?? null,
+    tripadvisorReviewCount: r.visitInfo?.tripadvisorReviewCount ?? null,
+    reviewAvgRating: r.reviewAvgRating ?? null,
+    reviewCount: r.reviewCount ?? 0,
     startingPrice: r.startingPrice ?? null,
     tags: computePlaceTags(r, {}),
     chips: computeCardChips(r, {}),
@@ -379,9 +390,8 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
   }
 
   // View-all rails: rank the whole catalogue the way the home rail does.
-  const SORTS = new Set(['recommended', 'popular', 'hidden-gems', 'nearby']);
   const sortKey = normalizeMoodKey(sort);
-  if (SORTS.has(sortKey)) {
+  if (isPlaceSortKey(sortKey)) {
     const rows = await prisma.attraction.findMany({
       where: { status: 'ACTIVE', ...typeWhere, ...regionFilter },
       select,
