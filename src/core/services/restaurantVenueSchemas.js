@@ -17,6 +17,39 @@ const brand = z.enum(['ghana', 'africa', 'expedition']).default('ghana');
 /** Query-string booleans must not use z.coerce.boolean(): "false" is truthy. */
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 
+/** Comma-separated, lowercased list ("seafood,grill" → ['seafood','grill']). */
+const csvList = (max) =>
+  z
+    .string()
+    .trim()
+    .max(Math.max(160, max * 12))
+    .optional()
+    .transform((value) =>
+      value
+        ? value
+          .split(',')
+          .map((item) => item.trim().toLowerCase())
+          .filter(Boolean)
+        : undefined,
+    );
+
+/** Comma-separated integers within a range ("1,2" → [1,2]). Invalid values
+ *  are a 400, never silently dropped — a typo must not widen the results. */
+const csvNumberList = (min, max) =>
+  z
+    .string()
+    .trim()
+    .max(40)
+    .optional()
+    .transform((value) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : undefined))
+    .refine(
+      (items) =>
+        items === undefined ||
+        items.every((item) => /^\d+$/.test(item) && Number(item) >= min && Number(item) <= max),
+      { message: `Must be comma-separated integers between ${min} and ${max}` },
+    )
+    .transform((items) => (items === undefined ? undefined : items.map(Number)));
+
 const emptyBody = z.any().optional();
 
 // The review composer mirrors Tripadvisor's "Who did you go with?" choices.
@@ -31,21 +64,14 @@ const listQuerySchema = z.object({
       brand,
       q: z.string().trim().min(1).max(80).optional(),
       city: z.string().trim().min(1).max(80).optional(),
-      cuisine: z.string().trim().min(1).max(40).optional(),
-      dietary: z
-        .string()
-        .trim()
-        .max(160)
-        .optional()
-        .transform((value) =>
-          value
-            ? value
-                .split(',')
-                .map((item) => item.trim().toLowerCase())
-                .filter(Boolean)
-            : undefined,
-        ),
-      priceBand: z.coerce.number().int().min(1).max(4).optional(),
+      region: z.string().trim().min(1).max(80).optional(),
+      // Cuisine and amenity/meal facets accept a comma list so a rail can span
+      // related values ("Seafood & Grills" = seafood, grill, barbecue).
+      cuisine: csvList(40),
+      amenity: csvList(60),
+      mealType: csvList(30),
+      dietary: csvList(40),
+      priceBand: csvNumberList(1, 4),
       featured: booleanString.optional(),
       highDemand: booleanString.optional(),
       hasOffer: booleanString.optional(),

@@ -111,6 +111,12 @@ exports.getMoods = catchAsync(async (req, res) => {
   res.status(200).json({ status: 'success', data: { moods } });
 });
 
+/** GET /api/restaurant-venues/homepage/facets — cuisine + region tiles. */
+exports.getFacets = catchAsync(async (req, res) => {
+  const facets = await service.getFacets({ brand: req.query.brand || 'ghana' });
+  res.status(200).json({ status: 'success', data: facets });
+});
+
 /** GET /api/restaurant-venues/homepage/recommended */
 exports.getRecommended = catchAsync(async (req, res) => {
   const { userId } = req.user || {};

@@ -103,6 +103,26 @@ describe('restaurantVenueService', () => {
       expect(query.take).toBe(21);
     });
 
+    it('accepts comma facets for cuisine, amenities, meal types, region and price bands', async () => {
+      await service.listVenues({
+        brand: 'ghana',
+        region: 'Greater Accra',
+        cuisine: ['seafood', 'grill', 'barbecue'],
+        amenity: ['waterfront', 'beach'],
+        mealType: ['breakfast', 'brunch'],
+        priceBand: [1, 2],
+        sort: 'rating',
+        limit: 20,
+      });
+
+      const where = prisma.restaurantVenue.findMany.mock.calls[0][0].where;
+      expect(where.region).toEqual({ equals: 'Greater Accra', mode: 'insensitive' });
+      expect(where.cuisines).toEqual({ hasSome: ['seafood', 'grill', 'barbecue'] });
+      expect(where.amenities).toEqual({ hasSome: ['waterfront', 'beach'] });
+      expect(where.mealTypes).toEqual({ hasSome: ['breakfast', 'brunch'] });
+      expect(where.priceBand).toEqual({ in: [1, 2] });
+    });
+
     it('applies every documented facet filter', async () => {
       await service.listVenues({
         brand: 'ghana',
@@ -836,6 +856,35 @@ describe('restaurantVenueService', () => {
       await expect(service.listReviewFeed({ brand: 'moon' })).rejects.toThrow(/Unknown brand/);
       expect(prisma.restaurantVenueReview.findMany).not.toHaveBeenCalled();
       expect(prisma.restaurantVenueReview.aggregate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getFacets', () => {
+    it('counts cuisines and regions and illustrates each with a venue photo', async () => {
+      prisma.restaurantVenue.findMany.mockResolvedValue([
+        { region: 'Greater Accra', cuisines: ['ghanaian', 'african'], dietary: [], coverPhoto: 'https://img/accra-1.jpg', photos: [] },
+        { region: 'Greater Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: ['https://img/accra-2.jpg'] },
+        { region: 'Greater Accra', cuisines: ['ghanaian'], dietary: [], coverPhoto: null, photos: [] },
+        { region: 'Ashanti', cuisines: ['indian'], dietary: [], coverPhoto: 'https://img/kumasi.jpg', photos: [] },
+        { region: 'Ashanti', cuisines: ['indian'], dietary: [], coverPhoto: null, photos: [] },
+      ]);
+
+      const facets = await service.getFacets({ brand: 'ghana' });
+
+      const ghanaian = facets.cuisines.find((f) => f.key === 'ghanaian');
+      expect(ghanaian.count).toBe(3);
+      // First illustrated venue in rank order wins.
+      expect(ghanaian.image).toBe('https://img/accra-1.jpg');
+      expect(ghanaian.filter).toEqual({ cuisine: 'ghanaian' });
+
+      // Below the 3-venue floor, so not a tile.
+      expect(facets.cuisines.find((f) => f.key === 'african')).toBeUndefined();
+
+      const accra = facets.regions.find((f) => f.key === 'Greater Accra');
+      expect(accra.count).toBe(3);
+      expect(accra.filter).toEqual({ region: 'Greater Accra' });
+      // Two venues is below the floor.
+      expect(facets.regions.find((f) => f.key === 'Ashanti')).toBeUndefined();
     });
   });
 });

@@ -170,6 +170,8 @@ router.get('/reviews', validate(reviewFeedQuerySchema), controller.listReviewFee
 // is present; these reads stay public.
 router.get('/homepage/moods', validate(homeQuerySchema), controller.getMoods);
 
+router.get('/homepage/facets', validate(homeQuerySchema), controller.getFacets);
+
 router.get('/homepage/recommended', optionalAuth, validate(homeQuerySchema), controller.getRecommended);
 
 router.get('/homepage/likely-to-book-out', optionalAuth, validate(homeQuerySchema), controller.getLikelyToBookOut);

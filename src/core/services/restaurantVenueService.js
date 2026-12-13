@@ -422,7 +422,10 @@ function listCacheKey(params) {
     brand: params.brand,
     q: params.q || null,
     city: params.city || null,
+    region: params.region || null,
     cuisine: params.cuisine || null,
+    amenity: params.amenity || null,
+    mealType: params.mealType || null,
     dietary: params.dietary || null,
     priceBand: params.priceBand || null,
     featured: Boolean(params.featured),
@@ -513,11 +516,21 @@ function tokenFields(token) {
   ];
 }
 
+/** Normalise "one value or many" filter input into an array. */
+function asList(value) {
+  if (Array.isArray(value)) return value.filter((item) => item !== null && item !== undefined && item !== '');
+  if (value === null || value === undefined || value === '') return [];
+  return [value];
+}
+
 function baseWhere({
   brand,
   q,
   city,
+  region,
   cuisine,
+  amenity,
+  mealType,
   dietary,
   priceBand,
   featured,
@@ -571,9 +584,25 @@ function baseWhere({
     and.push(nearFilter(lat, lng, radiusKm));
   }
   if (city) where.city = { equals: city, mode: 'insensitive' };
-  if (cuisine) where.cuisines = { has: cuisine };
+  if (region) where.region = { equals: region, mode: 'insensitive' };
+
+  // Facets that live in string arrays accept one value or a comma list, so a
+  // rail can group related values ("Seafood & Grills" = seafood, grill, bbq).
+  const cuisines = asList(cuisine);
+  if (cuisines.length === 1) where.cuisines = { has: cuisines[0] };
+  else if (cuisines.length > 1) where.cuisines = { hasSome: cuisines };
+  const amenities = asList(amenity);
+  if (amenities.length === 1) where.amenities = { has: amenities[0] };
+  else if (amenities.length > 1) where.amenities = { hasSome: amenities };
+  const mealTypes = asList(mealType);
+  if (mealTypes.length === 1) where.mealTypes = { has: mealTypes[0] };
+  else if (mealTypes.length > 1) where.mealTypes = { hasSome: mealTypes };
+
   if (Array.isArray(dietary) && dietary.length > 0) where.dietary = { hasEvery: dietary };
-  if (priceBand) where.priceBand = priceBand;
+
+  const bands = asList(priceBand).map(Number).filter((n) => Number.isInteger(n));
+  if (bands.length === 1) where.priceBand = bands[0];
+  else if (bands.length > 1) where.priceBand = { in: bands };
   if (minRating != null) where.combinedRating = { gte: minRating };
   if (minReviews != null) where.combinedReviewCount = { gte: minReviews };
 
@@ -641,6 +670,90 @@ async function getMoods({ brand = 'ghana', limit = 8 } = {}) {
       return moods.filter((mood) => mood.count >= 3).slice(0, max);
     },
     MOODS_TTL_SECONDS,
+  );
+}
+
+/**
+ * The two tile rails: "Explore by Cuisine" and "Explore by Region".
+ *
+ * Counted from the live catalogue rather than hard-coded, and illustrated by
+ * the best-ranked venue that actually has a photo in that facet. One cached
+ * pass over the brand's venues keeps this cheap; the rows are small.
+ */
+const FACET_CUISINES = [
+  { key: 'ghanaian', label: 'Ghanaian' },
+  { key: 'african', label: 'African' },
+  { key: 'international', label: 'International' },
+  { key: 'italian', label: 'Italian' },
+  { key: 'chinese', label: 'Chinese' },
+  { key: 'indian', label: 'Indian' },
+  { key: 'lebanese', label: 'Lebanese' },
+  { key: 'american', label: 'American' },
+  { key: 'seafood', label: 'Seafood' },
+  { key: 'barbecue', label: 'BBQ & Grills' },
+  { key: 'cafe', label: 'Cafés' },
+  { key: 'french', label: 'French' },
+  { key: 'asian', label: 'Asian' },
+  { key: 'mexican', label: 'Mexican' },
+];
+
+const FACET_REGIONS = [
+  'Greater Accra', 'Ashanti', 'Eastern', 'Central', 'Western', 'Volta',
+  'Northern', 'Bono', 'Bono East', 'Ahafo', 'Western North', 'Oti',
+  'North East', 'Savannah', 'Upper East', 'Upper West',
+];
+
+const FACETS_TTL_SECONDS = 600;
+
+async function getFacets({ brand = 'ghana' } = {}) {
+  if (!BRANDS.includes(brand)) {
+    throw new AppError('Unknown brand', 400, { code: 'INVALID_BRAND' });
+  }
+  const key = `restaurant:facets:${brand}`;
+
+  return cache.getOrSet(
+    key,
+    async () => {
+      const venues = await prisma.restaurantVenue.findMany({
+        where: { status: 'ACTIVE', listings: { some: listingFilter(brand) } },
+        select: { region: true, cuisines: true, dietary: true, coverPhoto: true, photos: true },
+        orderBy: [{ rankingScore: 'desc' }, { combinedReviewCount: 'desc' }],
+        take: 2000,
+      });
+
+      const cover = (venue) => venue.coverPhoto || (venue.photos || [])[0] || null;
+      const firstCover = (matches) => {
+        const illustrated = matches.find((venue) => cover(venue));
+        return illustrated ? cover(illustrated) : null;
+      };
+
+      const cuisineFacets = FACET_CUISINES.map((candidate) => {
+        const matches = venues.filter((venue) => (venue.cuisines || []).includes(candidate.key));
+        return {
+          key: candidate.key,
+          label: candidate.label,
+          count: matches.length,
+          image: firstCover(matches),
+          filter: { cuisine: candidate.key },
+        };
+      }).filter((facet) => facet.count >= 3);
+
+      const regionFacets = FACET_REGIONS.map((region) => {
+        const matches = venues.filter(
+          (venue) => String(venue.region || '').toLowerCase() === region.toLowerCase(),
+        );
+        return {
+          key: region,
+          label: region,
+          count: matches.length,
+          image: firstCover(matches),
+          filter: { region },
+        };
+      }).filter((facet) => facet.count >= 3);
+
+      return { cuisines: cuisineFacets, regions: regionFacets };
+    },
+    FACETS_TTL_SECONDS,
   );
 }
 
@@ -1164,6 +1277,7 @@ module.exports = {
   searchTokens,
   listVenues,
   getMoods,
+  getFacets,
   suggestVenues,
   getVenue,
   resolveVenueId,
