@@ -248,6 +248,8 @@ jobs:
   # ── Migrations (once, before any container is replaced) ────────────────────
   migrate:
     name: Apply migrations
+    # Stays-only changes skip the platform image build; in that case the host's
+    # currently recorded platform image runs the idempotent migration check.
     needs: [changes, build]
     # Run before ANY app deploy, not only when the tip commit touches prisma/.
     # A schema change can land in an earlier commit whose release was skipped;
