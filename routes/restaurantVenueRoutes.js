@@ -29,6 +29,7 @@ const {
   submitReportSchema,
   submitClaimSchema,
   myClaimSchema,
+  submitDraftSchema,
   updateOwnVenueSchema,
   dashboardReadSchema,
   dashboardActivitySchema,
@@ -73,6 +74,16 @@ const claimLimiter = createUserLimiter({
   message: {
     status: 'fail',
     message: 'Too many restaurant claims submitted, please slow down.',
+  },
+});
+
+const draftLimiter = createUserLimiter({
+  name: 'restaurant-drafts',
+  defaultMax: 5,
+  defaultWindowMs: 60 * 60 * 1000,
+  message: {
+    status: 'fail',
+    message: 'Too many listing submissions, please slow down.',
   },
 });
 
@@ -415,8 +426,9 @@ router.get('/:slugOrId/reviews', validate(reviewsQuerySchema), controller.listRe
  *       200: { description: Venue retrieved successfully }
  *       404: { description: Venue not found }
  */
-// Keep literal paths above `/:slugOrId`: otherwise "my-venues" is read as a slug.
+// Keep literal paths above `/:slugOrId`: otherwise "my-venues"/"drafts" are read as slugs.
 router.get('/my-venues', protect, controller.listMyVenues);
+router.post('/drafts', protect, draftLimiter, validate(submitDraftSchema), controller.submitDraft);
 
 router.get('/:slugOrId', validate(venueSchema), controller.getVenue);
 

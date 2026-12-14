@@ -283,6 +283,7 @@ function toPublicVenue(venue, { detail = false, brand = 'ghana', now = new Date(
     id: venue.id,
     slug: venue.slug,
     name: venue.name,
+    status: venue.status,
     city: venue.city,
     region: venue.region,
     country: venue.country,

@@ -384,6 +384,35 @@ exports.resolveClaim = catchAsync(async (req, res) => {
   res.status(200).json({ status: 'success', data: { claim } });
 });
 
+/* ── owner-created draft listings ───────────────────────────────────────── */
+
+exports.submitDraft = catchAsync(async (req, res) => {
+  const data = await claimService.submitDraftListing({
+    brand: req.query.brand,
+    claimant: req.user,
+    input: req.body,
+    req,
+  });
+  res.status(201).json({ status: 'success', data });
+});
+
+exports.listAdminVenues = catchAsync(async (req, res) => {
+  const data = await claimService.listAdminVenues(req.query);
+  res.status(200).json({ status: 'success', data });
+});
+
+exports.adminPublishVenue = catchAsync(async (req, res) => {
+  const data = await claimService.adminPublishVenue({
+    venueId: req.params.venueId,
+    adminId: req.user.id,
+    action: req.body.action,
+    note: req.body.note,
+    brand: req.query.brand,
+    req,
+  });
+  res.status(200).json({ status: 'success', data });
+});
+
 /* ── owner dashboard ─────────────────────────────────────────────────────── */
 
 /**

@@ -183,7 +183,7 @@ async function listPendingClaims({ limit = 20, cursor } = {}) {
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
     include: {
-      venue: { select: { name: true, slug: true, city: true } },
+      venue: { select: { name: true, slug: true, city: true, status: true } },
       user: { select: { name: true, email: true } },
     },
   });
@@ -197,6 +197,7 @@ async function listPendingClaims({ limit = 20, cursor } = {}) {
       venueName: row.venue ? row.venue.name : null,
       venueSlug: row.venue ? row.venue.slug : null,
       venueCity: row.venue ? row.venue.city : null,
+      venueStatus: row.venue ? row.venue.status : null,
       claimantName: row.user ? row.user.name : null,
       claimantEmail: row.user ? row.user.email : null,
     })),
@@ -219,7 +220,7 @@ async function resolveClaim({ claimId, adminId, action, note, req }) {
 
   const claim = await prisma.restaurantVenueClaim.findUnique({
     where: { id: claimId },
-    include: { venue: { select: { id: true, slug: true, name: true, city: true } } },
+    include: { venue: { select: { id: true, slug: true, name: true, city: true, status: true } } },
   });
   if (!claim) throw new AppError('Claim not found', 404, { code: 'CLAIM_NOT_FOUND' });
   if (claim.status !== 'PENDING') {
@@ -229,13 +230,14 @@ async function resolveClaim({ claimId, adminId, action, note, req }) {
   }
 
   let membership = null;
+  const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.restaurantVenueClaim.update({
       where: { id: claim.id },
       data: {
         status: nextStatus,
         reviewedBy: adminId,
-        reviewedAt: new Date(),
+        reviewedAt: now,
         reviewNote: note ? String(note).trim() : null,
       },
     });
@@ -252,6 +254,29 @@ async function resolveClaim({ claimId, adminId, action, note, req }) {
         },
         update: { role: 'OWNER', status: 'ACTIVE' },
       });
+
+      // If the claim belongs to an owner-submitted draft, approving the claim
+      // should also publish the listing. Otherwise the venue stays invisible.
+      if (claim.venue?.status === 'DRAFT') {
+        await tx.restaurantVenue.update({
+          where: { id: claim.venueId },
+          data: { status: 'ACTIVE' },
+        });
+        const listingBrand = claim.brand && BRANDS.includes(claim.brand) ? claim.brand : 'ghana';
+        await tx.restaurantVenueListing.upsert({
+          where: { brand_venueId: { brand: listingBrand, venueId: claim.venueId } },
+          create: {
+            venueId: claim.venueId,
+            brand: listingBrand,
+            isActive: true,
+            isFeatured: false,
+            displayOrder: 0,
+            publishedById: adminId,
+            publishedAt: now,
+          },
+          update: { isActive: true, publishedById: adminId, publishedAt: now },
+        });
+      }
     }
   });
 
@@ -270,6 +295,10 @@ async function resolveClaim({ claimId, adminId, action, note, req }) {
     resourceId: claim.id,
     properties: { venueId: claim.venueId, brand: claim.brand },
   });
+  if (action === 'approve' && claim.venue) {
+    invalidate({ id: claim.venue.id, slug: claim.venue.slug });
+  }
+
   enqueueNotification({
     userId: claim.userId,
     type: 'RESTAURANT_CLAIM_UPDATE',
@@ -392,6 +421,412 @@ async function updateOwnVenue({ slugOrId, brand, editor, input, req }) {
   return { venue: toPublicVenue(updated, { detail: true }) };
 }
 
+function slugify(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72);
+}
+
+async function uniqueVenueSlug(name, city) {
+  const base = slugify(`${name}-${city}`) || slugify(name) || 'restaurant';
+  let candidate = base;
+  for (let i = 0; i < 20; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const existing = await prisma.restaurantVenue.findUnique({
+      where: { slug: candidate },
+      select: { id: true },
+    });
+    if (!existing) return candidate;
+    candidate = `${base}-${i + 2}`;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+function normalizeName(value) {
+  return String(value || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+async function findPossibleDuplicate({ name, city }) {
+  const nameNorm = normalizeName(name);
+  const cityNorm = normalizeName(city);
+  if (!nameNorm || !cityNorm) return null;
+  const candidates = await prisma.restaurantVenue.findMany({
+    where: {
+      city: { equals: String(city).trim(), mode: 'insensitive' },
+      status: { in: ['ACTIVE', 'DRAFT', 'PAUSED'] },
+    },
+    select: { id: true, slug: true, name: true, city: true, status: true },
+    take: 80,
+    orderBy: { createdAt: 'desc' },
+  });
+  return (
+    candidates.find((c) => {
+      const sameCity = normalizeName(c.city) === cityNorm;
+      const cName = normalizeName(c.name);
+      return sameCity && (cName === nameNorm || cName.includes(nameNorm) || nameNorm.includes(cName));
+    }) || null
+  );
+}
+
+async function submitDraftListing({ brand, claimant, input, req }) {
+  if (!BRANDS.includes(brand)) {
+    throw new AppError('Unknown brand', 400, { code: 'INVALID_BRAND' });
+  }
+  if (input.honeypot) {
+    throw new AppError('We could not submit your listing.', 400, { code: 'INVALID_SUBMISSION' });
+  }
+
+  // One pending draft per user per day to limit spam.
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const recentDrafts = await prisma.restaurantVenue.count({
+    where: {
+      status: 'DRAFT',
+      members: { some: { userId: claimant.id, role: 'OWNER', status: 'ACTIVE' } },
+      createdAt: { gte: dayAgo },
+    },
+  });
+  if (recentDrafts >= 3) {
+    throw new AppError(
+      'You have submitted a few listings recently. Please wait before adding another.',
+      429,
+      { code: 'DRAFT_RATE_LIMIT' },
+    );
+  }
+
+  const duplicate = await findPossibleDuplicate({ name: input.name, city: input.city });
+  if (duplicate) {
+    if (duplicate.status === 'ACTIVE') {
+      throw new AppError(
+        'This restaurant may already be listed. Claim the existing listing instead.',
+        409,
+        { code: 'DUPLICATE_VENUE', details: { venue: duplicate } },
+      );
+    }
+    throw new AppError(
+      'A listing for this restaurant is already being reviewed.',
+      409,
+      { code: 'DUPLICATE_DRAFT', details: { venue: duplicate } },
+    );
+  }
+
+  const slug = await uniqueVenueSlug(input.name, input.city);
+  const cuisines = cleanList(input.cuisines) || [];
+  const dietary = cleanList(input.dietary, { lowercase: true }) || [];
+  const amenities = cleanList(input.amenities) || [];
+  const mealTypes = cleanList(input.mealTypes, { lowercase: true }) || [];
+  const contactEmail = String(input.contactEmail || claimant.email || '').trim().toLowerCase();
+  const evidencePhone = input.contactPhone ? String(input.contactPhone).trim() : null;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const venue = await tx.restaurantVenue.create({
+      data: {
+        slug,
+        name: String(input.name).trim(),
+        status: 'DRAFT',
+        city: String(input.city).trim(),
+        region: input.region ? String(input.region).trim() : null,
+        addressLine: input.addressLine ? String(input.addressLine).trim() : null,
+        neighbourhood: input.neighbourhood ? String(input.neighbourhood).trim() : null,
+        cuisines,
+        dietary,
+        amenities,
+        mealTypes,
+        priceBand: input.priceBand ?? null,
+        phone: input.phone ? String(input.phone).trim() : (evidencePhone || null),
+        website: input.website ? String(input.website).trim() : null,
+        description: input.description ? String(input.description).trim() : null,
+        country: 'Ghana',
+        listings: {
+          create: {
+            brand,
+            isActive: true,
+            isFeatured: false,
+            displayOrder: 0,
+          },
+        },
+      },
+      include: { listings: { where: { brand }, take: 1 }, externalStats: true },
+    });
+
+    const membership = await tx.restaurantVenueMember.create({
+      data: {
+        venueId: venue.id,
+        userId: claimant.id,
+        role: 'OWNER',
+        status: 'ACTIVE',
+        createdById: claimant.id,
+      },
+    });
+
+    const claim = await tx.restaurantVenueClaim.create({
+      data: {
+        venueId: venue.id,
+        userId: claimant.id,
+        brand,
+        businessName: input.businessName ? String(input.businessName).trim() : String(input.name).trim(),
+        role: input.role ? String(input.role).trim() : null,
+        contactEmail,
+        phone: evidencePhone,
+        message: input.message ? String(input.message).trim() : null,
+        evidenceUrl: input.evidenceUrl ? String(input.evidenceUrl).trim() : null,
+        status: 'PENDING',
+      },
+    });
+
+    return { venue, membership, claim };
+  });
+
+  await logActivity({
+    userId: claimant.id,
+    action: 'restaurantVenue.draft_submitted',
+    resource: 'RestaurantVenue',
+    resourceId: result.venue.id,
+    metadata: { brand, claimId: result.claim.id },
+  });
+  enqueueEvent({
+    name: 'restaurant_venue.draft_submitted',
+    userId: claimant.id,
+    req,
+    resource: 'RestaurantVenue',
+    resourceId: result.venue.id,
+    properties: { venueName: result.venue.name, brand, claimId: result.claim.id },
+  });
+  notifyAdmin({
+    type: 'RESTAURANT_VENUE_DRAFT_PENDING',
+    title: 'New restaurant listing needs review',
+    message: `${result.venue.name} was submitted by an owner and is waiting for verification before it goes live.`,
+    data: { venueId: result.venue.id, claimId: result.claim.id, brand },
+  }).catch((err) => logger.warn('[admin] draft notification failed:', err?.message));
+
+  return {
+    venue: toPublicVenue(result.venue, { detail: true }),
+    membership: { id: result.membership.id, role: result.membership.role, status: result.membership.status },
+    claim: toClaim(result.claim),
+  };
+}
+
+async function listAdminVenues({ status, brand, q, limit = 20, cursor } = {}) {
+  if (brand && !BRANDS.includes(brand)) {
+    throw new AppError('Unknown brand', 400, { code: 'INVALID_BRAND' });
+  }
+  const decoded = cursor ? decodeReviewCursor(cursor) : null;
+  const where = {};
+  if (status) where.status = status;
+  if (brand) where.listings = { some: { brand } };
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: 'insensitive' } },
+      { city: { contains: q, mode: 'insensitive' } },
+      { slug: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+  if (decoded) {
+    where.AND = [
+      ...(where.AND || []),
+      {
+        OR: [
+          { createdAt: { lt: decoded.at } },
+          { createdAt: decoded.at, id: { lt: decoded.id } },
+        ],
+      },
+    ];
+  }
+
+  const rows = await prisma.restaurantVenue.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    include: {
+      listings: true,
+      members: {
+        where: { status: 'ACTIVE', role: 'OWNER' },
+        include: { user: { select: { name: true, email: true } } },
+        take: 3,
+      },
+      claims: {
+        where: { status: 'PENDING' },
+        orderBy: { createdAt: 'desc' },
+        take: 1,
+      },
+    },
+  });
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page[page.length - 1];
+  return {
+    venues: page.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      status: row.status,
+      city: row.city,
+      region: row.region,
+      addressLine: row.addressLine,
+      phone: row.phone,
+      website: row.website,
+      cuisines: row.cuisines || [],
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      listings: (row.listings || []).map((l) => ({ brand: l.brand, isActive: l.isActive })),
+      owners: (row.members || []).map((m) => ({
+        id: m.userId,
+        name: m.user?.name || null,
+        email: m.user?.email || null,
+      })),
+      pendingClaim: row.claims?.[0] ? toClaim(row.claims[0]) : null,
+    })),
+    pagination: {
+      limit,
+      hasMore,
+      nextCursor:
+        hasMore && last ? encodeCursor({ c: last.createdAt.toISOString(), id: last.id }) : null,
+    },
+  };
+}
+
+async function adminPublishVenue({ venueId, adminId, action, note, brand, req }) {
+  if (!['publish', 'reject', 'pause', 'close'].includes(action)) {
+    throw new AppError('Invalid action', 400, { code: 'INVALID_VENUE_ACTION' });
+  }
+
+  const venue = await prisma.restaurantVenue.findUnique({
+    where: { id: venueId },
+    include: {
+      listings: true,
+      claims: { where: { status: 'PENDING' }, orderBy: { createdAt: 'desc' } },
+    },
+  });
+  if (!venue) throw new AppError('Venue not found', 404, { code: 'VENUE_NOT_FOUND' });
+
+  const nextStatus =
+    action === 'publish' ? 'ACTIVE'
+      : action === 'pause' ? 'PAUSED'
+        : action === 'close' ? 'CLOSED'
+          : venue.status; // reject keeps status (DRAFT stays DRAFT)
+
+  const now = new Date();
+  let approvedClaim = null;
+
+  await prisma.$transaction(async (tx) => {
+    if (action !== 'reject') {
+      await tx.restaurantVenue.update({
+        where: { id: venue.id },
+        data: { status: nextStatus },
+      });
+      // Ensure listing exists and is active for the brand being published.
+      const listingBrand = brand && BRANDS.includes(brand) ? brand : (venue.listings?.[0]?.brand || 'ghana');
+      await tx.restaurantVenueListing.upsert({
+        where: { brand_venueId: { brand: listingBrand, venueId: venue.id } },
+        create: {
+          venueId: venue.id,
+          brand: listingBrand,
+          isActive: action === 'publish' || action === 'pause',
+          isFeatured: false,
+          displayOrder: 0,
+          publishedById: action === 'publish' ? adminId : null,
+          publishedAt: action === 'publish' ? now : null,
+        },
+        update: {
+          isActive: action === 'publish' || action === 'pause',
+          ...(action === 'publish' ? { publishedById: adminId, publishedAt: now } : {}),
+        },
+      });
+    }
+
+    // When publishing a draft, approve the pending ownership claim and ensure membership.
+    if (action === 'publish') {
+      const pending = venue.claims?.[0] || null;
+      if (pending) {
+        approvedClaim = await tx.restaurantVenueClaim.update({
+          where: { id: pending.id },
+          data: {
+            status: 'APPROVED',
+            reviewedBy: adminId,
+            reviewedAt: now,
+            reviewNote: note ? String(note).trim() : 'Approved with listing publication.',
+          },
+        });
+        await tx.restaurantVenueMember.upsert({
+          where: { venueId_userId: { venueId: venue.id, userId: pending.userId } },
+          create: {
+            venueId: venue.id,
+            userId: pending.userId,
+            role: 'OWNER',
+            status: 'ACTIVE',
+            createdById: adminId,
+          },
+          update: { role: 'OWNER', status: 'ACTIVE' },
+        });
+      }
+    }
+
+    // Rejecting a draft: reject the pending claim but keep venue as DRAFT.
+    if (action === 'reject' && venue.claims?.[0]) {
+      approvedClaim = await tx.restaurantVenueClaim.update({
+        where: { id: venue.claims[0].id },
+        data: {
+          status: 'REJECTED',
+          reviewedBy: adminId,
+          reviewedAt: now,
+          reviewNote: note ? String(note).trim() : null,
+        },
+      });
+    }
+  });
+
+  invalidate({ id: venue.id, slug: venue.slug });
+
+  await logActivity({
+    userId: adminId,
+    action: `restaurantVenue.${action}`,
+    resource: 'RestaurantVenue',
+    resourceId: venue.id,
+    metadata: { previousStatus: venue.status, nextStatus, note: note || null },
+  });
+  enqueueEvent({
+    name: `restaurant_venue.${action}`,
+    userId: adminId,
+    req,
+    resource: 'RestaurantVenue',
+    resourceId: venue.id,
+    properties: { previousStatus: venue.status, nextStatus },
+  });
+
+  // Notify the claimant/owner when we have one.
+  const claim = approvedClaim || venue.claims?.[0] || null;
+  if (claim?.userId) {
+    const published = action === 'publish';
+    const rejected = action === 'reject';
+    enqueueNotification({
+      userId: claim.userId,
+      type: 'RESTAURANT_VENUE_PUBLISH_UPDATE',
+      title: published
+        ? 'Your restaurant listing is live'
+        : rejected
+          ? 'Your restaurant listing needs changes'
+          : 'Your restaurant listing was updated',
+      message: published
+        ? `${venue.name} is now live on Travio. You can manage your listing and respond to diners.`
+        : rejected
+          ? `We couldn't publish ${venue.name} yet.${note ? ` ${String(note).trim()}` : ' Reply to this message or submit clearer evidence.'}`
+          : `${venue.name} was updated by the Travio team.`,
+      data: { venueId: venue.id, venueSlug: venue.slug, status: nextStatus },
+    }).catch((err) => logger.warn('[notification] venue publish update failed:', err?.message));
+  }
+
+  return { venue: { id: venue.id, slug: venue.slug, name: venue.name, status: nextStatus } };
+}
+
 module.exports = {
   submitClaim,
   getMyClaim,
@@ -399,4 +834,7 @@ module.exports = {
   resolveClaim,
   listMyVenues,
   updateOwnVenue,
+  submitDraftListing,
+  listAdminVenues,
+  adminPublishVenue,
 };

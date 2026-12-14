@@ -24,6 +24,8 @@ const {
   createInviteSchema,
   pendingClaimsQuerySchema,
   resolveClaimSchema,
+  adminListVenuesQuerySchema,
+  adminPublishVenueSchema,
   listVenueOffersSchema,
   createVenueOfferSchema,
   updateVenueOfferSchema,
@@ -157,6 +159,24 @@ router.patch(
   requirePermission('reviews.moderate'),
   validate(resolveClaimSchema),
   controller.resolveClaim,
+);
+
+/**
+ * Draft venue queue and publication. Publishing a DRAFT makes it publicly
+ * visible and approves the owner's pending claim in one action.
+ */
+router.get(
+  '/venues',
+  requirePermission('reviews.view'),
+  validate(adminListVenuesQuerySchema),
+  controller.listAdminVenues,
+);
+
+router.patch(
+  '/venues/:venueId/publish',
+  requirePermission('reviews.moderate'),
+  validate(adminPublishVenueSchema),
+  controller.adminPublishVenue,
 );
 
 module.exports = router;

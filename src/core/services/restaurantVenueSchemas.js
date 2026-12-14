@@ -446,6 +446,68 @@ const resolveClaimSchema = z.object({
   params: z.object({ claimId: z.string().trim().min(1).max(120) }),
 });
 
+/* ── owner-created draft listing (not-listed path) ───────────────────────── */
+
+/**
+ * An owner can create a DRAFT listing when their restaurant is not in the
+ * catalogue yet. The venue is never public until an admin verifies and
+ * publishes it. The same request also opens a PENDING ownership claim.
+ */
+const submitDraftSchema = z.object({
+  body: z
+    .object({
+      name: z.string().trim().min(2).max(160),
+      city: z.string().trim().min(2).max(80),
+      region: z.string().trim().max(80).optional(),
+      addressLine: z.string().trim().max(200).optional(),
+      neighbourhood: z.string().trim().max(120).optional(),
+      cuisines: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+      dietary: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+      amenities: z.array(z.string().trim().min(1).max(60)).max(30).optional(),
+      mealTypes: z.array(z.string().trim().min(1).max(40)).max(8).optional(),
+      priceBand: z.coerce.number().int().min(1).max(4).optional(),
+      phone: z.string().trim().min(7).max(40).optional(),
+      website: httpUrl.optional(),
+      description: z.string().trim().max(3000).optional(),
+      // claim / evidence
+      businessName: z.string().trim().min(2).max(160).optional(),
+      role: z.string().trim().min(2).max(80).optional(),
+      contactEmail: z.string().trim().email().max(200).optional(),
+      contactPhone: z.string().trim().min(7).max(40).optional(),
+      message: z.string().trim().min(10).max(2000),
+      evidenceUrl: httpUrl.optional(),
+      honeypot: z.string().max(200).optional(),
+    })
+    .strict(),
+  query: z.object({ brand }).passthrough(),
+  params: z.object({}).optional(),
+});
+
+const adminListVenuesQuerySchema = z.object({
+  body: emptyBody,
+  query: z
+    .object({
+      brand,
+      status: z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'CLOSED']).optional(),
+      q: z.string().trim().max(120).optional(),
+      limit: z.coerce.number().int().min(1).max(50).default(20),
+      cursor: z.string().max(500).optional(),
+    })
+    .passthrough(),
+  params: z.object({}).optional(),
+});
+
+const adminPublishVenueSchema = z.object({
+  body: z
+    .object({
+      action: z.enum(['publish', 'reject', 'pause', 'close']),
+      note: z.string().trim().max(500).optional(),
+    })
+    .strict(),
+  query: z.object({ brand }).passthrough(),
+  params: z.object({ venueId: z.string().trim().min(1).max(120) }),
+});
+
 /** Owners can correct presentation fields, never ratings or external stats. */
 const updateOwnVenueSchema = z.object({
   body: z
@@ -765,6 +827,9 @@ module.exports = {
   myClaimSchema,
   pendingClaimsQuerySchema,
   resolveClaimSchema,
+  submitDraftSchema,
+  adminListVenuesQuerySchema,
+  adminPublishVenueSchema,
   updateOwnVenueSchema,
   dashboardReadSchema,
   dashboardActivitySchema,
