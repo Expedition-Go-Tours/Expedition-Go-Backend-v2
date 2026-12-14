@@ -10,9 +10,9 @@
  *     Google Maps). They become `source = IMPORTED` rows with an explicit
  *     `externalSource`, are public as an attributed "From around the web"
  *     list, and NEVER enter the attraction's Travio rating aggregate.
- *   - Fictional entries are AI-written layout samples. They are stored with
- *     `isSample = true` and `status = ARCHIVED` for admin/staging reference
- *     only; public queries exclude them by both flags.
+ *   - Fictional entries are AI-written layout samples. They are stored and
+ *     shown with `isSample = true` so the storefront can label them clearly;
+ *     their scores count in the place rating aggregate like any other review.
  *   - The highlight is the one selected account per place (it is also one of
  *     that place's 20 full reviews) and is flagged `isHighlight = true`.
  *   - The 7 proposed additions in the dataset have no Attraction yet: they are
@@ -104,7 +104,7 @@ function buildReviewData(attraction, review, authorId, dataset) {
       visitKey: `import-${COLLECTION}-${order}`,
       isSample: sample,
       isHighlight: Boolean(review.highlight),
-      status: sample ? 'ARCHIVED' : 'APPROVED',
+      status: 'APPROVED',
       createdAt,
     },
     update: {
@@ -156,6 +156,8 @@ async function main() {
     created: 0,
     updated: 0,
     stagedReviews: 0,
+    rebuilt: 0,
+    attractionIds: new Set(),
   };
   const seenKeys = [];
 
@@ -175,6 +177,7 @@ async function main() {
       continue;
     }
     counts.mappedPlaces += 1;
+    counts.attractionIds.add(attraction.id);
 
     for (const review of place.reviews) {
       const sample = review.kind !== 'PUBLISHED';
@@ -218,6 +221,18 @@ async function main() {
     counts.pruned = removed.count;
   }
 
+  if (!dryRun) {
+    const { rebuildAttractionRating } = require('../src/core/services/placeReviewRatings');
+    const cache = require('../src/core/services/cacheHelper');
+    let rebuilt = 0;
+    for (const id of counts.attractionIds) {
+      await prisma.$transaction((tx) => rebuildAttractionRating(tx, id), { timeout: 15000 });
+      rebuilt += 1;
+    }
+    await cache.invalidateKeys(['hp:place:*', 'hp:places:*']);
+    counts.rebuilt = rebuilt;
+  }
+
   console.log('[place-reviews] result:', JSON.stringify({
     places: counts.places,
     mappedPlaces: counts.mappedPlaces,
@@ -229,6 +244,7 @@ async function main() {
     created: counts.created,
     updated: counts.updated,
     stagedReviews: counts.stagedReviews,
+    rebuilt: counts.rebuilt,
     pruned: counts.pruned || 0,
     dryRun,
   }, null, 1));

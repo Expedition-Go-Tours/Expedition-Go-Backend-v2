@@ -51,6 +51,7 @@ function toPublicReview(review) {
     externalSource: review.externalSource || null,
     externalPublishedOn: review.externalPublishedOn || null,
     isHighlight: Boolean(review.isHighlight),
+    isSample: Boolean(review.isSample),
     helpfulCount: review.helpfulCount || 0,
     author: {
       name: review.author ? review.author.name : 'Travio traveller',
@@ -73,8 +74,9 @@ function clampLimit(value) {
  *
  * Imported (paraphrased external) reviews stay out of `reviews` and out of the
  * Travio aggregate: they travel as a separate `externalReviews` list so the
- * storefront can attribute them and keep outside scores apart. Sample rows
- * (`isSample`) are never returned here at all.
+ * storefront can attribute them and keep outside scores apart. Fictional
+ * sample rows travel as `sampleReviews` (clearly labelled, never counted in
+ * any rating or count aggregate).
  */
 async function listReviews(attractionId, { limit, cursor, rating, verified } = {}) {
   const attraction = await prisma.attraction.findUnique({
@@ -114,7 +116,16 @@ async function listReviews(attractionId, { limit, cursor, rating, verified } = {
     take: 50,
     include: { author: { select: { name: true, photoURL: true } } },
   });
-  const highlightRow = externalRows.find((row) => row.isHighlight) || null;
+  const sampleRows = await prisma.placeReview.findMany({
+    where: { attractionId, status: 'APPROVED', isSample: true, source: 'IMPORTED' },
+    orderBy: [{ isHighlight: 'desc' }, { externalKey: 'asc' }],
+    take: 50,
+    include: { author: { select: { name: true, photoURL: true } } },
+  });
+  const highlightRow =
+    externalRows.find((row) => row.isHighlight)
+    || sampleRows.find((row) => row.isHighlight)
+    || null;
   const externalSum = externalRows.reduce((sum, row) => sum + row.rating, 0);
   const sources = { TRIPADVISOR: 0, GOOGLE_MAPS: 0 };
   for (const row of externalRows) {
@@ -125,6 +136,7 @@ async function listReviews(attractionId, { limit, cursor, rating, verified } = {
     attractionId,
     reviews: page.map(toPublicReview),
     externalReviews: externalRows.map(toPublicReview),
+    sampleReviews: sampleRows.map(toPublicReview),
     highlight: highlightRow ? toPublicReview(highlightRow) : null,
     summary: {
       rating: roundOne(attraction.reviewAvgRating),

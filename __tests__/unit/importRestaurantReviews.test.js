@@ -75,7 +75,7 @@ describe('importRestaurantReviews mapping', () => {
     expect(data.update).not.toHaveProperty('venueId');
   });
 
-  it('stores fictional entries as archived samples', () => {
+  it('stores fictional entries as approved samples', () => {
     const review = {
       order: 2,
       kind: 'FICTIONAL',
@@ -94,7 +94,7 @@ describe('importRestaurantReviews mapping', () => {
       source: 'IMPORTED',
       externalSource: null,
       isSample: true,
-      status: 'ARCHIVED',
+      status: 'APPROVED',
     });
     expect(data.update).not.toHaveProperty('status');
   });

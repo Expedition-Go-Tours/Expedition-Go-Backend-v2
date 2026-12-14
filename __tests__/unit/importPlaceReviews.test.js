@@ -102,7 +102,7 @@ describe('importPlaceReviews mapping', () => {
     expect(data.update).not.toHaveProperty('attractionId');
   });
 
-  it('stores fictional entries as archived samples', () => {
+  it('stores fictional entries as approved samples', () => {
     const review = {
       order: 2,
       kind: 'FICTIONAL',
@@ -123,7 +123,7 @@ describe('importPlaceReviews mapping', () => {
       source: 'IMPORTED',
       externalSource: null,
       isSample: true,
-      status: 'ARCHIVED',
+      status: 'APPROVED',
       companions: [],
     });
     expect(data.create.externalPublishedOn).toBeNull();

@@ -310,7 +310,7 @@ describe('placeReviewWriteService', () => {
       ).rejects.toMatchObject({ errorCode: 'REVIEW_NOT_ACTIVE' });
     });
 
-    it('never moves the Travio aggregate for imported or sample rows', async () => {
+    it('moves the aggregate for imported and sample reviews like any approved review', async () => {
       const imported = {
         ...pending,
         status: 'APPROVED',
@@ -318,8 +318,7 @@ describe('placeReviewWriteService', () => {
         isSample: false,
       };
       await write.moderateReview({ review: imported, action: 'reject' });
-      expect(ratings.removeApprovedRating).not.toHaveBeenCalled();
-      expect(ratings.addApprovedRating).not.toHaveBeenCalled();
+      expect(ratings.removeApprovedRating).toHaveBeenCalledWith(prisma, 'p1', { rating: 4, verified: false });
 
       const sample = {
         ...pending,
@@ -328,7 +327,7 @@ describe('placeReviewWriteService', () => {
         isSample: true,
       };
       await write.moderateReview({ review: sample, action: 'approve' });
-      expect(ratings.addApprovedRating).not.toHaveBeenCalled();
+      expect(ratings.addApprovedRating).toHaveBeenCalledWith(prisma, 'p1', { rating: 4, verified: false });
     });
   });
 

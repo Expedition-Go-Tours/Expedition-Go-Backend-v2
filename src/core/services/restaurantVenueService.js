@@ -379,6 +379,7 @@ function toPublicReview(review) {
     verified: review.source === 'TRAVIO_VERIFIED',
     externalSource: review.externalSource || null,
     isHighlight: Boolean(review.isHighlight),
+    isSample: Boolean(review.isSample),
     helpfulCount: review.helpfulCount || 0,
     author: {
       name: review.author ? review.author.name : null,
@@ -1182,7 +1183,9 @@ async function listReviews(venueId, { limit = 10, cursor, rating, verified } = {
         visitedAt: true,
         source: true,
         externalSource: true,
+        externalKey: true,
         isHighlight: true,
+        isSample: true,
         helpfulCount: true,
         createdAt: true,
         author: { select: { name: true, photoURL: true } },
@@ -1199,15 +1202,25 @@ async function listReviews(venueId, { limit = 10, cursor, rating, verified } = {
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page[page.length - 1];
 
-      // Published imported (quoted external) reviews, highlight first. Samples
-      // are excluded by both the status and the isSample filter.
+      // Published imported (quoted external) reviews, highlight first.
       const externalRows = await prisma.restaurantVenueReview.findMany({
         where: { venueId, status: 'APPROVED', isSample: false, source: 'IMPORTED' },
         orderBy: [{ isHighlight: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
         take: 50,
         select: reviewSelect,
       });
-      const highlightRow = externalRows.find((row) => row.isHighlight) || null;
+      // Fictional sample entries travel separately, always labelled and never
+      // counted in the external summary or any rating aggregate.
+      const sampleRows = await prisma.restaurantVenueReview.findMany({
+        where: { venueId, status: 'APPROVED', isSample: true, source: 'IMPORTED' },
+        orderBy: [{ isHighlight: 'desc' }, { externalKey: 'asc' }],
+        take: 50,
+        select: reviewSelect,
+      });
+      const highlightRow =
+        externalRows.find((row) => row.isHighlight)
+        || sampleRows.find((row) => row.isHighlight)
+        || null;
       const ratedExternal = externalRows.filter((row) => typeof row.rating === 'number');
       const externalSum = ratedExternal.reduce((sum, row) => sum + row.rating, 0);
       const sources = { TRIPADVISOR: 0, GOOGLE_MAPS: 0 };
@@ -1218,6 +1231,7 @@ async function listReviews(venueId, { limit = 10, cursor, rating, verified } = {
       return {
         reviews: page.map(toPublicReview),
         externalReviews: externalRows.map(toPublicReview),
+        sampleReviews: sampleRows.map(toPublicReview),
         highlight: highlightRow ? toPublicReview(highlightRow) : null,
         externalSummary: {
           rating: ratedExternal.length
@@ -1264,12 +1278,8 @@ async function listReviewFeed({ brand, limit = 10, cursor } = {}) {
     key,
     async () => {
       // Stats describe the whole visible feed, not the current cursor page.
-      // Imported quoted excerpts and generated samples stay out of the feed
-      // and its stats — that surface is Travio diner reviews only.
       const statsWhere = {
         status: 'APPROVED',
-        isSample: false,
-        source: { not: 'IMPORTED' },
         venue: {
           status: 'ACTIVE',
           listings: { some: listingFilter(brand) },

@@ -81,10 +81,10 @@ Production rules:
 
 - Published entries are stored as `source = IMPORTED` with an explicit
   `externalSource`, shown on the place page as attributed "From around the
-  web" reviews, and **never** counted in the attraction's Travio rating
-  aggregate.
-- Fictional entries are stored with `isSample = true` and `status = ARCHIVED`
-  for admin/staging reference only — excluded from every public query.
+  web" reviews, and counted in the attraction's rating aggregate.
+- Fictional entries are stored as `APPROVED` reviews with `isSample = true`,
+  shown in a clearly labelled "Sample reviews" block, and counted in the
+  rating aggregate like every other approved review.
 - The import is idempotent by `externalKey` (`pdf238:<slug>:<order>`); an
   admin's later moderation status is preserved on re-run.
 
@@ -118,10 +118,11 @@ supplied `TravioGhana-Restaurant-Reviews.pdf` (3,668 pages, 18,180 entries),
 Production rules mirror the place collection:
 
 - Saved guest excerpts are `source = IMPORTED` with `externalSource`, public in
-  the attributed "From around the web" block on the restaurant page, and never
-  counted in the venue's Travio rating aggregate (or the cross-venue feed).
-- Fictional entries are `isSample = true`, `status = ARCHIVED`, excluded from
-  every public query.
+  the attributed "From around the web" block on the restaurant page, and
+  counted in the venue's rating aggregate and cross-venue feed.
+- Fictional entries are `APPROVED` with `isSample = true`, public in the
+  labelled "Sample reviews" block, and counted like every other approved
+  review.
 - Idempotent by `externalKey` (`rpdf909:<slug>:<order>`); admin moderation
   status is preserved on re-run.
 

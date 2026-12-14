@@ -93,11 +93,9 @@ describe('placeReviewRatings', () => {
 
     expect(row).toMatchObject({ reviewCount: 4, ratingSum: 19, reviewAvgRating: 4.75, verifiedReviewCount: 2 });
     expect(row.reviewDistribution).toEqual({ '5': 3, '4': 1, '3': 0, '2': 0, '1': 0 });
-    expect(prisma.placeReview.groupBy.mock.calls[0][0].where).toMatchObject({
+    expect(prisma.placeReview.groupBy.mock.calls[0][0].where).toEqual({
       attractionId: 'p1',
       status: 'APPROVED',
-      isSample: false,
-      source: { not: 'IMPORTED' },
     });
   });
 });

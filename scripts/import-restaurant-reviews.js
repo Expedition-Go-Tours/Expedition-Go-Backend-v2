@@ -11,9 +11,9 @@
  *     They become `source = IMPORTED` rows with an explicit `externalSource`,
  *     are public as an attributed "From around the web" list, and NEVER enter
  *     the venue's Travio rating aggregate.
- *   - Fictional entries are generated layout samples. They are stored with
- *     `isSample = true` and `status = ARCHIVED` for admin/staging reference
- *     only; public queries exclude them by both flags.
+ *   - Fictional entries are generated layout samples. They are stored and
+ *     shown with `isSample = true` so the storefront can label them clearly;
+ *     their scores count in the venue rating aggregate like any other review.
  *   - The highlight is the one selected entry per restaurant (also one of that
  *     restaurant's 20 entries) and is flagged `isHighlight = true`.
  *   - One saved guest excerpt has no recorded score (`rating = null`); the
@@ -86,7 +86,7 @@ function buildReviewData(venue, review, authorId, dataset) {
       visitKey: `import-${COLLECTION}-${order}`,
       isSample: sample,
       isHighlight: Boolean(review.highlight),
-      status: sample ? 'ARCHIVED' : 'APPROVED',
+      status: 'APPROVED',
       createdAt,
     },
     update: {
@@ -133,6 +133,8 @@ async function main() {
     created: 0,
     updated: 0,
     ratingUnavailable: 0,
+    rebuilt: 0,
+    venueIds: new Set(),
   };
   const seenKeys = [];
 
@@ -144,6 +146,7 @@ async function main() {
       continue;
     }
     counts.mapped += 1;
+    counts.venueIds.add(venue.id);
 
     for (const review of restaurant.reviews) {
       const sample = review.kind !== 'GUEST';
@@ -188,6 +191,18 @@ async function main() {
     counts.pruned = removed.count;
   }
 
+  if (!dryRun) {
+    const { rebuildVenueRating } = require('../src/core/services/restaurantVenueRatings');
+    const cache = require('../src/core/services/cacheHelper');
+    let rebuilt = 0;
+    for (const id of counts.venueIds) {
+      await prisma.$transaction((tx) => rebuildVenueRating(tx, id), { timeout: 15000 });
+      rebuilt += 1;
+    }
+    await cache.invalidateKeys(['rv:*']);
+    counts.rebuilt = rebuilt;
+  }
+
   console.log('[restaurant-reviews] result:', JSON.stringify({
     restaurants: counts.restaurants,
     mapped: counts.mapped,
@@ -197,6 +212,7 @@ async function main() {
     samples: counts.samples,
     highlights: counts.highlights,
     ratingUnavailable: counts.ratingUnavailable,
+    rebuilt: counts.rebuilt,
     created: counts.created,
     updated: counts.updated,
     pruned: counts.pruned || 0,

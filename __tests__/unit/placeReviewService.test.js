@@ -69,7 +69,8 @@ describe('placeReviewService', () => {
 
     prisma.placeReview.findMany
       .mockResolvedValueOnce([native])
-      .mockResolvedValueOnce([highlight, external]);
+      .mockResolvedValueOnce([highlight, external])
+      .mockResolvedValueOnce([]);
 
     const result = await service.listReviews('p1', { limit: 10 });
 
@@ -106,18 +107,20 @@ describe('placeReviewService', () => {
       isHighlight: false,
     });
     expect(result.externalReviews[1].externalPublishedOn.toISOString()).toBe('2017-09-23T00:00:00.000Z');
-    expect(result.externalReviews[1]).not.toHaveProperty('isSample');
+    expect(result.externalReviews[1].isSample).toBe(false);
   });
 
   it('returns no highlight and a zero external summary when only native reviews exist', async () => {
     prisma.placeReview.findMany
       .mockResolvedValueOnce([row()])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
 
     const result = await service.listReviews('p1', { limit: 10 });
 
     expect(result.highlight).toBeNull();
     expect(result.externalReviews).toEqual([]);
+    expect(result.sampleReviews).toEqual([]);
     expect(result.externalSummary).toEqual({
       rating: null,
       reviewCount: 0,
@@ -128,11 +131,50 @@ describe('placeReviewService', () => {
   it('narrows the verified=false filter to community reviews only', async () => {
     prisma.placeReview.findMany
       .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
 
     await service.listReviews('p1', { limit: 10, verified: false });
 
     expect(prisma.placeReview.findMany.mock.calls[0][0].where.source).toBe('TRAVIO_COMMUNITY');
+  });
+
+  it('returns fictional samples in a separate sampleReviews list, excluded only from externalSummary', async () => {
+    const sample = row({
+      id: 'sample1',
+      source: 'IMPORTED',
+      isSample: true,
+      isHighlight: true,
+      title: 'A sample title',
+      rating: 4,
+      author: { name: 'Sample review', photoURL: null },
+    });
+    prisma.placeReview.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([sample]);
+
+    const result = await service.listReviews('p1', { limit: 10 });
+
+    expect(prisma.placeReview.findMany.mock.calls[2][0].where).toMatchObject({
+      attractionId: 'p1',
+      status: 'APPROVED',
+      isSample: true,
+      source: 'IMPORTED',
+    });
+    expect(result.sampleReviews.map((r) => r.id)).toEqual(['sample1']);
+    expect(result.sampleReviews[0]).toMatchObject({
+      isSample: true,
+      isHighlight: true,
+      rating: 4,
+    });
+    expect(result.externalReviews).toEqual([]);
+    expect(result.externalSummary).toEqual({
+      rating: null,
+      reviewCount: 0,
+      sources: { TRIPADVISOR: 0, GOOGLE_MAPS: 0 },
+    });
+    expect(result.highlight).toMatchObject({ id: 'sample1', isSample: true });
   });
 
   it('lists imported and sample rows for the admin view', async () => {
@@ -141,7 +183,7 @@ describe('placeReviewService', () => {
         id: 'sample1',
         source: 'IMPORTED',
         isSample: true,
-        status: 'ARCHIVED',
+        status: 'APPROVED',
         externalKey: 'pdf238:kakum-national-park:01',
         attraction: { name: 'Kakum National Park', slug: 'kakum-national-park' },
       }),
@@ -158,7 +200,7 @@ describe('placeReviewService', () => {
     expect(result.reviews[0]).toMatchObject({
       id: 'sample1',
       isSample: true,
-      status: 'ARCHIVED',
+      status: 'APPROVED',
       externalKey: 'pdf238:kakum-national-park:01',
       attraction: { name: 'Kakum National Park', slug: 'kakum-national-park' },
     });

@@ -106,10 +106,9 @@ async function removeApprovedRating(tx, venueId, { rating, verified = false }) {
  * used on normal writes; that would turn one review submission into a scan.
  */
 async function rebuildVenueRating(tx, venueId) {
-  const nativeWhere = { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } };
   const groups = await tx.restaurantVenueReview.groupBy({
     by: ['rating'],
-    where: nativeWhere,
+    where: { venueId, status: 'APPROVED' },
     _count: { _all: true },
   });
   const [verifiedCount, last] = await Promise.all([
@@ -117,21 +116,25 @@ async function rebuildVenueRating(tx, venueId) {
       where: { venueId, status: 'APPROVED', source: 'TRAVIO_VERIFIED' },
     }),
     tx.restaurantVenueReview.findFirst({
-      where: nativeWhere,
+      where: { venueId, status: 'APPROVED' },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     }),
   ]);
 
   let count = 0;
+  let ratedCount = 0;
   let sum = 0;
   const distribution = {};
   for (const value of RATINGS) distribution[String(value)] = 0;
   for (const group of groups) {
     const n = group._count ? group._count._all : 0;
-    distribution[String(group.rating)] = n;
     count += n;
-    sum += group.rating * n;
+    if (group.rating != null) {
+      distribution[String(group.rating)] = n;
+      ratedCount += n;
+      sum += group.rating * n;
+    }
   }
 
   await tx.restaurantVenue.update({
@@ -139,7 +142,7 @@ async function rebuildVenueRating(tx, venueId) {
     data: {
       reviewCount: count,
       ratingSum: sum,
-      averageRating: count > 0 ? round4(sum / count) : null,
+      averageRating: ratedCount > 0 ? round4(sum / ratedCount) : null,
       verifiedReviewCount: verifiedCount,
       distribution,
       lastReviewAt: last ? last.createdAt : null,

@@ -491,13 +491,13 @@ async function moderateReview({ reviewId, adminId, action, reason, req }) {
   const becomesApproved = nextStatus === 'APPROVED';
 
   const updated = await prisma.$transaction(async (tx) => {
-    const native = review.source !== 'IMPORTED' && !review.isSample && typeof review.rating === 'number';
-    if (becomesApproved && !wasApproved && native) {
+    const canRate = typeof review.rating === 'number';
+    if (becomesApproved && !wasApproved && canRate) {
       await addApprovedRating(tx, review.venueId, {
         rating: review.rating,
         verified: review.source === 'TRAVIO_VERIFIED',
       });
-    } else if (!becomesApproved && wasApproved && native) {
+    } else if (!becomesApproved && wasApproved && canRate) {
       await removeApprovedRating(tx, review.venueId, {
         rating: review.rating,
         verified: review.source === 'TRAVIO_VERIFIED',
@@ -694,12 +694,7 @@ async function resolveReport({ reportId, adminId, classification, outcome, req }
 
   await prisma.$transaction(async (tx) => {
     if (removeReview && review.status !== 'REMOVED') {
-      if (
-        review.status === 'APPROVED'
-        && review.source !== 'IMPORTED'
-        && !review.isSample
-        && typeof review.rating === 'number'
-      ) {
+      if (review.status === 'APPROVED' && typeof review.rating === 'number') {
         await removeApprovedRating(tx, review.venueId, {
           rating: review.rating,
           verified: review.source === 'TRAVIO_VERIFIED',

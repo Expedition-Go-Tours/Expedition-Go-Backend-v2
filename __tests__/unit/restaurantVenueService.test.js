@@ -671,6 +671,7 @@ describe('restaurantVenueService', () => {
     it('returns approved reviews only and redacts internal fields', async () => {
       prisma.restaurantVenueReview.findMany
         .mockResolvedValueOnce([reviewRow])
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
 
       const data = await service.listReviews('v1', { limit: 10 });
@@ -714,7 +715,8 @@ describe('restaurantVenueService', () => {
       };
       prisma.restaurantVenueReview.findMany
         .mockResolvedValueOnce([reviewRow])
-        .mockResolvedValueOnce([highlight, external]);
+        .mockResolvedValueOnce([highlight, external])
+        .mockResolvedValueOnce([]);
 
       const data = await service.listReviews('v1', { limit: 10 });
 
@@ -731,13 +733,48 @@ describe('restaurantVenueService', () => {
         externalSource: 'TRIPADVISOR',
         isHighlight: false,
       });
-      expect(data.externalReviews[1]).not.toHaveProperty('isSample');
+      expect(data.externalReviews[1].isSample).toBe(false);
       expect(data.highlight).toMatchObject({ id: 'ext2', isHighlight: true });
       expect(data.externalSummary).toEqual({
         rating: 5,
         reviewCount: 2,
         sources: { TRIPADVISOR: 1, GOOGLE_MAPS: 1 },
       });
+    });
+
+    it('returns fictional samples separately and never counts them in the external summary', async () => {
+      const sample = {
+        ...reviewRow,
+        id: 'sample1',
+        rating: 4,
+        source: 'IMPORTED',
+        isSample: true,
+        isHighlight: true,
+        title: 'Sample title',
+        author: { name: 'Sample review', photoURL: null },
+      };
+      prisma.restaurantVenueReview.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([sample]);
+
+      const data = await service.listReviews('v1', { limit: 10 });
+
+      expect(prisma.restaurantVenueReview.findMany.mock.calls[2][0].where).toEqual({
+        venueId: 'v1',
+        status: 'APPROVED',
+        isSample: true,
+        source: 'IMPORTED',
+      });
+      expect(data.sampleReviews.map((r) => r.id)).toEqual(['sample1']);
+      expect(data.sampleReviews[0]).toMatchObject({ isSample: true, isHighlight: true });
+      expect(data.externalReviews).toEqual([]);
+      expect(data.externalSummary).toEqual({
+        rating: null,
+        reviewCount: 0,
+        sources: { TRIPADVISOR: 0, GOOGLE_MAPS: 0 },
+      });
+      expect(data.highlight).toMatchObject({ id: 'sample1', isSample: true });
     });
 
     it('exposes imported and sample rows on the admin read path', async () => {
@@ -747,7 +784,7 @@ describe('restaurantVenueService', () => {
           id: 'sample1',
           source: 'IMPORTED',
           isSample: true,
-          status: 'ARCHIVED',
+          status: 'APPROVED',
           externalKey: 'rpdf909:buka:01',
           venue: { name: 'Buka', slug: 'buka' },
         },
@@ -763,7 +800,7 @@ describe('restaurantVenueService', () => {
       expect(data.reviews[0]).toMatchObject({
         id: 'sample1',
         isSample: true,
-        status: 'ARCHIVED',
+        status: 'APPROVED',
         externalKey: 'rpdf909:buka:01',
         venue: { name: 'Buka', slug: 'buka' },
       });
@@ -771,6 +808,7 @@ describe('restaurantVenueService', () => {
 
     it('filters by rating and verification tier', async () => {
       prisma.restaurantVenueReview.findMany
+        .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([]);
       await service.listReviews('v1', { limit: 10, rating: 4, verified: true });
@@ -910,8 +948,6 @@ describe('restaurantVenueService', () => {
       const statsQuery = prisma.restaurantVenueReview.aggregate.mock.calls[0][0];
       expect(statsQuery.where).toEqual({
         status: 'APPROVED',
-        isSample: false,
-        source: { not: 'IMPORTED' },
         venue: {
           status: 'ACTIVE',
           listings: { some: { brand: 'ghana', isActive: true } },

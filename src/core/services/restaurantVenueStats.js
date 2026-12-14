@@ -297,8 +297,6 @@ async function recomputeRecentStats(venueIds, client = prisma) {
     where: {
       venueId: { in: ids },
       status: 'APPROVED',
-      isSample: false,
-      source: { not: 'IMPORTED' },
       createdAt: { gte: cutoff },
     },
     _avg: { rating: true },
