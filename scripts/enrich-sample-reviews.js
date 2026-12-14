@@ -96,8 +96,8 @@ async function runPool(items, worker, concurrency = 30) {
 
 async function updatePlaceSamples(nameIds, names) {
   const rows = await prisma.placeReview.findMany({
-    where: { source: 'IMPORTED', isSample: true },
-    select: { id: true, attractionId: true, externalKey: true },
+    where: { source: 'IMPORTED' },
+    select: { id: true, attractionId: true, externalKey: true, isSample: true },
     orderBy: [{ attractionId: 'asc' }, { externalKey: 'asc' }],
   });
   const groups = new Map();
@@ -112,12 +112,17 @@ async function updatePlaceSamples(nameIds, names) {
     list.forEach((row, index) => {
       const name = names[(offset + index) % names.length];
       const authorId = nameIds.get(name);
-      const date = dateFor(`${attractionId}:${row.externalKey}`, index);
-      const companions = [COMPANIONS[(hashString(`${row.externalKey}:${index}`)) % COMPANIONS.length]];
+      const data = { authorId };
+      if (row.isSample) {
+        const date = dateFor(`${attractionId}:${row.externalKey}`, index);
+        data.createdAt = date;
+        data.visitedAt = date;
+        data.companions = [COMPANIONS[(hashString(`${row.externalKey}:${index}`)) % COMPANIONS.length]];
+      }
       updates.push(() =>
         prisma.placeReview.update({
           where: { id: row.id },
-          data: { authorId, createdAt: date, visitedAt: date, companions },
+          data,
         }),
       );
     });
@@ -128,8 +133,8 @@ async function updatePlaceSamples(nameIds, names) {
 
 async function updateRestaurantSamples(nameIds, names) {
   const rows = await prisma.restaurantVenueReview.findMany({
-    where: { source: 'IMPORTED', isSample: true },
-    select: { id: true, venueId: true, externalKey: true },
+    where: { source: 'IMPORTED' },
+    select: { id: true, venueId: true, externalKey: true, isSample: true },
     orderBy: [{ venueId: 'asc' }, { externalKey: 'asc' }],
   });
   const groups = new Map();
@@ -144,12 +149,17 @@ async function updateRestaurantSamples(nameIds, names) {
     list.forEach((row, index) => {
       const name = names[(offset + index) % names.length];
       const authorId = nameIds.get(name);
-      const date = dateFor(`${venueId}:${row.externalKey}`, index);
-      const companions = [COMPANIONS[(hashString(`${row.externalKey}:${index}`)) % COMPANIONS.length]];
+      const data = { authorId };
+      if (row.isSample) {
+        const date = dateFor(`${venueId}:${row.externalKey}`, index);
+        data.createdAt = date;
+        data.visitedAt = date;
+        data.companions = [COMPANIONS[(hashString(`${row.externalKey}:${index}`)) % COMPANIONS.length]];
+      }
       updates.push(() =>
         prisma.restaurantVenueReview.update({
           where: { id: row.id },
-          data: { authorId, createdAt: date, visitedAt: date, companions },
+          data,
         }),
       );
     });
