@@ -320,6 +320,7 @@ jobs:
 
       - name: Resolve platform image digest
         id: image
+        if: ${{ needs.changes.outputs.platform == 'true' || needs.changes.outputs.migrations == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -333,10 +334,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A stays-only release does not build a new platform-api image; apply
+          # the idempotent migration check with the platform image already
+          # recorded on the host instead of resolving a tag that was skipped.
           IMAGE="${{ steps.image.outputs.ref }}"
-          ssh -i ~/.ssh/deploy_key \
-            "root@${{ secrets.HETZNER_HOST }}" \
-            "cd '${DEPLOY_PATH}' && ./deploy/scripts/deploy-migrations.sh '${IMAGE}'"
+          if [ -n "$IMAGE" ]; then
+            ssh -i ~/.ssh/deploy_key \
+              "root@${{ secrets.HETZNER_HOST }}" \
+              "cd '${DEPLOY_PATH}' && ./deploy/scripts/deploy-migrations.sh '${IMAGE}'"
+          else
+            ssh -i ~/.ssh/deploy_key \
+              "root@${{ secrets.HETZNER_HOST }}" \
+              "cd '${DEPLOY_PATH}' && ./deploy/scripts/deploy-migrations.sh"
+          fi
 
   # ── Deploy Platform API ────────────────────────────────────────────────────
   deploy-platform:
