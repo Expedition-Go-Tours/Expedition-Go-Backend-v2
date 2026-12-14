@@ -253,6 +253,20 @@ exports.listPendingReviews = catchAsync(async (req, res) => {
   res.status(200).json({ status: 'success', data });
 });
 
+exports.listImportedReviews = catchAsync(async (req, res) => {
+  const sample =
+    req.query.sample == null || req.query.sample === ''
+      ? undefined
+      : String(req.query.sample) === 'true';
+  const data = await service.listImportedReviews({
+    slug: req.query.slug,
+    sample,
+    limit: req.query.limit,
+    cursor: req.query.cursor,
+  });
+  res.status(200).json({ status: 'success', data });
+});
+
 exports.moderateReview = catchAsync(async (req, res) => {
   const review = await writeService.moderateReview({
     reviewId: req.params.reviewId,

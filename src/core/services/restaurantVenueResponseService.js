@@ -127,7 +127,8 @@ async function listVenueReviews(context, { filter = 'all', rating, sort = 'newes
   assertPermission(context, 'reviews.reply');
   const venueId = context.venue.id;
 
-  const where = { venueId, status: 'APPROVED' };
+  const nativeFilter = { isSample: false, source: { not: 'IMPORTED' } };
+  const where = { venueId, status: 'APPROVED', ...nativeFilter };
   if (rating) where.rating = rating;
 
   if (filter === 'unanswered') {
@@ -169,19 +170,20 @@ async function listVenueReviews(context, { filter = 'all', rating, sort = 'newes
   const last = page[page.length - 1];
 
   const [total, unanswered, negative, pending] = await Promise.all([
-    prisma.restaurantVenueReview.count({ where: { venueId, status: 'APPROVED' } }),
+    prisma.restaurantVenueReview.count({ where: { venueId, status: 'APPROVED', ...nativeFilter } }),
     prisma.restaurantVenueReview.count({
       where: {
         venueId,
         status: 'APPROVED',
+        ...nativeFilter,
         responses: { none: { status: { in: LIVE_RESPONSE_STATUSES } } },
       },
     }),
     prisma.restaurantVenueReview.count({
-      where: { venueId, status: 'APPROVED', rating: { lte: 3 } },
+      where: { venueId, status: 'APPROVED', ...nativeFilter, rating: { lte: 3 } },
     }),
     prisma.restaurantVenueReview.count({
-      where: { venueId, status: 'APPROVED', responses: { some: { status: 'PENDING' } } },
+      where: { venueId, status: 'APPROVED', ...nativeFilter, responses: { some: { status: 'PENDING' } } },
     }),
   ]);
 
@@ -202,7 +204,7 @@ async function listVenueReviews(context, { filter = 'all', rating, sort = 'newes
 async function getReview(context, reviewId) {
   assertPermission(context, 'reviews.reply');
   const review = await prisma.restaurantVenueReview.findFirst({
-    where: { id: reviewId, venueId: context.venue.id, status: 'APPROVED' },
+    where: { id: reviewId, venueId: context.venue.id, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } },
     include: reviewInclude(),
   });
   if (!review) throw new AppError('Review not found', 404, { code: 'REVIEW_NOT_FOUND' });
@@ -215,7 +217,7 @@ async function createResponse(context, { reviewId, body }, req) {
   const clean = assertReplyBody(body);
 
   const review = await prisma.restaurantVenueReview.findFirst({
-    where: { id: reviewId, venueId, status: 'APPROVED' },
+    where: { id: reviewId, venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } },
     select: { id: true, authorId: true, rating: true },
   });
   if (!review) throw new AppError('Review not found', 404, { code: 'REVIEW_NOT_FOUND' });

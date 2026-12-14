@@ -234,12 +234,19 @@ async function main() {
   }, null, 1));
 
   const expected = dataset.totals || {};
+  const expectedSamples = (expected.fictional || 0) - (counts.stagedReviews || 0);
+  const expectedHighlights = (expected.highlights || 0) - (counts.stagedPlaces.length || 0);
   if (
     counts.published !== expected.published
-    || counts.samples !== expected.fictional
-    || counts.highlights !== expected.highlights
+    || counts.samples !== expectedSamples
+    || counts.highlights !== expectedHighlights
   ) {
-    logger.error('[place-reviews] stored counts disagree with dataset totals');
+    logger.error(
+      `[place-reviews] stored counts disagree with mapped dataset totals: `
+      + `published ${counts.published}/${expected.published}, `
+      + `samples ${counts.samples}/${expectedSamples}, `
+      + `highlights ${counts.highlights}/${expectedHighlights}`,
+    );
     process.exitCode = 1;
   }
   if (counts.missingMapped.length > 0) {

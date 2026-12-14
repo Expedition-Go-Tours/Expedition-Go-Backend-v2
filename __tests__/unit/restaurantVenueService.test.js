@@ -669,12 +669,19 @@ describe('restaurantVenueService', () => {
     });
 
     it('returns approved reviews only and redacts internal fields', async () => {
-      prisma.restaurantVenueReview.findMany.mockResolvedValue([reviewRow]);
+      prisma.restaurantVenueReview.findMany
+        .mockResolvedValueOnce([reviewRow])
+        .mockResolvedValueOnce([]);
 
       const data = await service.listReviews('v1', { limit: 10 });
 
       const query = prisma.restaurantVenueReview.findMany.mock.calls[0][0];
-      expect(query.where).toEqual({ venueId: 'v1', status: 'APPROVED' });
+      expect(query.where).toEqual({
+        venueId: 'v1',
+        status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
+      });
       expect(query.select.author).toEqual({ select: { name: true, photoURL: true } });
 
       const review = data.reviews[0];
@@ -685,14 +692,93 @@ describe('restaurantVenueService', () => {
       expect(review.ipHash).toBeUndefined();
       expect(review.userAgentHash).toBeUndefined();
       expect(review.authorId).toBeUndefined();
+      expect(data.externalReviews).toEqual([]);
+      expect(data.highlight).toBeNull();
+    });
+
+    it('keeps imported guest excerpts separate and excludes samples', async () => {
+      const external = {
+        ...reviewRow,
+        id: 'ext1',
+        source: 'IMPORTED',
+        externalSource: 'TRIPADVISOR',
+        isHighlight: false,
+        author: { name: 'Tripadvisor reviewer', photoURL: null },
+      };
+      const highlight = {
+        ...external,
+        id: 'ext2',
+        externalSource: 'GOOGLE_MAPS',
+        isHighlight: true,
+        author: { name: 'Google Maps reviewer', photoURL: null },
+      };
+      prisma.restaurantVenueReview.findMany
+        .mockResolvedValueOnce([reviewRow])
+        .mockResolvedValueOnce([highlight, external]);
+
+      const data = await service.listReviews('v1', { limit: 10 });
+
+      expect(prisma.restaurantVenueReview.findMany.mock.calls[1][0].where).toEqual({
+        venueId: 'v1',
+        status: 'APPROVED',
+        isSample: false,
+        source: 'IMPORTED',
+      });
+      expect(data.reviews.map((r) => r.id)).toEqual(['r1']);
+      expect(data.externalReviews.map((r) => r.id)).toEqual(['ext2', 'ext1']);
+      expect(data.externalReviews[1]).toMatchObject({
+        source: 'IMPORTED',
+        externalSource: 'TRIPADVISOR',
+        isHighlight: false,
+      });
+      expect(data.externalReviews[1]).not.toHaveProperty('isSample');
+      expect(data.highlight).toMatchObject({ id: 'ext2', isHighlight: true });
+      expect(data.externalSummary).toEqual({
+        rating: 5,
+        reviewCount: 2,
+        sources: { TRIPADVISOR: 1, GOOGLE_MAPS: 1 },
+      });
+    });
+
+    it('exposes imported and sample rows on the admin read path', async () => {
+      prisma.restaurantVenueReview.findMany.mockResolvedValue([
+        {
+          ...reviewRow,
+          id: 'sample1',
+          source: 'IMPORTED',
+          isSample: true,
+          status: 'ARCHIVED',
+          externalKey: 'rpdf909:buka:01',
+          venue: { name: 'Buka', slug: 'buka' },
+        },
+      ]);
+
+      const data = await service.listImportedReviews({ slug: 'buka', sample: true });
+
+      expect(prisma.restaurantVenueReview.findMany.mock.calls[0][0].where).toMatchObject({
+        source: 'IMPORTED',
+        isSample: true,
+        venue: { slug: { equals: 'buka', mode: 'insensitive' } },
+      });
+      expect(data.reviews[0]).toMatchObject({
+        id: 'sample1',
+        isSample: true,
+        status: 'ARCHIVED',
+        externalKey: 'rpdf909:buka:01',
+        venue: { name: 'Buka', slug: 'buka' },
+      });
     });
 
     it('filters by rating and verification tier', async () => {
+      prisma.restaurantVenueReview.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
       await service.listReviews('v1', { limit: 10, rating: 4, verified: true });
 
       expect(prisma.restaurantVenueReview.findMany.mock.calls[0][0].where).toEqual({
         venueId: 'v1',
         status: 'APPROVED',
+        isSample: false,
         rating: 4,
         source: 'TRAVIO_VERIFIED',
       });
@@ -824,6 +910,8 @@ describe('restaurantVenueService', () => {
       const statsQuery = prisma.restaurantVenueReview.aggregate.mock.calls[0][0];
       expect(statsQuery.where).toEqual({
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         venue: {
           status: 'ACTIVE',
           listings: { some: { brand: 'ghana', isActive: true } },

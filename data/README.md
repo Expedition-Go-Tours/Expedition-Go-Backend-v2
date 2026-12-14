@@ -98,3 +98,35 @@ node --env-file=.env scripts/import-place-reviews.js \
 
 Use `--dry-run` to check the mapping and counts without writing, and
 `--prune-stale` to remove imported rows no longer present in the dataset.
+
+# Restaurant review collection — 14 December 2026
+
+`restaurant-reviews-909-2026-12-14.json` is the structured extract of the
+supplied `TravioGhana-Restaurant-Reviews.pdf` (3,668 pages, 18,180 entries),
+`TravioGhana-Restaurant-Guest-Comments.pdf` (250 pages, 1,242 saved quotes) and
+`TravioGhana-Restaurant-Highlights.pdf` (335 pages, 909 selected entries).
+
+- 909 restaurants × 20 entries = 18,180 entries.
+- 1,242 saved guest excerpts (real quotes attributed to Tripadvisor / Google
+  Maps) across 605 restaurants; 16,938 generated fictional samples.
+- 909 highlights (605 guest, 304 fictional); every highlight is verified to be
+  one of that restaurant's 20 entries.
+- One saved guest excerpt carried no score (`rating = null`; the column is
+  nullable for that row).
+- Every restaurant maps to a `RestaurantVenue` slug (909/909).
+
+Production rules mirror the place collection:
+
+- Saved guest excerpts are `source = IMPORTED` with `externalSource`, public in
+  the attributed "From around the web" block on the restaurant page, and never
+  counted in the venue's Travio rating aggregate (or the cross-venue feed).
+- Fictional entries are `isSample = true`, `status = ARCHIVED`, excluded from
+  every public query.
+- Idempotent by `externalKey` (`rpdf909:<slug>:<order>`); admin moderation
+  status is preserved on re-run.
+
+```bash
+npx prisma migrate deploy
+node --env-file=.env scripts/import-restaurant-reviews.js \
+  --file data/restaurant-reviews-909-2026-12-14.json
+```

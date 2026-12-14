@@ -106,9 +106,10 @@ async function removeApprovedRating(tx, venueId, { rating, verified = false }) {
  * used on normal writes; that would turn one review submission into a scan.
  */
 async function rebuildVenueRating(tx, venueId) {
+  const nativeWhere = { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } };
   const groups = await tx.restaurantVenueReview.groupBy({
     by: ['rating'],
-    where: { venueId, status: 'APPROVED' },
+    where: nativeWhere,
     _count: { _all: true },
   });
   const [verifiedCount, last] = await Promise.all([
@@ -116,7 +117,7 @@ async function rebuildVenueRating(tx, venueId) {
       where: { venueId, status: 'APPROVED', source: 'TRAVIO_VERIFIED' },
     }),
     tx.restaurantVenueReview.findFirst({
-      where: { venueId, status: 'APPROVED' },
+      where: nativeWhere,
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true },
     }),

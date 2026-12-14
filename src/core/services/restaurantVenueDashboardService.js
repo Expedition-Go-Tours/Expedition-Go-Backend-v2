@@ -198,11 +198,13 @@ async function getOverview(context) {
     pendingInvites,
     recentReviews,
   ] = await Promise.all([
-    prisma.restaurantVenueReview.count({ where: { venueId, status: 'APPROVED' } }),
+    prisma.restaurantVenueReview.count({ where: { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } } }),
     prisma.restaurantVenueReview.count({
       where: {
         venueId,
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         responses: { none: { status: { in: ['PENDING', 'PUBLISHED'] } } },
       },
     }),
@@ -210,6 +212,8 @@ async function getOverview(context) {
       where: {
         venueId,
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         rating: { lte: 3 },
         responses: { none: { status: { in: ['PENDING', 'PUBLISHED'] } } },
       },
@@ -219,6 +223,8 @@ async function getOverview(context) {
       where: {
         venueId,
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         responses: { some: { status: 'PUBLISHED' } },
       },
     }),
@@ -239,7 +245,7 @@ async function getOverview(context) {
     prisma.restaurantVenueMember.count({ where: { venueId, status: 'ACTIVE' } }),
     prisma.restaurantVenueInvite.count({ where: { venueId, status: 'PENDING' } }),
     prisma.restaurantVenueReview.findMany({
-      where: { venueId, status: 'APPROVED' },
+      where: { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 3,
       include: REVIEW_INCLUDE,
@@ -355,6 +361,8 @@ async function getSession(context) {
       where: {
         venueId,
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         responses: { none: { status: { in: ['PENDING', 'PUBLISHED'] } } },
       },
     }),
@@ -492,7 +500,7 @@ async function getInsights(context, { days = 30 } = {}) {
   const [current, previous, responsesCurrent, responsesPrevious, photosCurrent, menus] =
     await Promise.all([
       prisma.restaurantVenueReview.findMany({
-        where: { venueId, status: 'APPROVED', createdAt: { gte: start } },
+        where: { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' }, createdAt: { gte: start } },
         select,
         orderBy: { createdAt: 'asc' },
       }),
@@ -500,6 +508,8 @@ async function getInsights(context, { days = 30 } = {}) {
         where: {
           venueId,
           status: 'APPROVED',
+          isSample: false,
+          source: { not: 'IMPORTED' },
           createdAt: { gte: previousStart, lt: start },
         },
         select,

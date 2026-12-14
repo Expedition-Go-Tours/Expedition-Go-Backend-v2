@@ -377,6 +377,8 @@ function toPublicReview(review) {
     visitedAt: review.visitedAt,
     source: review.source,
     verified: review.source === 'TRAVIO_VERIFIED',
+    externalSource: review.externalSource || null,
+    isHighlight: Boolean(review.isHighlight),
     helpfulCount: review.helpfulCount || 0,
     author: {
       name: review.author ? review.author.name : null,
@@ -1153,10 +1155,10 @@ async function listReviews(venueId, { limit = 10, cursor, rating, verified } = {
       });
       if (!venue) return null;
 
-      const where = { venueId, status: 'APPROVED' };
+      const where = { venueId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } };
       if (rating) where.rating = rating;
       if (verified === true) where.source = 'TRAVIO_VERIFIED';
-      if (verified === false) where.source = { not: 'TRAVIO_VERIFIED' };
+      if (verified === false) where.source = 'TRAVIO_COMMUNITY';
 
       const decoded = cursor ? decodeReviewCursor(cursor) : null;
       if (decoded) {
@@ -1166,35 +1168,64 @@ async function listReviews(venueId, { limit = 10, cursor, rating, verified } = {
         ];
       }
 
+      const reviewSelect = {
+        id: true,
+        rating: true,
+        foodRating: true,
+        serviceRating: true,
+        atmosphereRating: true,
+        valueRating: true,
+        title: true,
+        body: true,
+        photos: true,
+        companions: true,
+        visitedAt: true,
+        source: true,
+        externalSource: true,
+        isHighlight: true,
+        helpfulCount: true,
+        createdAt: true,
+        author: { select: { name: true, photoURL: true } },
+      };
+
       const rows = await prisma.restaurantVenueReview.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: limit + 1,
-        select: {
-          id: true,
-          rating: true,
-          foodRating: true,
-          serviceRating: true,
-          atmosphereRating: true,
-          valueRating: true,
-          title: true,
-          body: true,
-          photos: true,
-          companions: true,
-          visitedAt: true,
-          source: true,
-          helpfulCount: true,
-          createdAt: true,
-          author: { select: { name: true, photoURL: true } },
-        },
+        select: reviewSelect,
       });
 
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const last = page[page.length - 1];
 
+      // Published imported (quoted external) reviews, highlight first. Samples
+      // are excluded by both the status and the isSample filter.
+      const externalRows = await prisma.restaurantVenueReview.findMany({
+        where: { venueId, status: 'APPROVED', isSample: false, source: 'IMPORTED' },
+        orderBy: [{ isHighlight: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+        take: 50,
+        select: reviewSelect,
+      });
+      const highlightRow = externalRows.find((row) => row.isHighlight) || null;
+      const ratedExternal = externalRows.filter((row) => typeof row.rating === 'number');
+      const externalSum = ratedExternal.reduce((sum, row) => sum + row.rating, 0);
+      const sources = { TRIPADVISOR: 0, GOOGLE_MAPS: 0 };
+      for (const row of externalRows) {
+        if (row.externalSource && sources[row.externalSource] != null) sources[row.externalSource] += 1;
+      }
+
       return {
         reviews: page.map(toPublicReview),
+        externalReviews: externalRows.map(toPublicReview),
+        highlight: highlightRow ? toPublicReview(highlightRow) : null,
+        externalSummary: {
+          rating: ratedExternal.length
+            ? Math.round((externalSum / ratedExternal.length) * 10) / 10
+            : null,
+          reviewCount: externalRows.length,
+          sources,
+        },
         distribution: venue.distribution || null,
         pagination: {
           limit,
@@ -1233,8 +1264,12 @@ async function listReviewFeed({ brand, limit = 10, cursor } = {}) {
     key,
     async () => {
       // Stats describe the whole visible feed, not the current cursor page.
+      // Imported quoted excerpts and generated samples stay out of the feed
+      // and its stats — that surface is Travio diner reviews only.
       const statsWhere = {
         status: 'APPROVED',
+        isSample: false,
+        source: { not: 'IMPORTED' },
         venue: {
           status: 'ACTIVE',
           listings: { some: listingFilter(brand) },
@@ -1309,6 +1344,69 @@ async function listReviewFeed({ brand, limit = 10, cursor } = {}) {
   );
 }
 
+/**
+ * Admin view of the imported restaurant collection: saved guest excerpts plus
+ * the sample entries kept for staging reference. Never exposed publicly.
+ */
+async function listImportedReviews({ slug, sample, limit = 20, cursor } = {}) {
+  const take = Math.max(1, Math.min(50, Number(limit) || 20));
+  const where = { source: 'IMPORTED' };
+  if (slug) where.venue = { slug: { equals: String(slug), mode: 'insensitive' } };
+  if (sample === true) where.isSample = true;
+  if (sample === false) where.isSample = false;
+
+  const decoded = cursor ? decodeReviewCursor(cursor) : null;
+  if (decoded) {
+    where.OR = [
+      { createdAt: { lt: decoded.at } },
+      { AND: [{ createdAt: decoded.at }, { id: { lt: decoded.id } }] },
+    ];
+  }
+
+  const select = {
+    id: true,
+    venueId: true,
+    rating: true,
+    title: true,
+    body: true,
+    source: true,
+    externalSource: true,
+    externalKey: true,
+    isSample: true,
+    isHighlight: true,
+    status: true,
+    createdAt: true,
+    author: { select: { name: true, photoURL: true } },
+    venue: { select: { name: true, slug: true } },
+  };
+
+  const rows = await prisma.restaurantVenueReview.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: take + 1,
+    select,
+  });
+  const page = rows.slice(0, take);
+  const last = page[page.length - 1];
+  return {
+    reviews: page.map((row) => ({
+      ...toPublicReview(row),
+      status: row.status,
+      isSample: Boolean(row.isSample),
+      externalKey: row.externalKey,
+      venue: row.venue ? { name: row.venue.name, slug: row.venue.slug } : null,
+    })),
+    pagination: {
+      limit: take,
+      hasMore: rows.length > take,
+      nextCursor:
+        rows.length > take && last
+          ? encodeCursor({ c: last.createdAt.toISOString(), id: last.id })
+          : null,
+    },
+  };
+}
+
 module.exports = {
   BRANDS,
   SORTS,
@@ -1324,6 +1422,7 @@ module.exports = {
   resolveVenueId,
   listReviews,
   listReviewFeed,
+  listImportedReviews,
   toPublicVenue,
   toPublicReview,
   toFeedReview,

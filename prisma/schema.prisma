@@ -4317,6 +4317,13 @@ enum RestaurantReviewSource {
   IMPORTED
 }
 
+/// Where an imported (paraphrased/quoted) restaurant review came from. Null on
+/// native Travio reviews; set only on rows with `source = IMPORTED`.
+enum RestaurantReviewExternalSource {
+  TRIPADVISOR
+  GOOGLE_MAPS
+}
+
 /// What was actually proved. Null on a community review.
 enum RestaurantReviewProof {
   BOOKING
@@ -4470,7 +4477,7 @@ model RestaurantVenueReview {
   authorId String
   author   User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
-  rating           Int
+  rating           Int?
   foodRating       Int?
   serviceRating    Int?
   atmosphereRating Int?
@@ -4492,6 +4499,17 @@ model RestaurantVenueReview {
   /// business *per visit* — a 30-day gap for restaurants — not one per person
   /// forever. This column makes that rule enforceable as a unique key.
   visitKey    String
+
+  // Imported collection provenance (supplied review + guest-comment PDFs).
+  // Native Travio reviews leave these null/false. Sample rows are generated
+  // layout examples and must never be surfaced publicly or counted in the
+  // venue's Travio rating aggregate. A highlight is the one selected entry
+  // featured for the restaurant. Rating is nullable only for the one saved
+  // guest comment whose source carried no score.
+  externalSource RestaurantReviewExternalSource?
+  externalKey    String?                      @unique
+  isSample       Boolean                      @default(false)
+  isHighlight    Boolean                      @default(false)
 
   // ── moderation ──────────────────────────────────────────────────────────
   status      ReviewStatus @default(PENDING)
@@ -4522,6 +4540,7 @@ model RestaurantVenueReview {
   @@index([venueId, authorId, createdAt(sort: Desc)])
   @@index([venueId, status, createdAt(sort: Desc), id])
   @@index([venueId, status, rating])
+  @@index([venueId, isHighlight])
   @@index([status, createdAt])
   @@index([authorId, createdAt(sort: Desc)])
   @@map("restaurant_venue_reviews")

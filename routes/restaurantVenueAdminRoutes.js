@@ -59,6 +59,14 @@ router.get(
   controller.listPendingReviews,
 );
 
+// Imported collection: saved guest excerpts and the sample entries kept for
+// staging reference. Admin-only; the public list endpoint never returns samples.
+router.get(
+  '/reviews/imported',
+  requirePermission('reviews.view'),
+  controller.listImportedReviews,
+);
+
 router.patch(
   '/reviews/:reviewId/moderate',
   requirePermission('reviews.moderate'),
