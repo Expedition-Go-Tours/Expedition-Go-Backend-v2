@@ -24,6 +24,7 @@ const {
   commissionForAmount,
   listPlans,
 } = require('../services/commissionPlans');
+const { resolveStripeSaleLink } = require('../services/stripeSaleLinks');
 
 const OPEN_DISPUTE_STATUSES = ['OPEN', 'UNDER_REVIEW'];
 const MAX_PAGE_SIZE = 100;
@@ -273,11 +274,32 @@ function serializeSale(sale) {
     bookingAmountUsd: money(sale.bookingAmountUsd),
     bookingCurrency: sale.bookingCurrency,
     amountVariance: money(amount - bookingAmount),
-    // Prefer the booking's live payment attempt; the stored link remains the
-    // fallback for legacy rows and manual references.
-    paymentLink: paymentAttempt?.url || sale.paymentLink || null,
-    paymentLinkSource: paymentAttempt ? 'BOOKING_SYSTEM' : sale.paymentLinkSource || null,
+    // A manual link wins over the booking's own attempt: it is the link the
+    // desk actually sent. Otherwise prefer the booking's live attempt.
+    paymentLink:
+      sale.paymentLinkSource === 'MANUAL'
+        ? sale.paymentLink || null
+        : paymentAttempt?.url || sale.paymentLink || null,
+    paymentLinkSource:
+      sale.paymentLinkSource === 'MANUAL'
+        ? 'MANUAL'
+        : paymentAttempt
+          ? 'BOOKING_SYSTEM'
+          : sale.paymentLinkSource || null,
     paymentLinkSentAt: sale.paymentLinkSentAt || null,
+    customerEmail: sale.customerEmail || null,
+    stripePayment:
+      sale.stripePaymentLinkId || sale.stripePaymentStatus
+        ? {
+            linkId: sale.stripePaymentLinkId || null,
+            paymentIntentId: sale.stripePaymentIntentId || null,
+            status: sale.stripePaymentStatus || null,
+            amountUsd: money(sale.stripeAmountUsd),
+            paidAt: sale.stripePaidAt || null,
+            description: sale.stripeDescription || null,
+            checkedAt: sale.stripeCheckedAt || null,
+          }
+        : null,
     paymentAttempt,
     status: sale.status,
     voidedAt: sale.voidedAt || null,
@@ -301,27 +323,48 @@ function serializeSale(sale) {
       setAt: sale.commissionSetAt || null,
       needsReview: sale.commissionNeedsReview,
     },
-    booking: {
-      status: booking.status || null,
-      paymentStatus: booking.paymentStatus || null,
-      refundStatus: booking.refundStatus || null,
-      refundAmount: money(booking.refundAmount),
-      refundClaim: Array.isArray(booking.refundClaims) && booking.refundClaims[0]
-        ? {
-            claimNumber: booking.refundClaims[0].claimNumber,
-            status: booking.refundClaims[0].status,
-            requestedAmount: money(booking.refundClaims[0].requestedAmount),
-            createdAt: booking.refundClaims[0].createdAt,
-          }
-        : null,
-      refundPending:
-        booking.refundStatus === 'PENDING' ||
-        (Array.isArray(booking.refundClaims) &&
-          ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING'].includes(
-            booking.refundClaims[0]?.status,
-          )),
-      openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
-    },
+    booking: sale.bookingId
+      ? {
+          status: booking.status || null,
+          paymentStatus: booking.paymentStatus || null,
+          refundStatus: booking.refundStatus || null,
+          refundAmount: money(booking.refundAmount),
+          refundClaim: Array.isArray(booking.refundClaims) && booking.refundClaims[0]
+            ? {
+                claimNumber: booking.refundClaims[0].claimNumber,
+                status: booking.refundClaims[0].status,
+                requestedAmount: money(booking.refundClaims[0].requestedAmount),
+                createdAt: booking.refundClaims[0].createdAt,
+              }
+            : null,
+          refundPending:
+            booking.refundStatus === 'PENDING' ||
+            (Array.isArray(booking.refundClaims) &&
+              ['SUBMITTED', 'SUPPLIER_APPROVED', 'PROCESSING'].includes(
+                booking.refundClaims[0]?.status,
+              )),
+          openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
+        }
+      : {
+          // Link-only sale: the booking badges follow the Stripe payment state.
+          status:
+            sale.stripePaymentStatus === 'PAID'
+              ? 'CONFIRMED'
+              : sale.stripePaymentStatus === 'EXPIRED'
+                ? 'CANCELLED'
+                : 'PENDING',
+          paymentStatus:
+            sale.stripePaymentStatus === 'PAID'
+              ? 'SUCCEEDED'
+              : sale.stripePaymentStatus === 'EXPIRED'
+                ? 'CANCELLED'
+                : 'PENDING',
+          refundStatus: null,
+          refundAmount: '0.00',
+          refundClaim: null,
+          refundPending: false,
+          openDisputes: 0,
+        },
     createdAt: sale.createdAt,
     updatedAt: sale.updatedAt,
   };
@@ -352,6 +395,62 @@ exports.verifyBooking = catchAsync(async (req, res) => {
 });
 
 /** POST /internal/sales/sales */
+function stripeSnapshotFields(snapshot) {
+  return {
+    stripePaymentLinkId: snapshot.linkId,
+    stripePaymentIntentId: snapshot.paymentIntentId,
+    stripePaymentStatus: snapshot.status,
+    stripeAmountUsd: snapshot.amountUsd,
+    stripePaidAt: snapshot.paidAt ? new Date(snapshot.paidAt) : null,
+    stripeCheckedAt: new Date(),
+    stripeDescription: snapshot.description,
+    customerEmail: snapshot.customerEmail,
+  };
+}
+
+async function findSaleForStripeLink(snapshot) {
+  const OR = [{ stripePaymentLinkId: snapshot.linkId }];
+  if (snapshot.paymentIntentId) OR.push({ stripePaymentIntentId: snapshot.paymentIntentId });
+  return prisma.sale.findFirst({
+    where: { OR },
+    select: { id: true, agentName: true, createdAt: true },
+  });
+}
+
+function duplicateSaleResponse(res, existing, fallbackMessage) {
+  return res.status(409).json({
+    status: 'error',
+    message: existing ? `Already recorded by ${existing.agentName}` : fallbackMessage,
+    data: existing ? { agentName: existing.agentName, createdAt: existing.createdAt } : null,
+  });
+}
+
+/**
+ * POST /internal/sales/stripe-links/verify
+ * Resolve a buy.stripe.com payment link to its customer, amount and status so
+ * the agent can preview it before recording. Nothing is saved.
+ */
+exports.verifyStripeLink = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!person.roles.includes('AGENT') && !isManager(person.roles)) {
+    throw new AppError('You do not have permission to check payment links', 403);
+  }
+  const url = req.query?.url || req.body?.url;
+  const snapshot = await resolveStripeSaleLink(url);
+  const existing = await findSaleForStripeLink(snapshot);
+  res.status(200).json({
+    status: 'success',
+    data: {
+      link: {
+        ...snapshot,
+        alreadyRecorded: Boolean(existing),
+        recordedBy: existing?.agentName || null,
+        recordedAt: existing?.createdAt || null,
+      },
+    },
+  });
+});
+
 exports.createSale = catchAsync(async (req, res) => {
   const person = actor(req);
   // Recording is the agent's job. Managers and admins oversee the ledger; the
@@ -360,88 +459,139 @@ exports.createSale = catchAsync(async (req, res) => {
     throw new AppError('Only a sales agent can record a sale', 403);
   }
   const body = req.body || {};
-  const booking = await findBookingByReference(body.reference);
-  if (!booking) throw new AppError('No booking matches that reference', 404);
-
-  if (booking.currency !== 'USD') {
-    throw new AppError('Only USD bookings can be recorded', 400);
-  }
-  if (isTerminalBookingStatus(booking.status)) {
-    throw new AppError(`This booking is ${booking.status.toLowerCase()} and cannot be sold again`, 409);
+  const reference = typeof body.reference === 'string' ? body.reference.trim() : '';
+  const linkInput = typeof body.paymentLink === 'string' ? body.paymentLink.trim() : '';
+  if (!reference && !linkInput) {
+    throw new AppError('Enter a booking reference or a Stripe payment link', 400);
   }
 
-  const bookingAmount = Number(booking.grossAmount);
-  const amount = bookingAmount;
-  if (
-    (body.amountUsd !== undefined && body.amountUsd !== null && body.amountUsd !== '') ||
-    (typeof body.customerName === 'string' && body.customerName.trim())
-  ) {
-    console.warn('[sales] Ignored amount/customerName override on create (booking is authoritative)', {
+  // A manual Stripe link can stand alone (the booking is not in the system) or
+  // be attached to a booking sale. Stripe is the authority for its facts.
+  const manualLink = linkInput ? await resolveStripeSaleLink(linkInput) : null;
+  if (manualLink) {
+    const existingLink = await findSaleForStripeLink(manualLink);
+    if (existingLink) return duplicateSaleResponse(res, existingLink, 'This Stripe payment link already has a sale');
+  }
+
+  let createData;
+  let bookingIdForDuplicate = null;
+
+  if (reference) {
+    const booking = await findBookingByReference(reference);
+    if (!booking) throw new AppError('No booking matches that reference', 404);
+
+    if (booking.currency !== 'USD') {
+      throw new AppError('Only USD bookings can be recorded', 400);
+    }
+    if (isTerminalBookingStatus(booking.status)) {
+      throw new AppError(`This booking is ${booking.status.toLowerCase()} and cannot be sold again`, 409);
+    }
+
+    const bookingAmount = Number(booking.grossAmount);
+    const amount = bookingAmount;
+    if (
+      (body.amountUsd !== undefined && body.amountUsd !== null && body.amountUsd !== '') ||
+      (typeof body.customerName === 'string' && body.customerName.trim())
+    ) {
+      console.warn('[sales] Ignored amount/customerName override on create (booking is authoritative)', {
+        bookingId: booking.id,
+        actor: person.uid,
+      });
+    }
+
+    const bookingLink = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
+    const paymentLink = manualLink ? manualLink.url : bookingLink?.url || null;
+    const paymentLinkSource = manualLink ? 'MANUAL' : bookingLink ? 'BOOKING_SYSTEM' : null;
+    const priced = planCommission(await planKeyForAgent(person.uid), amount);
+
+    const bookingDate = dateOnly(booking.createdAt);
+    const activityDate = dateOnly(booking.travelDate);
+    if (!bookingDate || !activityDate) throw new AppError('Booking dates are incomplete', 422);
+
+    bookingIdForDuplicate = booking.id;
+    createData = {
       bookingId: booking.id,
-      actor: person.uid,
-    });
+      agentUid: person.uid,
+      agentName: person.name || person.email || 'Sales agent',
+      recordedByUid: person.uid,
+      bookingNumber: booking.bookingNumber,
+      bookingSource: booking.source,
+      customerName: customerName(booking),
+      tourTitle: (booking.tour && booking.tour.title) || 'Tour',
+      tourType: tourTypeFrom(booking.tour && booking.tour.categorization, booking.optionTitle),
+      bookingDate: new Date(`${bookingDate}T00:00:00.000Z`),
+      activityDate: new Date(`${activityDate}T00:00:00.000Z`),
+      amountUsd: amount.toFixed(2),
+      bookingAmountUsd: bookingAmount.toFixed(2),
+      bookingCurrency: booking.currency,
+      paymentLink,
+      paymentLinkSource,
+      paymentLinkSentAt: paymentLink ? new Date() : null,
+      ...(manualLink ? stripeSnapshotFields(manualLink) : {}),
+      commissionRate: priced ? priced.commissionRate : null,
+      commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
+      commissionAmount: priced ? priced.commissionAmount : null,
+      commissionSetByUid: priced ? 'plan' : null,
+      commissionSetAt: priced ? new Date() : null,
+      commissionSource: priced ? 'PLAN' : null,
+      commissionTierLabel: priced ? priced.commissionTierLabel : null,
+    };
+  } else {
+    // Sale recorded straight from a Stripe payment link: no booking exists in
+    // this system, so every value is snapshotted from Stripe.
+    const amount = Number(manualLink.amountUsd);
+    const priced = planCommission(await planKeyForAgent(person.uid), amount);
+    const saleDate = dateOnly(
+      new Date(manualLink.paidAt || manualLink.createdAt || new Date().toISOString()),
+    );
+    if (!saleDate) throw new AppError('The Stripe payment has no usable date', 422);
+
+    createData = {
+      bookingId: null,
+      agentUid: person.uid,
+      agentName: person.name || person.email || 'Sales agent',
+      recordedByUid: person.uid,
+      // The Stripe link is the reference; the ledger makes it clickable.
+      bookingNumber: manualLink.url,
+      bookingSource: 'STRIPE',
+      customerName: manualLink.customerName || 'Awaiting payment details',
+      tourTitle: manualLink.description || 'Stripe payment',
+      tourType: 'STRIPE',
+      bookingDate: new Date(`${saleDate}T00:00:00.000Z`),
+      activityDate: new Date(`${saleDate}T00:00:00.000Z`),
+      amountUsd: amount.toFixed(2),
+      bookingAmountUsd: amount.toFixed(2),
+      bookingCurrency: 'USD',
+      paymentLink: manualLink.url,
+      paymentLinkSource: 'MANUAL',
+      paymentLinkSentAt: manualLink.createdAt ? new Date(manualLink.createdAt) : new Date(),
+      ...stripeSnapshotFields(manualLink),
+      commissionRate: priced ? priced.commissionRate : null,
+      commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
+      commissionAmount: priced ? priced.commissionAmount : null,
+      commissionSetByUid: priced ? 'plan' : null,
+      commissionSetAt: priced ? new Date() : null,
+      commissionSource: priced ? 'PLAN' : null,
+      commissionTierLabel: priced ? priced.commissionTierLabel : null,
+    };
   }
-
-  // The sales desk no longer sends links. The URL shown is the Stripe attempt
-  // the customer actually used, taken from the booking.
-  const bookingLink = serializeLink(pickPaymentAttempt(booking.paymentAttempts));
-  const paymentLink = bookingLink?.url || null;
-  const paymentLinkSource = bookingLink ? 'BOOKING_SYSTEM' : null;
-
-  // The agent's plan prices every new sale. Managers may override one sale,
-  // but the plan itself is fixed and cannot be edited from here.
-  const priced = planCommission(await planKeyForAgent(person.uid), amount);
-
-  const bookingDate = dateOnly(booking.createdAt);
-  const activityDate = dateOnly(booking.travelDate);
-  if (!bookingDate || !activityDate) throw new AppError('Booking dates are incomplete', 422);
 
   let sale;
   try {
-    sale = await prisma.sale.create({
-      data: {
-        bookingId: booking.id,
-        agentUid: person.uid,
-        agentName: person.name || person.email || 'Sales agent',
-        recordedByUid: person.uid,
-        bookingNumber: booking.bookingNumber,
-        bookingSource: booking.source,
-        customerName: customerName(booking),
-        tourTitle: (booking.tour && booking.tour.title) || 'Tour',
-        tourType: tourTypeFrom(booking.tour && booking.tour.categorization, booking.optionTitle),
-        bookingDate: new Date(`${bookingDate}T00:00:00.000Z`),
-        activityDate: new Date(`${activityDate}T00:00:00.000Z`),
-        amountUsd: amount.toFixed(2),
-        bookingAmountUsd: bookingAmount.toFixed(2),
-        bookingCurrency: booking.currency,
-        paymentLink,
-        paymentLinkSource,
-        paymentLinkSentAt: paymentLink ? new Date() : null,
-        commissionRate: priced ? priced.commissionRate : null,
-        commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
-        commissionAmount: priced ? priced.commissionAmount : null,
-        commissionSetByUid: priced ? 'plan' : null,
-        commissionSetAt: priced ? new Date() : null,
-        commissionSource: priced ? 'PLAN' : null,
-        commissionTierLabel: priced ? priced.commissionTierLabel : null,
-      },
-      include: SALE_INCLUDE,
-    });
+    sale = await prisma.sale.create({ data: createData, include: SALE_INCLUDE });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      const existing = await prisma.sale.findUnique({
-        where: { bookingId: booking.id },
-        select: { agentName: true, createdAt: true },
-      });
-      return res.status(409).json({
-        status: 'error',
-        message: existing
-          ? `Already recorded by ${existing.agentName}`
-          : 'This booking already has a sale',
-        data: existing
-          ? { agentName: existing.agentName, createdAt: existing.createdAt }
-          : null,
-      });
+      if (bookingIdForDuplicate) {
+        const existing = await prisma.sale.findUnique({
+          where: { bookingId: bookingIdForDuplicate },
+          select: { agentName: true, createdAt: true },
+        });
+        return duplicateSaleResponse(res, existing, 'This booking already has a sale');
+      }
+      if (manualLink) {
+        const existing = await findSaleForStripeLink(manualLink);
+        return duplicateSaleResponse(res, existing, 'This Stripe payment link already has a sale');
+      }
     }
     throw error;
   }
@@ -456,6 +606,7 @@ exports.createSale = catchAsync(async (req, res) => {
       bookingNumber: sale.bookingNumber,
       amountUsd: money(sale.amountUsd),
       agentUid: sale.agentUid,
+      source: manualLink && !reference ? 'stripe_link' : 'booking',
     },
     metadata: { source: 'expedition-sales' },
     brand: 'expedition',
@@ -965,6 +1116,9 @@ exports.resyncSale = catchAsync(async (req, res) => {
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('A voided sale cannot be synced', 409);
+  if (!existing.bookingId) {
+    throw new AppError('This sale was recorded from a Stripe link and has no booking to sync', 409);
+  }
 
   const booking = await loadBookingForSale(existing);
   // A cancelled or refunded booking is frozen: syncing would reprice the
@@ -1073,6 +1227,27 @@ exports.restoreSale = catchAsync(async (req, res) => {
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status !== 'VOIDED') throw new AppError('Only a voided sale can be restored', 409);
+
+  // A link-only sale has no booking to re-read; reactivate the snapshot as-is.
+  if (!existing.bookingId) {
+    const restored = await prisma.sale.update({
+      where: { id: existing.id },
+      data: { status: 'ACTIVE' },
+      include: SALE_INCLUDE,
+    });
+    await logActivity({
+      userId: person.uid,
+      userEmail: person.email || null,
+      action: 'sale.restored',
+      resource: 'Sale',
+      resourceId: restored.id,
+      oldValues: { status: 'VOIDED' },
+      newValues: { status: 'ACTIVE', reason },
+      metadata: { source: 'expedition-sales' },
+      brand: 'expedition',
+    }).catch(() => {});
+    return res.status(200).json({ status: 'success', data: { sale: serializeSale(restored) } });
+  }
 
   const booking = await loadBookingForSale(existing);
   if (isTerminalBookingStatus(booking.status)) {

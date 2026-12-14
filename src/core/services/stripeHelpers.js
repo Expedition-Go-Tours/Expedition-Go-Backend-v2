@@ -1451,6 +1451,12 @@ async function processStripeWebhook(event) {
         console.log(` Unhandled event type: ${event.type}`);
     }
 
+    // A sale recorded from (or linked to) a manual Stripe payment link settles
+    // here when the customer pays. Matched by payment intent or payment link.
+    if (event.type === 'payment_intent.succeeded' || event.type === 'checkout.session.completed') {
+      await reconcileStripeSaleLink(tx, event);
+    }
+
     // Mark processed INSIDE the same transaction.
     // If this line is reached, the transaction commits everything atomically.
     // A concurrent duplicate would have its upsert succeed but the stripeEvent
@@ -1727,6 +1733,66 @@ async function processStripeWebhook(event) {
  *   When omitted, creates its own transaction (standalone call).
  * @returns {Promise<Array>} Array of booking records (for side effects)
  */
+/**
+ * Mark a Stripe-linked sale paid from a payment_intent.succeeded or
+ * checkout.session.completed event. Idempotent; a no-op when no sale matches.
+ */
+async function reconcileStripeSaleLink(tx, event) {
+  // Unit tests (and any caller outside a real transaction) may not carry the
+  // sale model; a webhook must never fail because of this side update.
+  if (!tx || !tx.sale || typeof tx.sale.findFirst !== 'function') return;
+  try {
+  const object = event?.data?.object || {};
+  let paymentIntentId = null;
+  let paymentLinkId = null;
+  let customerName = null;
+  let customerEmail = null;
+  let amountCents = null;
+  let paidAt = null;
+
+  if (event.type === 'payment_intent.succeeded') {
+    paymentIntentId = object.id || null;
+    const charge = object.charges?.data?.[0];
+    customerName = charge?.billing_details?.name || null;
+    customerEmail = object.receipt_email || charge?.billing_details?.email || null;
+    amountCents = object.amount_received ?? object.amount ?? null;
+    paidAt = object.created ? new Date(object.created * 1000) : new Date();
+  } else if (event.type === 'checkout.session.completed') {
+    if (!['paid', 'no_payment_required'].includes(object.payment_status)) return;
+    paymentIntentId = typeof object.payment_intent === 'string' ? object.payment_intent : object.payment_intent?.id || null;
+    paymentLinkId = typeof object.payment_link === 'string' ? object.payment_link : object.payment_link?.id || null;
+    customerName = object.customer_details?.name || null;
+    customerEmail = object.customer_details?.email || object.customer_email || null;
+    amountCents = object.amount_total ?? null;
+    paidAt = object.created ? new Date(object.created * 1000) : new Date();
+  }
+
+  const OR = [];
+  if (paymentIntentId) OR.push({ stripePaymentIntentId: paymentIntentId });
+  if (paymentLinkId) OR.push({ stripePaymentLinkId: paymentLinkId });
+  if (OR.length === 0) return;
+
+  const sale = await tx.sale.findFirst({ where: { OR } });
+  if (!sale || sale.stripePaymentStatus === 'PAID') return;
+
+  const data = {
+    stripePaymentStatus: 'PAID',
+    stripePaidAt: paidAt,
+    stripeCheckedAt: new Date(),
+  };
+  if (!sale.stripePaymentIntentId && paymentIntentId) data.stripePaymentIntentId = paymentIntentId;
+  if (amountCents != null) data.stripeAmountUsd = (amountCents / 100).toFixed(2);
+  if (customerName && (!sale.customerName || sale.customerName === 'Awaiting payment details')) {
+    data.customerName = customerName;
+  }
+  if (customerEmail && !sale.customerEmail) data.customerEmail = customerEmail;
+
+  await tx.sale.update({ where: { id: sale.id }, data });
+  } catch (error) {
+    console.warn('[sale] Stripe link reconcile skipped:', error.message);
+  }
+}
+
 async function handlePaymentSucceeded(paymentIntent, tx = null) {
   const bookingIds = paymentIntent.metadata?.bookingIds?.split(',') || [];
   let bookings;

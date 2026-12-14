@@ -181,3 +181,58 @@ describe('commission deductions', () => {
     ).toBe(8);
   });
 });
+
+describe('commissionState — manual Stripe payment link', () => {
+  const paidSale = {
+    status: 'ACTIVE',
+    bookingId: null,
+    booking: null,
+    amountUsd: '75.00',
+    commissionAmount: '2.50',
+    commissionBaseUsd: '75.00',
+  };
+
+  it('is PAYABLE when a link-only sale is paid on Stripe', () => {
+    expect(
+      commissionState({
+        sale: { ...paidSale, stripePaymentStatus: 'PAID' },
+        booking: {},
+      }),
+    ).toBe('PAYABLE');
+  });
+
+  it('is NOT_ELIGIBLE while the Stripe link is still open', () => {
+    expect(
+      commissionState({
+        sale: { ...paidSale, stripePaymentStatus: 'OPEN' },
+        booking: {},
+      }),
+    ).toBe('NOT_ELIGIBLE');
+  });
+
+  it('counts a paid manual link on a booking sale only when it covers the amount', () => {
+    const booking = { status: 'PENDING', paymentStatus: 'PENDING', disputes: [] };
+    expect(
+      commissionState({
+        sale: {
+          ...paidSale,
+          bookingId: 'bk_1',
+          stripePaymentStatus: 'PAID',
+          stripeAmountUsd: '75.00',
+        },
+        booking,
+      }),
+    ).toBe('PAYABLE');
+    expect(
+      commissionState({
+        sale: {
+          ...paidSale,
+          bookingId: 'bk_1',
+          stripePaymentStatus: 'PAID',
+          stripeAmountUsd: '20.00',
+        },
+        booking,
+      }),
+    ).toBe('NOT_ELIGIBLE');
+  });
+});

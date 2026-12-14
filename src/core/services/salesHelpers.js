@@ -84,9 +84,16 @@ function commissionState({ sale, booking }) {
   if (sale.status === 'VOIDED') return 'VOIDED';
   // A refunded booking was paid first: paymentStatus flips to REFUNDED, but
   // the commission was already earned and is now at risk, not ineligible.
+  // A paid manual Stripe link settles the sale too. For a link-only sale there
+  // is no booking; for a booking sale the link must cover the sale amount.
+  const stripePaid =
+    sale.stripePaymentStatus === 'PAID' &&
+    (sale.bookingId == null ||
+      Number(sale.stripeAmountUsd || 0) >= Number(sale.amountUsd || 0));
   const paid =
     ['SUCCEEDED', 'REFUNDED'].includes(booking.paymentStatus) ||
-    booking.refundStatus === 'SUCCEEDED';
+    booking.refundStatus === 'SUCCEEDED' ||
+    stripePaid;
   const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
 
   if (!paid) return 'NOT_ELIGIBLE';

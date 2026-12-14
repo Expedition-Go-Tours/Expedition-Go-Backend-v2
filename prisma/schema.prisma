@@ -1934,8 +1934,10 @@ enum SaleLinkSource {
 
 model Sale {
   id        String  @id @default(cuid())
-  bookingId String  @unique
-  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  // Null for sales recorded straight from a manual Stripe payment link when
+  // the booking is not in this system.
+  bookingId String? @unique
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Restrict)
 
   // Identity comes from the sales app (Firebase); there is no local User row.
   agentUid      String
@@ -1958,6 +1960,17 @@ model Sale {
   paymentLink       String?
   paymentLinkSource SaleLinkSource?
   paymentLinkSentAt DateTime?
+
+  // Manual Stripe payment link snapshot. For a link-only sale the reference,
+  // customer, amount and paid state all come from here.
+  stripePaymentLinkId   String?   @unique
+  stripePaymentIntentId String?   @unique
+  stripePaymentStatus   String?
+  stripeAmountUsd       Decimal?  @db.Decimal(10, 2)
+  stripePaidAt          DateTime?
+  stripeCheckedAt       DateTime?
+  stripeDescription     String?
+  customerEmail         String?
 
   // Manager-set commission, frozen when applied.
   commissionRate                  Decimal?  @db.Decimal(5, 4)
