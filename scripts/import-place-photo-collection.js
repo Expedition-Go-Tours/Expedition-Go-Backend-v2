@@ -340,7 +340,10 @@ if (require.main === module) {
       console.error(`[photo-collection] failed: ${error.message}`);
       process.exitCode = 1;
     })
-    .finally(() => prisma.$disconnect());
+    .finally(async () => {
+      await prisma.$disconnect();
+      process.exit(process.exitCode || 0);
+    });
 }
 
 module.exports = { parseCsv, isAiConcept, creditFor, licenseFor, rightsStatusFor };

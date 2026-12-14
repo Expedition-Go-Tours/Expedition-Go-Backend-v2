@@ -131,3 +131,22 @@ npx prisma migrate deploy
 node --env-file=.env scripts/import-restaurant-reviews.js \
   --file data/restaurant-reviews-909-2026-12-14.json
 ```
+
+# Place photo collection — 14 December 2026
+
+`place-photo-collection-68-2026-12-14.csv` is the manifest for the 68 places
+that had 0 or 1 image in the catalogue report (43 with none, 25 with one). The
+folder `TravioGhana-68-Places/` supplied 461 images: 368 sourced (attributed to
+their source page) and 93 AI concept illustrations for places with no sourced
+photo (credited as `AI-generated illustration — Illustrative only`).
+
+Import (two-step so uploads can run locally, DB apply against production):
+
+```bash
+node scripts/import-place-photo-collection.js --dir=/path/to/TravioGhana-68-Places --upload
+node scripts/import-place-photo-collection.js --dir=/path/to/TravioGhana-68-Places --apply
+```
+
+The apply step creates matched `PlaceMedia` library rows (sourced first, AI
+concepts after), sets `heroImage` on the 43 places that had none, and preserves
+the existing hero on the 25 that had one. Uploads are idempotent by publicId.
