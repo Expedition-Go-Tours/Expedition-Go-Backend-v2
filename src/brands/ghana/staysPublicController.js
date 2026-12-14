@@ -18,10 +18,15 @@ const { getBrand } = require('../../../config/brands');
 const {
   dateKey,
   parseDateKey,
+  addDays,
   nightsBetween,
   serializeStayBooking,
 } = require('./staysShared');
 const bookingPrivate = require('./staysBookingsController')._private;
+const {
+  ACTIVE_BOOKING_STATUSES,
+  buildAvailabilityCalendar,
+} = require('./staysAvailabilityEngine');
 const paymentService = require('./staysPaymentService');
 const { emitStayEvent } = require('../../core/services/staysRealtime');
 
@@ -242,6 +247,23 @@ function travellersFrom(body) {
   }
 }
 
+const MAX_CALENDAR_DAYS = 93;
+
+function parseCalendarRange(query) {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const from = query?.from ? parseDateKey(query.from) : today;
+  if (!from) throw new AppError('Valid start date is required', 400);
+  const to = query?.to ? parseDateKey(query.to) : addDays(from, 30);
+  if (!to) throw new AppError('Valid end date is required', 400);
+  if (to < from) throw new AppError('End date cannot be before start date', 400);
+  const days = nightsBetween(from, to) + 1;
+  if (days > MAX_CALENDAR_DAYS) {
+    throw new AppError(`Choose a range of ${MAX_CALENDAR_DAYS} days or fewer`, 400);
+  }
+  return { from, to, days };
+}
+
 function valueAddIdsFrom(body) {
   return Array.isArray(body?.valueAddIds)
     ? body.valueAddIds.filter((id) => typeof id === 'string').slice(0, 20)
@@ -373,6 +395,73 @@ exports.removeWishlist = catchAsync(async (req, res) => {
     where: { userId: req.user.id, propertyId },
   });
   res.status(200).json({ status: 'success', data: { isWishlisted: false } });
+});
+
+exports.getAvailabilityCalendar = catchAsync(async (req, res) => {
+  const row = await findPublicProperty(req.params.slug);
+  const { from, to } = parseCalendarRange(req.query);
+  const travellers = travellersFrom(req.query);
+  const data = objectOrEmpty(row.data);
+  const rooms = propertyRooms(data);
+  const ratePlans = propertyRatePlans(data);
+
+  const [overrides, rules, bookings] = await Promise.all([
+    prisma.stayAvailabilityOverride.findMany({
+      where: { propertyId: row.id, date: { gte: from, lte: to } },
+      orderBy: { date: 'asc' },
+    }),
+    prisma.stayRestrictionRule.findMany({
+      where: {
+        propertyId: row.id,
+        isActive: true,
+        AND: [
+          { OR: [{ startDate: null }, { startDate: { lte: to } }] },
+          { OR: [{ endDate: null }, { endDate: { gte: from } }] },
+        ],
+      },
+    }),
+    prisma.stayBooking.findMany({
+      where: {
+        propertyId: row.id,
+        status: { in: ACTIVE_BOOKING_STATUSES },
+        checkIn: { lt: addDays(to, 1) },
+        checkOut: { gt: from },
+      },
+      select: {
+        roomId: true,
+        ratePlanId: true,
+        checkIn: true,
+        checkOut: true,
+        status: true,
+      },
+    }),
+  ]);
+
+  const days = buildAvailabilityCalendar({
+    from,
+    to,
+    data,
+    rooms,
+    ratePlans,
+    overrides,
+    rules,
+    bookings,
+    travellers,
+  });
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      propertyId: row.id,
+      slug: publicSlug(row),
+      from: dateKey(from),
+      to: dateKey(to),
+      currency: 'USD',
+      timezone: typeof data.timezone === 'string' && data.timezone ? data.timezone : 'Africa/Accra',
+      travellers,
+      days,
+    },
+  });
 });
 
 exports.getAvailability = catchAsync(async (req, res) => {

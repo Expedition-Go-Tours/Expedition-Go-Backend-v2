@@ -29,6 +29,7 @@ router.post('/bookings/:id/cancel', protect, controller.cancelBooking);
 router.get('/payments/:token', protect, controller.getPaymentByToken);
 
 // Keep the dynamic property route last.
+router.get('/:slug/availability-calendar', controller.getAvailabilityCalendar);
 router.get('/:slug/availability', controller.getAvailability);
 router.get('/:slug', controller.getStay);
 

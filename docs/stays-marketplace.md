@@ -11,6 +11,7 @@ records. Tour payments are untouched: Stays uses a separate `StayPayment`,
 | GET | `/api/travioghana/stays` | public | live catalogue |
 | GET | `/api/travioghana/stays/:slug` | public | property + rooms/rates |
 | GET | `/api/travioghana/stays/:slug/availability` | public | live room/rate availability |
+| GET | `/api/travioghana/stays/:slug/availability-calendar` | public | per-day room counts/statuses for the booking calendar |
 | POST | `/api/travioghana/stays/quote` | public | USD total + policy snapshot |
 | POST | `/api/travioghana/stays/bookings` | customer | create a hold / booking |
 | GET | `/api/travioghana/stays/bookings` | customer | my marketplace bookings |
