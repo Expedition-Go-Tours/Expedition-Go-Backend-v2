@@ -702,6 +702,44 @@ function buildWhere(query, person) {
     ];
   }
 
+  // Queue filters (Stripe / cash pages): source, approval state and the
+  // recorded-at window, distinct from the booking date.
+  if (typeof query.source === 'string' && query.source.trim()) {
+    const source = query.source.trim().toUpperCase();
+    if (source === 'STRIPE') where.bookingSource = 'STRIPE';
+    else if (source === 'CASH') where.bookingSource = 'CASH';
+    else if (source === 'BOOKING' || source === 'BOOKINGS') {
+      where.bookingSource = { notIn: ['STRIPE', 'CASH'] };
+    }
+  }
+  if (typeof query.approval === 'string' && query.approval.trim()) {
+    const approval = query.approval.trim().toUpperCase();
+    if (['PENDING', 'APPROVED', 'REJECTED'].includes(approval)) where.approvalStatus = approval;
+  }
+  if (typeof query.stripeStatus === 'string' && query.stripeStatus.trim()) {
+    const status = query.stripeStatus.trim().toUpperCase();
+    if (['PAID', 'OPEN', 'EXPIRED'].includes(status)) where.stripePaymentStatus = status;
+  }
+  if (typeof query.createdFrom === 'string' && query.createdFrom.trim()) {
+    const createdFrom = new Date(query.createdFrom);
+    if (!Number.isNaN(createdFrom.getTime())) {
+      where.createdAt = { ...(where.createdAt || {}), gte: createdFrom };
+    }
+  }
+  if (typeof query.createdTo === 'string' && query.createdTo.trim()) {
+    const createdTo = new Date(query.createdTo);
+    if (!Number.isNaN(createdTo.getTime())) {
+      where.createdAt = { ...(where.createdAt || {}), lte: createdTo };
+    }
+  }
+  if (
+    typeof query.excludeAgentUid === 'string' &&
+    query.excludeAgentUid.trim() &&
+    !where.agentUid
+  ) {
+    where.agentUid = { not: query.excludeAgentUid.trim() };
+  }
+
   const date = parseDate(query.date);
   const from = parseDate(query.from);
   const to = parseDate(query.to);
@@ -1020,6 +1058,14 @@ exports.listSales = catchAsync(async (req, res) => {
       },
     },
   });
+});
+
+/** GET /internal/sales/sales/count — lightweight count for queue badges. */
+exports.countSales = catchAsync(async (req, res) => {
+  const person = actor(req);
+  const where = buildWhere(req.query, person);
+  const count = await prisma.sale.count({ where });
+  res.status(200).json({ status: 'success', data: { count } });
 });
 
 /** GET /internal/sales/sales/:id */
