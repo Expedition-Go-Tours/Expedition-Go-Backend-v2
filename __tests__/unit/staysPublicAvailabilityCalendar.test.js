@@ -157,4 +157,20 @@ describe('public stays availability calendar controller', () => {
     await controller.getAvailabilityCalendar(req, res, next);
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 404 }));
   });
+
+  it('publishes builder facilities as public property features', async () => {
+    const row = propertyRow();
+    row.data.facilities = ['Free WiFi', 'Air conditioning', { name: 'Pool' }, ''];
+    prisma.stayProperty.findFirst.mockResolvedValue(row);
+    req = { params: { slug: 'live-property' } };
+
+    await controller.getStay(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data.stay.features).toEqual([
+      'Free WiFi',
+      'Air conditioning',
+      'Pool',
+    ]);
+  });
 });

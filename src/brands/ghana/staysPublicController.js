@@ -120,11 +120,8 @@ function serializePublicStay(row, { detail = false } = {}) {
   const cancellationPolicy = data.cancellationPolicy
     ? paymentService.policyForPlan(primaryPlan, data)
     : publicCancellationPolicy(data, primaryPlan);
-  const rawFeatures = Array.isArray(data.features)
-    ? data.features
-    : Array.isArray(data.amenities)
-      ? data.amenities
-      : [];
+  const rawFeatures = [data.features, data.amenities, data.facilities]
+    .find((value) => Array.isArray(value) && value.length > 0) || [];
   const features = rawFeatures
     .map((item) => (typeof item === 'string' ? item : item?.name || item?.label || null))
     .filter(Boolean);
