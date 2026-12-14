@@ -288,6 +288,10 @@ function serializeSale(sale) {
           : sale.paymentLinkSource || null,
     paymentLinkSentAt: sale.paymentLinkSentAt || null,
     customerEmail: sale.customerEmail || null,
+    approvalStatus: sale.approvalStatus || null,
+    approvedAt: sale.approvedAt || null,
+    approvedByUid: sale.approvedByUid || null,
+    approvalNote: sale.approvalNote || null,
     stripePayment:
       sale.stripePaymentLinkId || sale.stripePaymentStatus
         ? {
@@ -346,19 +350,28 @@ function serializeSale(sale) {
           openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
         }
       : {
-          // Link-only sale: the booking badges follow the Stripe payment state.
+          // No booking: the badges follow the Stripe payment state, or the
+          // manager's approval for a cash sale.
           status:
-            sale.stripePaymentStatus === 'PAID'
-              ? 'CONFIRMED'
-              : sale.stripePaymentStatus === 'EXPIRED'
-                ? 'CANCELLED'
-                : 'PENDING',
+            sale.bookingSource === 'CASH'
+              ? sale.approvalStatus === 'APPROVED'
+                ? 'CONFIRMED'
+                : 'PENDING'
+              : sale.stripePaymentStatus === 'PAID'
+                ? 'CONFIRMED'
+                : sale.stripePaymentStatus === 'EXPIRED'
+                  ? 'CANCELLED'
+                  : 'PENDING',
           paymentStatus:
-            sale.stripePaymentStatus === 'PAID'
-              ? 'SUCCEEDED'
-              : sale.stripePaymentStatus === 'EXPIRED'
-                ? 'CANCELLED'
-                : 'PENDING',
+            sale.bookingSource === 'CASH'
+              ? sale.approvalStatus === 'APPROVED'
+                ? 'SUCCEEDED'
+                : 'PENDING'
+              : sale.stripePaymentStatus === 'PAID'
+                ? 'SUCCEEDED'
+                : sale.stripePaymentStatus === 'EXPIRED'
+                  ? 'CANCELLED'
+                  : 'PENDING',
           refundStatus: null,
           refundAmount: '0.00',
           refundClaim: null,
@@ -461,8 +474,13 @@ exports.createSale = catchAsync(async (req, res) => {
   const body = req.body || {};
   const reference = typeof body.reference === 'string' ? body.reference.trim() : '';
   const linkInput = typeof body.paymentLink === 'string' ? body.paymentLink.trim() : '';
-  if (!reference && !linkInput) {
-    throw new AppError('Enter a booking reference or a Stripe payment link', 400);
+  const cashInput = body.cash && typeof body.cash === 'object' ? body.cash : null;
+  const sources = [reference, linkInput, cashInput].filter(Boolean).length;
+  if (sources === 0) {
+    throw new AppError('Enter a booking reference, a Stripe payment link or cash sale details', 400);
+  }
+  if (sources > 1) {
+    throw new AppError('Choose one source: booking reference, Stripe payment link or cash sale', 400);
   }
 
   // A manual Stripe link can stand alone (the booking is not in the system) or
@@ -476,7 +494,54 @@ exports.createSale = catchAsync(async (req, res) => {
   let createData;
   let bookingIdForDuplicate = null;
 
-  if (reference) {
+  if (cashInput) {
+    // Cash sale taken by the agent. No booking exists; it stays pending until
+    // a manager approves it, and only then does commission become payable.
+    const customer = typeof cashInput.customerName === 'string' ? cashInput.customerName.trim() : '';
+    const tour = typeof cashInput.tourTitle === 'string' ? cashInput.tourTitle.trim() : '';
+    const date = parseDate(typeof cashInput.bookingDate === 'string' ? cashInput.bookingDate : '');
+    const amountNumber = Number(cashInput.amountUsd);
+    if (customer.length < 2 || customer.length > 120) {
+      throw new AppError('Enter the customer name', 400);
+    }
+    if (tour.length < 2 || tour.length > 120) {
+      throw new AppError('Enter the tour name', 400);
+    }
+    if (!date) throw new AppError('Choose the booking date', 400);
+    if (!Number.isFinite(amountNumber) || amountNumber <= 0 || amountNumber > 1000000) {
+      throw new AppError('Enter a valid cash amount in USD', 400);
+    }
+
+    const amount = roundMoney(amountNumber);
+    const priced = planCommission(await planKeyForAgent(person.uid), amount);
+    const suffix = require('crypto').randomBytes(3).toString('hex').toUpperCase();
+    const cashReference = `CASH-${date.replace(/-/g, '')}-${suffix}`;
+
+    createData = {
+      bookingId: null,
+      agentUid: person.uid,
+      agentName: person.name || person.email || 'Sales agent',
+      recordedByUid: person.uid,
+      bookingNumber: cashReference,
+      bookingSource: 'CASH',
+      customerName: customer,
+      tourTitle: tour,
+      tourType: 'CASH',
+      bookingDate: new Date(`${date}T00:00:00.000Z`),
+      activityDate: new Date(`${date}T00:00:00.000Z`),
+      amountUsd: amount.toFixed(2),
+      bookingAmountUsd: amount.toFixed(2),
+      bookingCurrency: 'USD',
+      approvalStatus: 'PENDING',
+      commissionRate: priced ? priced.commissionRate : null,
+      commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
+      commissionAmount: priced ? priced.commissionAmount : null,
+      commissionSetByUid: priced ? 'plan' : null,
+      commissionSetAt: priced ? new Date() : null,
+      commissionSource: priced ? 'PLAN' : null,
+      commissionTierLabel: priced ? priced.commissionTierLabel : null,
+    };
+  } else if (reference) {
     const booking = await findBookingByReference(reference);
     if (!booking) throw new AppError('No booking matches that reference', 404);
 
@@ -794,13 +859,15 @@ function buildWhere(query, person) {
 function orderByFor(sort) {
   switch (sort) {
     case 'oldest':
-      return [{ bookingDate: 'asc' }, { createdAt: 'asc' }];
+      return [{ createdAt: 'asc' }];
     case 'amount-desc':
       return [{ amountUsd: 'desc' }];
     case 'amount-asc':
       return [{ amountUsd: 'asc' }];
     default:
-      return [{ bookingDate: 'desc' }, { createdAt: 'desc' }];
+      // Newest = most recently recorded, so a sale recorded today always sits
+      // at the top regardless of the booking/payment date it carries.
+      return [{ createdAt: 'desc' }];
   }
 }
 
@@ -875,6 +942,52 @@ exports.setAgentCommissionPlan = catchAsync(async (req, res) => {
     status: 'success',
     data: { agentUid, planKey: assignment.planKey },
   });
+});
+
+/** POST /internal/sales/sales/:id/approve — manager approves a cash sale. */
+exports.approveSale = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Only a manager can approve a cash sale', 403);
+
+  const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
+  if (!existing) throw new AppError('Sale not found', 404);
+  if (existing.bookingSource !== 'CASH' || !existing.approvalStatus) {
+    throw new AppError('Only cash sales need approval', 409);
+  }
+  if (existing.status === 'VOIDED') throw new AppError('This sale is voided', 409);
+  if (existing.approvalStatus !== 'PENDING') {
+    throw new AppError('This cash sale has already been approved', 409);
+  }
+
+  const note =
+    typeof req.body?.note === 'string' && req.body.note.trim()
+      ? req.body.note.trim().slice(0, 300)
+      : null;
+
+  const sale = await prisma.sale.update({
+    where: { id: existing.id },
+    data: {
+      approvalStatus: 'APPROVED',
+      approvedByUid: person.uid,
+      approvedAt: new Date(),
+      ...(note ? { approvalNote: note } : {}),
+    },
+    include: SALE_INCLUDE,
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'sale.approved',
+    resource: 'Sale',
+    resourceId: sale.id,
+    oldValues: { approvalStatus: 'PENDING' },
+    newValues: { approvalStatus: 'APPROVED', note },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
 });
 
 /** GET /internal/sales/sales */
@@ -1117,7 +1230,7 @@ exports.resyncSale = catchAsync(async (req, res) => {
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('A voided sale cannot be synced', 409);
   if (!existing.bookingId) {
-    throw new AppError('This sale was recorded from a Stripe link and has no booking to sync', 409);
+    throw new AppError('This sale was recorded without a booking and cannot be synced', 409);
   }
 
   const booking = await loadBookingForSale(existing);

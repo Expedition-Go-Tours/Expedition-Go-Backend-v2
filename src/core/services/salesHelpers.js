@@ -90,10 +90,13 @@ function commissionState({ sale, booking }) {
     sale.stripePaymentStatus === 'PAID' &&
     (sale.bookingId == null ||
       Number(sale.stripeAmountUsd || 0) >= Number(sale.amountUsd || 0));
+  // A cash sale counts as paid only once a manager approves it.
+  const cashApproved = sale.approvalStatus === 'APPROVED';
   const paid =
     ['SUCCEEDED', 'REFUNDED'].includes(booking.paymentStatus) ||
     booking.refundStatus === 'SUCCEEDED' ||
-    stripePaid;
+    stripePaid ||
+    cashApproved;
   const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
 
   if (!paid) return 'NOT_ELIGIBLE';

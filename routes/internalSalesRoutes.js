@@ -35,6 +35,7 @@ router.get('/stripe-links/verify', salesController.verifyStripeLink);
 router.post('/stripe-links/verify', salesController.verifyStripeLink);
 router.get('/sales/:id', salesController.getSale);
 router.post('/sales/:id/void', salesController.voidSale);
+router.post('/sales/:id/approve', salesController.approveSale);
 router.post('/sales/:id/restore', salesController.restoreSale);
 router.post('/sales/:id/resync', salesController.resyncSale);
 router.post('/sales/:id/forfeit', salesController.forfeitSale);

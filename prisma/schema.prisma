@@ -1988,6 +1988,12 @@ model Sale {
   commissionDeductionWaivedByUid  String?
   commissionDeductionWaivedAt     DateTime?
   commissionDeductionWaivedReason String?
+  // Cash sales recorded by an agent need manager approval before commission is
+  // payable. Null for booking- and Stripe-backed sales.
+  approvalStatus String?
+  approvedByUid  String?
+  approvedAt     DateTime?
+  approvalNote   String?
   // A manager may forfeit the commission on a cancelled/no-show sale without a
   // refund. The reason is kept; netCommission() returns zero when true.
   commissionForfeited             Boolean   @default(false)

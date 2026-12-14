@@ -236,3 +236,27 @@ describe('commissionState — manual Stripe payment link', () => {
     ).toBe('NOT_ELIGIBLE');
   });
 });
+
+
+describe('commissionState — cash sale approval', () => {
+  const cashSale = {
+    status: 'ACTIVE',
+    bookingId: null,
+    bookingSource: 'CASH',
+    amountUsd: '75.00',
+    commissionAmount: '2.50',
+    commissionBaseUsd: '75.00',
+  };
+
+  it('is NOT_ELIGIBLE until a manager approves the cash sale', () => {
+    expect(
+      commissionState({ sale: { ...cashSale, approvalStatus: 'PENDING' }, booking: {} }),
+    ).toBe('NOT_ELIGIBLE');
+  });
+
+  it('is PAYABLE once the cash sale is approved', () => {
+    expect(
+      commissionState({ sale: { ...cashSale, approvalStatus: 'APPROVED' }, booking: {} }),
+    ).toBe('PAYABLE');
+  });
+});
