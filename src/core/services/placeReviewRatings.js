@@ -78,7 +78,7 @@ async function removeApprovedRating(tx, attractionId, { rating, verified = false
 async function rebuildAttractionRating(tx, attractionId) {
   const groups = await tx.placeReview.groupBy({
     by: ['rating'],
-    where: { attractionId, status: 'APPROVED' },
+    where: { attractionId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } },
     _count: { _all: true },
   });
   const verified = await tx.placeReview.count({

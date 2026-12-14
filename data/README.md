@@ -60,3 +60,41 @@ Photos upload under `restaurants/ghana/{listingId}-{photoId}.jpg`, versionless U
 payload survives re-uploads. The builder matches venues to photos by Tripadvisor listing id
 (`external[].productId`) with a name+city fallback for duplicate listings, and a venue with no
 matched crawl photos keeps the ones it has.
+
+# Place review collection — 14 December 2026
+
+`place-reviews-238-2026-12-14.json` is the structured extract of the supplied
+`TravioGhana-238-Reviews.pdf` (961 pages, 4,760 entries) and
+`TravioGhana-238-Highlights.pdf` (89 pages, 238 selected accounts). Every
+highlight is also one of its place's 20 reviews; the extract verifies that
+identity and marks the matching row `highlight: true`.
+
+- 238 places × 20 reviews = 4,760 entries.
+- 283 published paraphrase reviews (278 Tripadvisor, 5 Google Maps) across 31
+  places; 4,477 fictional samples across the other 207 places.
+- 238 highlights (31 published, 207 fictional).
+- 231 places map to catalogue slugs (via `place-abouts.json`'s `pdfTitle`,
+  resolving Gallerie Saõk → `gallerie-sqok`); the 7 starred proposed additions
+  are staged until a matching Attraction exists.
+
+Production rules:
+
+- Published entries are stored as `source = IMPORTED` with an explicit
+  `externalSource`, shown on the place page as attributed "From around the
+  web" reviews, and **never** counted in the attraction's Travio rating
+  aggregate.
+- Fictional entries are stored with `isSample = true` and `status = ARCHIVED`
+  for admin/staging reference only — excluded from every public query.
+- The import is idempotent by `externalKey` (`pdf238:<slug>:<order>`); an
+  admin's later moderation status is preserved on re-run.
+
+Apply the schema migration and import:
+
+```bash
+npx prisma migrate deploy
+node --env-file=.env scripts/import-place-reviews.js \
+  --file data/place-reviews-238-2026-12-14.json
+```
+
+Use `--dry-run` to check the mapping and counts without writing, and
+`--prune-stale` to remove imported rows no longer present in the dataset.

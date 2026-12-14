@@ -309,6 +309,27 @@ describe('placeReviewWriteService', () => {
         write.moderateReview({ review: { ...pending, status: 'ARCHIVED' }, action: 'approve' }),
       ).rejects.toMatchObject({ errorCode: 'REVIEW_NOT_ACTIVE' });
     });
+
+    it('never moves the Travio aggregate for imported or sample rows', async () => {
+      const imported = {
+        ...pending,
+        status: 'APPROVED',
+        source: 'IMPORTED',
+        isSample: false,
+      };
+      await write.moderateReview({ review: imported, action: 'reject' });
+      expect(ratings.removeApprovedRating).not.toHaveBeenCalled();
+      expect(ratings.addApprovedRating).not.toHaveBeenCalled();
+
+      const sample = {
+        ...pending,
+        status: 'PENDING',
+        source: 'IMPORTED',
+        isSample: true,
+      };
+      await write.moderateReview({ review: sample, action: 'approve' });
+      expect(ratings.addApprovedRating).not.toHaveBeenCalled();
+    });
   });
 
   describe('reports', () => {

@@ -441,9 +441,11 @@ async function moderateReview({ review, action, reason, adminId }) {
     throw new AppError('This review is no longer active', 409, { code: 'REVIEW_NOT_ACTIVE' });
   }
 
-  // Aggregate moves only on an APPROVED crossing.
-  const leavingApproved = review.status === 'APPROVED' && nextStatus !== 'APPROVED';
-  const enteringApproved = review.status !== 'APPROVED' && nextStatus === 'APPROVED';
+  // Aggregate moves only on an APPROVED crossing, and only for native Travio
+  // reviews: imported paraphrases and sample rows must never enter the mean.
+  const native = (review) => review.source !== 'IMPORTED' && !review.isSample;
+  const leavingApproved = review.status === 'APPROVED' && nextStatus !== 'APPROVED' && native(review);
+  const enteringApproved = review.status !== 'APPROVED' && nextStatus === 'APPROVED' && native(review);
 
   const updated = await prisma.$transaction(async (tx) => {
     if (leavingApproved) {
@@ -538,7 +540,12 @@ async function resolveReport({ report, classification, outcome, adminId }) {
   await prisma.$transaction(async (tx) => {
     if (removeReview) {
       const review = await tx.placeReview.findUnique({ where: { id: report.reviewId } });
-      if (review && review.status === 'APPROVED') {
+      if (
+        review
+        && review.status === 'APPROVED'
+        && review.source !== 'IMPORTED'
+        && !review.isSample
+      ) {
         await removeApprovedRating(tx, review.attractionId, {
           rating: review.rating,
           verified: review.source === 'TRAVIO_VERIFIED',

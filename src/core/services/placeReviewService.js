@@ -48,6 +48,9 @@ function toPublicReview(review) {
     visitedAt: review.visitedAt,
     source: review.source,
     verified: review.source === 'TRAVIO_VERIFIED',
+    externalSource: review.externalSource || null,
+    externalPublishedOn: review.externalPublishedOn || null,
+    isHighlight: Boolean(review.isHighlight),
     helpfulCount: review.helpfulCount || 0,
     author: {
       name: review.author ? review.author.name : 'Travio traveller',
@@ -64,9 +67,14 @@ function clampLimit(value) {
 }
 
 /**
- * One page of approved reviews for a place, plus the summary everyone needs.
- * `rating` and `verified` filters narrow the list, never the distribution —
- * the bars always describe every approved review.
+ * One page of approved Travio reviews for a place, plus the summary everyone
+ * needs. `rating` and `verified` filters narrow the list, never the
+ * distribution — the bars always describe every approved Travio review.
+ *
+ * Imported (paraphrased external) reviews stay out of `reviews` and out of the
+ * Travio aggregate: they travel as a separate `externalReviews` list so the
+ * storefront can attribute them and keep outside scores apart. Sample rows
+ * (`isSample`) are never returned here at all.
  */
 async function listReviews(attractionId, { limit, cursor, rating, verified } = {}) {
   const attraction = await prisma.attraction.findUnique({
@@ -76,10 +84,10 @@ async function listReviews(attractionId, { limit, cursor, rating, verified } = {
   if (!attraction) return null;
 
   const take = clampLimit(limit);
-  const where = { attractionId, status: 'APPROVED' };
+  const where = { attractionId, status: 'APPROVED', isSample: false, source: { not: 'IMPORTED' } };
   if (Number.isInteger(rating) && rating >= 1 && rating <= 5) where.rating = rating;
   if (verified === true) where.source = 'TRAVIO_VERIFIED';
-  if (verified === false) where.source = { not: 'TRAVIO_VERIFIED' };
+  if (verified === false) where.source = 'TRAVIO_COMMUNITY';
 
   const decoded = decodeCursor(cursor);
   if (decoded) {
@@ -98,13 +106,35 @@ async function listReviews(attractionId, { limit, cursor, rating, verified } = {
 
   const page = rows.slice(0, take);
   const last = page[page.length - 1];
+
+  // Published imported reviews, highlight first. Samples are excluded.
+  const externalRows = await prisma.placeReview.findMany({
+    where: { attractionId, status: 'APPROVED', isSample: false, source: 'IMPORTED' },
+    orderBy: [{ isHighlight: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+    take: 50,
+    include: { author: { select: { name: true, photoURL: true } } },
+  });
+  const highlightRow = externalRows.find((row) => row.isHighlight) || null;
+  const externalSum = externalRows.reduce((sum, row) => sum + row.rating, 0);
+  const sources = { TRIPADVISOR: 0, GOOGLE_MAPS: 0 };
+  for (const row of externalRows) {
+    if (row.externalSource && sources[row.externalSource] != null) sources[row.externalSource] += 1;
+  }
+
   return {
     attractionId,
     reviews: page.map(toPublicReview),
+    externalReviews: externalRows.map(toPublicReview),
+    highlight: highlightRow ? toPublicReview(highlightRow) : null,
     summary: {
       rating: roundOne(attraction.reviewAvgRating),
       reviewCount: attraction.reviewCount || 0,
       distribution: attraction.reviewDistribution || null,
+    },
+    externalSummary: {
+      rating: externalRows.length ? roundOne(externalSum / externalRows.length) : null,
+      reviewCount: externalRows.length,
+      sources,
     },
     distribution: attraction.reviewDistribution || null,
     pagination: {
@@ -141,9 +171,59 @@ async function getAuthorReview(attractionId, reviewId, authorId) {
   return { ...review, verified: review.source === 'TRAVIO_VERIFIED' };
 }
 
+/**
+ * Admin view of the imported collection: published paraphrases plus the sample
+ * entries kept for staging reference. Never exposed on a public route.
+ */
+async function listImportedReviews({ slug, sample, limit = 20, cursor } = {}) {
+  const take = Math.max(1, Math.min(50, Number(limit) || 20));
+  const where = { source: 'IMPORTED' };
+  if (slug) where.attraction = { slug: { equals: String(slug), mode: 'insensitive' } };
+  if (sample === true) where.isSample = true;
+  if (sample === false) where.isSample = false;
+
+  const decoded = decodeCursor(cursor);
+  if (decoded) {
+    where.OR = [
+      { createdAt: { lt: new Date(decoded.c) } },
+      { createdAt: new Date(decoded.c), id: { lt: decoded.id } },
+    ];
+  }
+
+  const rows = await prisma.placeReview.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: take + 1,
+    include: {
+      author: { select: { name: true, photoURL: true } },
+      attraction: { select: { name: true, slug: true } },
+    },
+  });
+
+  const page = rows.slice(0, take);
+  const last = page[page.length - 1];
+  return {
+    reviews: page.map((row) => ({
+      ...toPublicReview(row),
+      status: row.status,
+      isSample: Boolean(row.isSample),
+      externalKey: row.externalKey,
+      attraction: row.attraction ? { name: row.attraction.name, slug: row.attraction.slug } : null,
+    })),
+    pagination: {
+      limit: take,
+      hasMore: rows.length > take,
+      nextCursor: rows.length > take && last
+        ? encodeCursor({ c: new Date(last.createdAt).toISOString(), id: last.id })
+        : null,
+    },
+  };
+}
+
 module.exports = {
   listReviews,
   getAuthorReview,
+  listImportedReviews,
   toPublicReview,
   encodeCursor,
   decodeCursor,

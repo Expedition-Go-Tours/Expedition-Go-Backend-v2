@@ -321,6 +321,7 @@ enum NotificationType {
   RESTAURANT_TEAM_INVITE // An existing account was invited to manage a venue
   RESTAURANT_TEAM_ROLE_CHANGED // The account's role on a venue team changed
   RESTAURANT_OWNERSHIP_TRANSFERRED // Ownership of a venue was transferred to this account
+  RESTAURANT_VENUE_PUBLISH_UPDATE // An admin published, rejected or updated this account's listing
 }
 
 // Lifecycle of an additional notification email address. PENDING until the
@@ -363,6 +364,7 @@ enum AdminNotificationType {
   PLACE_REVIEW_REPORTED // A traveller reported a place review
   RESTAURANT_REVIEW_RESPONSE_PENDING // An owner reply is waiting for a moderator
   OFFER_SEATS_DRIFT // A nightly recount found spotsSold disagreeing with its bookings
+  RESTAURANT_VENUE_DRAFT_PENDING // An owner submitted a new restaurant listing for verification
 }
 
 enum ReviewStatus {
@@ -4921,6 +4923,13 @@ enum PlaceReviewSource {
   IMPORTED
 }
 
+/// Where an imported (paraphrased) review came from. Null on native Travio
+/// reviews; set only on rows with `source = IMPORTED`.
+enum PlaceReviewExternalSource {
+  TRIPADVISOR
+  GOOGLE_MAPS
+}
+
 enum PlaceReviewProof {
   BOOKING
   QR_RECEIPT
@@ -4952,6 +4961,18 @@ model PlaceReview {
   // archiving rewrites the key to release the slot (no partial unique index).
   visitKey    String
 
+  // Imported collection provenance (owner-supplied review PDFs). Native Travio
+  // reviews leave these null/false. `externalKey` is the deterministic import
+  // identity so a re-run upserts instead of duplicating. Sample rows are
+  // AI-written layout examples and must never be surfaced publicly or counted
+  // in the attraction's Travio rating aggregate. A highlight is the one
+  // selected account featured above a place's reviews.
+  externalSource      PlaceReviewExternalSource?
+  externalKey         String?                   @unique
+  externalPublishedOn DateTime?
+  isSample            Boolean                   @default(false)
+  isHighlight         Boolean                   @default(false)
+
   // Moderation
   status      ReviewStatus @default(PENDING)
   moderatedBy String?
@@ -4973,6 +4994,7 @@ model PlaceReview {
   @@unique([attractionId, authorId, visitKey])
   @@index([attractionId, status, createdAt(sort: Desc), id])
   @@index([attractionId, status, rating])
+  @@index([attractionId, isHighlight])
   @@index([status, createdAt])
   @@index([authorId, createdAt])
   @@map("place_reviews")

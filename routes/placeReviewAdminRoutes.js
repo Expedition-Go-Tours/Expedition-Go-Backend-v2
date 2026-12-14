@@ -22,6 +22,14 @@ router.get(
   controller.pending,
 );
 
+// Imported collection: published paraphrases and the sample entries kept for
+// staging reference. Admin-only; the public list endpoint never returns samples.
+router.get(
+  '/reviews/imported',
+  requirePermission('reviews.view'),
+  controller.listImported,
+);
+
 router.patch(
   '/reviews/:reviewId/moderate',
   requirePermission('reviews.moderate'),
