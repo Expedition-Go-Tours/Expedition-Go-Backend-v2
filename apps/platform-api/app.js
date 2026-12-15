@@ -154,7 +154,12 @@ function createLimiters() {
           // The email-preview gallery frames one request per template on load,
           // so it would burn the shared budget in a few refreshes. It is gated
           // by a short-lived signed token instead (brute force is infeasible).
-          path.startsWith('/admin/email-previews')
+          path.startsWith('/admin/email-previews') ||
+          // The Expedition Sales app calls the internal sales ledger
+          // server-to-server from Vercel's shared egress IP pool (a signed
+          // service JWT guards it), so a per-IP public budget would throttle
+          // every user together.
+          path.startsWith('/internal/sales')
         );
       },
     }),
