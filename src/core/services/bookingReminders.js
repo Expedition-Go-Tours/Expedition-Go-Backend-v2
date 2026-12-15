@@ -15,8 +15,16 @@
  *   SUPPLIER_BOOKING_24H     — confirmed upcoming booking: supplier reminder.
  *   PICKUP_LOCATION_REQUIRED — tour offers pickup but no location chosen yet:
  *                              remind the customer to add it (72h before).
- *   REVIEW_REQUEST           — completed booking: invite customer to review (48h
+ *   REVIEW_REQUEST           — completed booking: invite customer to review (24h
  *                              after the activity date).
+ *   REVIEW_REMINDER_1        — still no review: second ask (day 3).
+ *   REVIEW_REMINDER_2        — still no review: final ask (day 7).
+ *   SUPPLIER_REVIEW_NUDGE    — still no review after the customer's final ask:
+ *                              hand the supplier the link again (day 8) so they
+ *                              can nudge the guest personally.
+ *
+ * Review touches stop the moment a review exists: planning filters on
+ * `review: { is: null }` and dispatch re-checks before every send.
  *
  * All emails go through the queue (typed jobs → emailService), so failures retry
  * with backoff and Redis-unavailable mode falls back to direct send.
@@ -26,14 +34,82 @@ const { enqueueEmail } = require('./queue');
 const prisma = require('./prismaClient');
 const { notifyAdmin } = require('./adminNotificationService');
 const { payLaterChargeAt } = require('./payLaterCharge');
+const { enqueueReviewReminder } = require('./reviewRequestNotify');
 
 const BOOKING_24H_BEFORE_HOURS = 24;
 const PICKUP_REQUIRED_HOURS = 72;
-const REVIEW_REQUEST_HOURS_AFTER = 48;
 // Pay-later reminders fire a lead *before* the card is charged, so the
 // "your card will be charged on <date>" notice arrives ahead of the charge
 // rather than alongside it. The charge itself is payLaterChargeAt(travelDate).
 const PAYMENT_REMINDER_LEAD_HOURS = 24;
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The post-tour review cadence: one ask and two reminders, then silence.
+ * Mirrors the review-market norm (GetYourGuide sends exactly three touches).
+ * `backfillDelay` only applies when a touch is found long overdue — a booking
+ * whose touches all fall in the past (feature deploy, scheduler outage) gets
+ * them spread into the future instead of three emails in one dispatch run.
+ */
+const REVIEW_TOUCHES = [
+  { type: 'REVIEW_REQUEST', hoursAfter: 24, variant: 'initial', backfillDelay: 2 * HOUR_MS },
+  { type: 'REVIEW_REMINDER_1', hoursAfter: 72, variant: 'reminder1', backfillDelay: 24 * HOUR_MS },
+  { type: 'REVIEW_REMINDER_2', hoursAfter: 168, variant: 'reminder2', backfillDelay: 48 * HOUR_MS },
+  // A touch more than 6h past its planned time counts as overdue. The plan
+  // sweep runs often enough that normal lag never crosses this.
+  { type: 'SUPPLIER_REVIEW_NUDGE', hoursAfter: 192, variant: 'nudge', backfillDelay: 72 * HOUR_MS, requiresSupplier: true },
+];
+const REVIEW_TOUCH_TYPES = new Set(REVIEW_TOUCHES.map((touch) => touch.type));
+const REVIEW_BACKFILL_THRESHOLD_MS = 6 * HOUR_MS;
+
+/**
+ * Plan every review touch a completed, still-unreviewed booking has earned.
+ * One query for all types: the row's `reminders` relation tells us which
+ * touches already exist, so re-plans stay no-ops without per-type lookups.
+ */
+async function planReviewTouches(now) {
+  const reviewDue = await prisma.booking.findMany({
+    where: {
+      status: 'COMPLETED',
+      travelDate: { lte: new Date(now.getTime() - REVIEW_TOUCHES[0].hoursAfter * HOUR_MS) },
+      review: { is: null },
+    },
+    select: {
+      id: true,
+      travelDate: true,
+      tour: { select: { supplier: { select: { id: true } } } },
+      reminders: { select: { type: true } },
+    },
+  });
+
+  let planned = 0;
+  for (const booking of reviewDue) {
+    const existing = new Set((booking.reminders || []).map((row) => row.type));
+    for (const touch of REVIEW_TOUCHES) {
+      if (existing.has(touch.type)) continue;
+      // Without a supplier there is nobody to forward the link; skip the
+      // supplier nudge instead of planning an email that cannot be sent.
+      if (touch.requiresSupplier && !booking.tour?.supplier) continue;
+
+      let scheduledFor = new Date(booking.travelDate.getTime() + touch.hoursAfter * HOUR_MS);
+      if (scheduledFor.getTime() < now.getTime() - REVIEW_BACKFILL_THRESHOLD_MS) {
+        scheduledFor = new Date(now.getTime() + touch.backfillDelay);
+      }
+      try {
+        await prisma.bookingReminder.upsert({
+          where: { bookingId_type: { bookingId: booking.id, type: touch.type } },
+          create: { bookingId: booking.id, type: touch.type, scheduledFor },
+          update: {}, // never reschedule once planned
+        });
+        planned += 1;
+      } catch (err) {
+        console.error(`[Reminders] Plan ${touch.type} for booking ${booking.id} failed:`, err.message);
+      }
+    }
+  }
+  return planned;
+}
 
 /**
  * Scan for bookings that need reminders planned. Creates BookingReminder rows
@@ -128,9 +204,8 @@ async function planBookingReminders() {
     }
   }
 
-  if (reminders.length === 0) return { planned: 0 };
-
-  // Upsert each reminder — unique [bookingId, type] makes re-plans a no-op.
+  // No early return when `reminders` is empty: the review cadence below must
+  // plan even on quiet weeks with no upcoming bookings.
   let planned = 0;
   for (const reminder of reminders) {
     try {
@@ -147,31 +222,9 @@ async function planBookingReminders() {
     }
   }
 
-  // Review requests for completed bookings (48h after the activity date).
-  const reviewDue = await prisma.booking.findMany({
-    where: {
-      status: 'COMPLETED',
-      travelDate: { lte: new Date(now.getTime() - REVIEW_REQUEST_HOURS_AFTER * 60 * 60 * 1000) },
-      review: { is: null },
-    },
-    select: { id: true, travelDate: true },
-  });
-  for (const booking of reviewDue) {
-    try {
-      await prisma.bookingReminder.upsert({
-        where: { bookingId_type: { bookingId: booking.id, type: 'REVIEW_REQUEST' } },
-        create: {
-          bookingId: booking.id,
-          type: 'REVIEW_REQUEST',
-          scheduledFor: new Date(booking.travelDate.getTime() + REVIEW_REQUEST_HOURS_AFTER * 60 * 60 * 1000),
-        },
-        update: {},
-      });
-      planned += 1;
-    } catch (err) {
-      console.error(`[Reminders] Plan REVIEW_REQUEST for booking ${booking.id} failed:`, err.message);
-    }
-  }
+  // Review cadence for completed bookings (day 1 ask, day 3 + day 7 reminders,
+  // day 8 supplier nudge — see REVIEW_TOUCHES).
+  planned += await planReviewTouches(now);
 
   return { planned };
 }
@@ -196,9 +249,9 @@ async function dispatchDueReminders() {
       continue;
     }
 
-    // A review-request scheduled earlier must not send after the customer has
+    // A review touch scheduled earlier must not send after the customer has
     // already submitted a review.
-    if (reminder.type === 'REVIEW_REQUEST') {
+    if (REVIEW_TOUCH_TYPES.has(reminder.type)) {
       const still = await prisma.booking.findUnique({
         where: { id: reminder.bookingId },
         select: { id: true, review: { select: { id: true } } },
@@ -218,7 +271,16 @@ async function dispatchDueReminders() {
     // card is settled.
     const gate = await prisma.booking.findUnique({
       where: { id: reminder.bookingId },
-      select: { status: true, paymentTiming: true, paymentStatus: true, travelDate: true },
+      select: {
+        status: true,
+        paymentTiming: true,
+        paymentStatus: true,
+        travelDate: true,
+        customerId: true,
+        source: true,
+        clientOrigin: true,
+        tour: { select: { id: true, slug: true, title: true, supplier: { select: { id: true } } } },
+      },
     });
     if (!gate) {
       await markReminder(reminder.id, 'SKIPPED', 'Booking no longer exists');
@@ -226,6 +288,13 @@ async function dispatchDueReminders() {
     }
     if (gate.status === 'CANCELLED') {
       await markReminder(reminder.id, 'SKIPPED', 'Booking cancelled');
+      continue;
+    }
+
+    // The supplier nudge re-sends a link the supplier can forward; without a
+    // supplier there is no recipient and no link to forward.
+    if (reminder.type === 'SUPPLIER_REVIEW_NUDGE' && !gate.tour?.supplier) {
+      await markReminder(reminder.id, 'SKIPPED', 'No supplier on the tour');
       continue;
     }
 
@@ -262,6 +331,20 @@ async function dispatchDueReminders() {
       await enqueueEmail(email);
       await markReminder(reminder.id, 'SENT');
       sent += 1;
+
+      // The follow-up asks also land in-app. REVIEW_REQUEST is skipped here
+      // on purpose: the completion flow already queued its in-app twin, and
+      // the day-1 email is the same ask in a second channel.
+      if (reminder.type === 'REVIEW_REMINDER_1' || reminder.type === 'REVIEW_REMINDER_2') {
+        try {
+          await enqueueReviewReminder(
+            { id: reminder.bookingId, ...gate },
+            reminder.type === 'REVIEW_REMINDER_1' ? 'reminder1' : 'reminder2',
+          );
+        } catch (err) {
+          console.error(`[Reminders] In-app review reminder for booking ${reminder.bookingId} failed:`, err.message);
+        }
+      }
 
       // Notify admin when a pay-later charge is upcoming
       if (reminder.type === 'PAYMENT_DUE_24H') {
@@ -314,8 +397,16 @@ function emailForReminder(type, bookingId) {
       return { type: 'pickup-location-required', bookingId };
     case 'SUPPLIER_PICKUP_REQUIRED':
       return { type: 'supplier-pickup-required', bookingId };
+    // Review cadence: same two templates, one variant per touch so the copy
+    // escalates without a job type per subject line.
     case 'REVIEW_REQUEST':
-      return { type: 'review-request', bookingId };
+      return { type: 'review-request', bookingId, data: { variant: 'initial' } };
+    case 'REVIEW_REMINDER_1':
+      return { type: 'review-request', bookingId, data: { variant: 'reminder1' } };
+    case 'REVIEW_REMINDER_2':
+      return { type: 'review-request', bookingId, data: { variant: 'reminder2' } };
+    case 'SUPPLIER_REVIEW_NUDGE':
+      return { type: 'supplier-review-invite', bookingId, data: { variant: 'nudge' } };
     default:
       return null;
   }

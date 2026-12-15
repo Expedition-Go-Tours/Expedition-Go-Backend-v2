@@ -86,3 +86,86 @@ describe('planBookingReminders timing', () => {
     expect(customerReminder.scheduledFor.getTime()).toBeCloseTo(travel.getTime() - 24 * H, -3);
   });
 });
+
+/**
+ * Review cadence — one ask (day 1), two reminders (day 3, day 7) and the
+ * supplier nudge (day 8), all anchored to the activity date and all dropped
+ * the moment a review exists. The plan sweep must not fire a late burst when
+ * touches are discovered overdue: backfill pushes them into the future and
+ * spreads them out.
+ */
+describe('planBookingReminders review cadence', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.bookingReminder.upsert.mockResolvedValue({ id: 'r1' });
+    prisma.booking.findMany.mockReset();
+  });
+
+  const completed = (travelDate, over = {}) => ({
+    id: 'b2',
+    travelDate,
+    tour: { supplier: { id: 's1' } },
+    reminders: [],
+    ...over,
+  });
+
+  /** Plan with `rows` as the review-due query result (second findMany). */
+  const planWith = async (rows) => {
+    prisma.booking.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce(rows);
+    return planBookingReminders();
+  };
+
+  it('plans all four touches on the activity clock', async () => {
+    // 25h past the activity: only the day-1 ask is due; the rest plan ahead
+    // with their exact offsets (none of them cross the backfill threshold).
+    const travel = hours(-25);
+    await planWith([completed(travel)]);
+
+    expect(planned('REVIEW_REQUEST')[0].scheduledFor.getTime())
+      .toBeCloseTo(travel.getTime() + 24 * H, -3);
+    expect(planned('REVIEW_REMINDER_1')[0].scheduledFor.getTime())
+      .toBeCloseTo(travel.getTime() + 72 * H, -3);
+    expect(planned('REVIEW_REMINDER_2')[0].scheduledFor.getTime())
+      .toBeCloseTo(travel.getTime() + 168 * H, -3);
+    expect(planned('SUPPLIER_REVIEW_NUDGE')[0].scheduledFor.getTime())
+      .toBeCloseTo(travel.getTime() + 192 * H, -3);
+  });
+
+  it('spreads overdue touches into the future instead of sending a burst', async () => {
+    const travel = hours(-300);
+    await planWith([completed(travel)]);
+
+    const at = (type) => planned(type)[0].scheduledFor.getTime();
+    // Day-1 ask goes out within hours; the rest are spread a day apart so a
+    // backfill can never land three emails in one dispatch run.
+    expect(at('REVIEW_REQUEST')).toBeGreaterThan(Date.now() - 1000);
+    expect(at('REVIEW_REQUEST')).toBeLessThan(Date.now() + 3 * H);
+    expect(at('REVIEW_REMINDER_1')).toBeLessThan(Date.now() + 25 * H);
+    expect(at('REVIEW_REMINDER_2')).toBeLessThan(Date.now() + 49 * H);
+    expect(at('SUPPLIER_REVIEW_NUDGE')).toBeLessThan(Date.now() + 73 * H);
+    expect(at('REVIEW_REMINDER_1')).toBeGreaterThan(at('REVIEW_REQUEST'));
+    expect(at('REVIEW_REMINDER_2')).toBeGreaterThan(at('REVIEW_REMINDER_1'));
+  });
+
+  it('never re-plans a touch that already exists', async () => {
+    const travel = hours(-25);
+    await planWith([completed(travel, {
+      reminders: [
+        { type: 'REVIEW_REQUEST' },
+        { type: 'REVIEW_REMINDER_1' },
+        { type: 'REVIEW_REMINDER_2' },
+        { type: 'SUPPLIER_REVIEW_NUDGE' },
+      ],
+    })]);
+
+    expect(prisma.bookingReminder.upsert).not.toHaveBeenCalled();
+  });
+
+  it('skips the supplier nudge when the tour has no supplier', async () => {
+    const travel = hours(-25);
+    await planWith([completed(travel, { tour: { supplier: null } })]);
+
+    expect(planned('REVIEW_REQUEST')).toHaveLength(1);
+    expect(planned('SUPPLIER_REVIEW_NUDGE')).toHaveLength(0);
+  });
+});

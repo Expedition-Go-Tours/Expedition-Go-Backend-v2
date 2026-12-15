@@ -67,6 +67,48 @@ function enqueueSupplierReviewInvite(booking, tour) {
 }
 
 /**
+ * Follow-up nudge (day 3 / day 7) for a completed booking that still has no
+ * review. Queued alongside the reminder email by bookingReminders' dispatch.
+ * The day-1 ask gets its in-app twin from enqueueReviewRequest at completion,
+ * so only the follow-ups come through here.
+ *
+ * @param {object} booking - Booking row (id, customerId, paymentStatus, tour?)
+ * @param {'reminder1'|'reminder2'} variant - which follow-up this accompanies.
+ */
+function enqueueReviewReminder(booking, variant) {
+  if (!booking || !booking.id || !booking.customerId) return;
+  if (booking.paymentStatus !== 'SUCCEEDED') return;
+  const t = booking.tour || {};
+  const tourName = t.title ? `"${t.title}"` : 'your trip';
+  const copy = variant === 'reminder2'
+    ? {
+        title: 'Last chance to leave a review',
+        message: `Our final reminder: a quick rating of ${tourName} still helps other travellers.`,
+      }
+    : {
+        title: 'Still curious how it went',
+        message: `A one-tap rating of ${tourName} helps other travellers decide.`,
+      };
+
+  enqueueNotification({
+    userId: booking.customerId,
+    type: 'REVIEW_REQUEST',
+    title: copy.title,
+    message: copy.message,
+    data: {
+      bookingId: booking.id,
+      tourId: t.id || booking.tourId || null,
+      tourSlug: t.slug || null,
+      tourTitle: t.title || null,
+      source: booking.source || null,
+      clientOrigin: booking.clientOrigin || null,
+    },
+  }).catch((err) => {
+    console.error('[ReviewReminder] Failed to notify customer:', booking.id, err.message);
+  });
+}
+
+/**
  * Single entry point for the completion moment: nudges the customer to write a
  * review AND hands the supplier the link to forward. Callers flip a paid
  * booking to COMPLETED; both emails go out once.
@@ -76,4 +118,4 @@ function notifyBookingCompleted(booking, tour) {
   enqueueSupplierReviewInvite(booking, tour);
 }
 
-module.exports = { enqueueReviewRequest, enqueueSupplierReviewInvite, notifyBookingCompleted };
+module.exports = { enqueueReviewRequest, enqueueReviewReminder, enqueueSupplierReviewInvite, notifyBookingCompleted };

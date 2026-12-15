@@ -1005,27 +1005,55 @@ const reviewRequest = {
   key: 'review-request',
   name: 'Customer · Review request',
   build() {
-    return B.shell('How was your experience?', `
+    // Three touches share one template. The send path sets isReminder1 /
+    // isReminder2 (emailService.sendReviewRequestEmail); everything renders as
+    // the day-1 ask when neither flag is set, so a bare render still shows the
+    // full email instead of an empty shell.
+    return B.shell('{{#if isReminder1}}How was {{tourTitle}}?{{else}}{{#if isReminder2}}Last call: review {{tourTitle}}{{else}}How was your experience?{{/if}}{{/if}}', `
       ${B.photoHeader({ height: 236 })}
+      {{#if isReminder1}}
+      ${B.displayHeading({
+        text: 'How did it go?',
+        subtext: '{{tourTitle}} &middot; {{dateLabel}}',
+        padding: '26px 40px 0 40px',
+      })}
+      ${B.textBlock('Hi {{customerName}}, we have not heard how {{tourTitle}} went. Good or rough, your take is what the next traveller books on.', { center: false })}
+      {{else}}{{#if isReminder2}}
+      ${B.displayHeading({
+        text: 'One last nudge',
+        subtext: '{{tourTitle}} &middot; {{dateLabel}}',
+        padding: '26px 40px 0 40px',
+      })}
+      ${B.textBlock('Hi {{customerName}}, this is the last email we will send about reviewing {{tourTitle}}. A star rating on its own still counts. One tap and you are done.', { center: false })}
+      {{else}}
       ${B.displayHeading({
         text: 'How was your experience?',
         subtext: '{{tourTitle}} &middot; {{dateLabel}}',
         padding: '26px 40px 0 40px',
       })}
-      ${B.textBlock('Hi {{customerName}}, thank you for travelling with {{brandName}}. We would love to hear how it went.', { center: false })}
+      ${B.textBlock('Hi {{customerName}}, you did {{tourTitle}} on {{dateLabel}}. One question: how was it?', { center: false })}
+      {{/if}}{{/if}}
       ${B.starRating()}
+      {{#if isReminder1}}
+      ${B.textBlock('Tap a star and the form opens with your rating already in. One line about what stood out is plenty.', { muted: true, small: true, center: true, padding: '10px 40px 0 40px' })}
+      {{else}}{{#if isReminder2}}
+      ${B.textBlock('And if the trip missed the mark, we would rather read about it than wonder.', { muted: true, small: true, center: true, padding: '10px 40px 0 40px' })}
+      {{else}}
       ${B.textBlock('Tap a star to start your review. It takes about a minute.', { muted: true, small: true, center: true, padding: '10px 40px 0 40px' })}
+      {{/if}}{{/if}}
       ${B.pillButton('Write a review', '{{reviewUrl}}')}
+      {{#if isReminder1}}{{else}}{{#if isReminder2}}{{else}}
       ${B.hairline()}
       ${B.sectionHeading('What to share')}
       ${B.staticList([
-        'What you enjoyed most about the experience',
+        'The moment you would tell a friend not to miss',
         'How the guide, meeting point and timing felt',
-        'One tip for travellers booking this next',
+        'One tip for someone booking it next',
       ])}
+      {{/if}}{{/if}}
       ${B.helpBand({
         title: 'Booking {{bookingNumber}}',
-        body: 'Your review will appear on the experience page and help future travellers choose with confidence.',
+        body: 'Your review goes on the experience page, where the next traveller will see it before they book.',
         href: '{{bookingUrl}}',
         label: 'View booking',
       })}
@@ -1997,8 +2025,20 @@ const supplierReviewInvite = {
   key: 'supplier-review-invite',
   name: 'Supplier · Activity completed review link',
   build() {
-    return B.shell('Invite {{guestName}} to share their experience', `
+    // Two sends share this template: the completion-time invite and the day-8
+    // nudge for a guest who still has not reviewed (isNudge, set by
+    // emailService.sendSupplierReviewInviteEmail).
+    return B.shell('{{#if isNudge}}No review yet from {{guestName}}{{else}}Invite {{guestName}} to share their experience{{/if}}', `
       ${B.photoHeader({ height: 210 })}
+      {{#if isNudge}}
+      ${B.statusRow('Waiting on a review', 'warning', { padding: '24px 40px 0 40px' })}
+      ${B.displayHeading({
+        text: '{{guestName}} has not left a review yet',
+        subtext: '{{tourTitle}}',
+        padding: '14px 40px 0 40px',
+      })}
+      ${B.textBlock('Hi {{supplierName}}, the review link for {{guestName}}&rsquo;s {{tourTitle}} trip is below. Guests usually mean to review and simply forget. One message from you is often all it takes.')}
+      {{else}}
       ${B.statusRow('Completed', 'success', { padding: '24px 40px 0 40px' })}
       ${B.displayHeading({
         text: 'Invite {{guestName}} to share their experience',
@@ -2007,6 +2047,7 @@ const supplierReviewInvite = {
       })}
       ${B.textBlock('Hi {{supplierName}}, your activity with {{guestName}}{{#if dateLabel}} on {{dateLabel}}{{/if}} has been marked as completed.')}
       ${B.textBlock('Now is a good time to follow up and invite your guest to share their experience. Honest reviews help future travellers know what to expect and give you useful feedback.')}
+      {{/if}}
       ${B.sectionHeading('Review link for {{guestName}}')}
       ${B.textBlock('Send the link below to your guest. It opens the review form for this booking.', { muted: true, small: true })}
       ${B.copyLink('{{reviewUrl}}', {
@@ -2020,7 +2061,11 @@ const supplierReviewInvite = {
       {{/if}}
       ${B.hairline()}
       ${B.textBlock('Please let your guest share their own experience in their own words. There is no need to suggest a particular rating or response.', { muted: true, small: true })}
+      {{#if isNudge}}
+      ${B.textBlock('If they took photos during the trip, those make the review twice as useful.', { muted: true, small: true })}
+      {{else}}
       ${B.textBlock('Thank you for delivering memorable experiences with {{brandName}}.')}
+      {{/if}}
     `, { variant: 'gyg', footer: 'supplier' });
   },
 };

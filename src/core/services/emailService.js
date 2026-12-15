@@ -1536,7 +1536,27 @@ async function sendSupplierCancellationFeeEmail(booking, { feeAmount } = {}) {
   });
 }
 
-async function sendReviewRequestEmail(booking) {
+/**
+ * The three customer review touches. Same template and CTA everywhere — the
+ * subject, preheader and copy escalate instead (see reviewRequest in
+ * scripts/buildEmailTemplates.js for the matching conditional blocks).
+ */
+const REVIEW_REQUEST_VARIANTS = {
+  initial: {
+    subject: () => 'How was your experience?',
+    preheader: (tour) => `Tell us how ${tour} went. It takes about a minute.`,
+  },
+  reminder1: {
+    subject: (tour) => `How was ${tour}?`,
+    preheader: () => 'Honest or glowing, both help the next traveller decide.',
+  },
+  reminder2: {
+    subject: (tour) => `Last call: review ${tour}`,
+    preheader: () => 'One tap and it is done. Then we will not ask again.',
+  },
+};
+
+async function sendReviewRequestEmail(booking, emailData = {}) {
   const b = await resolveBookingContext(booking);
   const base = await buildBookingBase(b);
   const origin = emailUrls.bookingClientOrigin(b);
@@ -1545,6 +1565,8 @@ async function sendReviewRequestEmail(booking) {
   // so the click from the inbox lands on a half-filled form (see
   // ReviewExperiencePage's ?rating= support on both storefronts).
   const ratingUrl = (n) => `${reviewUrl}${reviewUrl.includes('?') ? '&' : '?'}rating=${n}`;
+  const variant = REVIEW_REQUEST_VARIANTS[emailData.variant] ? emailData.variant : 'initial';
+  const tourLabel = base.tourTitle || 'your trip';
   const data = {
     ...base,
     reviewUrl,
@@ -1554,14 +1576,17 @@ async function sendReviewRequestEmail(booking) {
     rating4Url: ratingUrl(4),
     rating5Url: ratingUrl(5),
     browseUrl: emailUrls.browseExperiences(origin),
+    isInitial: variant === 'initial',
+    isReminder1: variant === 'reminder1',
+    isReminder2: variant === 'reminder2',
   };
   return sendRendered({
     to: base.customerEmail,
-    subject: 'How was your experience?',
+    subject: REVIEW_REQUEST_VARIANTS[variant].subject(tourLabel),
     key: 'review-request',
     data,
     opts: {
-      preheader: `Tell us how ${base.tourTitle} went — it takes about a minute.`,
+      preheader: REVIEW_REQUEST_VARIANTS[variant].preheader(tourLabel),
     },
   });
 }
@@ -2094,10 +2119,11 @@ async function sendSupplierBookingRecordedEmail(booking) {
  * person who went on the trip), fall back to the booking account holder, then a
  * neutral "your guest" so the copy never names a nameless placeholder.
  */
-async function sendSupplierReviewInviteEmail(booking) {
+async function sendSupplierReviewInviteEmail(booking, emailData = {}) {
   const b = await resolveBookingContext(booking);
   const base = await buildBookingBase(b);
   const supplier = b.tour?.supplier || {};
+  const isNudge = emailData.variant === 'nudge';
   const guestName = base.leadTravelerName && base.leadTravelerName !== 'Guest'
     ? base.leadTravelerName
     : 'your guest';
@@ -2118,11 +2144,16 @@ async function sendSupplierReviewInviteEmail(booking) {
     ...base,
     guestName,
     reviewShareUrl,
-    preheader: `Your activity is marked as completed. Share the review link with ${guestName}.`,
+    isNudge,
+    preheader: isNudge
+      ? `${guestName} has not left a review yet. One message from you is often all it takes.`
+      : `Your activity is marked as completed. Share the review link with ${guestName}.`,
   };
   return sendRendered({
     ...await supplierRecipientList(supplier, "reviews"),
-    subject: `Activity completed - send ${guestName} the review link${refSuffix}`,
+    subject: isNudge
+      ? `No review yet from ${guestName}${refSuffix}`
+      : `Activity completed - send ${guestName} the review link${refSuffix}`,
     key: 'supplier-review-invite',
     data,
   });

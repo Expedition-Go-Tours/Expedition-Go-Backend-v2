@@ -24,6 +24,7 @@
  */
 jest.mock('../../src/core/services/queue', () => ({
   enqueueEmail: jest.fn(() => Promise.resolve()),
+  enqueueNotification: jest.fn(() => Promise.resolve()),
 }));
 jest.mock('../../src/core/services/adminNotificationService', () => ({
   notifyAdmin: jest.fn(() => Promise.resolve({ success: true })),
@@ -37,7 +38,7 @@ jest.mock('../../src/core/services/prismaClient', () => ({
 }));
 
 const { dispatchDueReminders } = require('../../src/core/services/bookingReminders');
-const { enqueueEmail } = require('../../src/core/services/queue');
+const { enqueueEmail, enqueueNotification } = require('../../src/core/services/queue');
 const { notifyAdmin } = require('../../src/core/services/adminNotificationService');
 const prisma = require('../../src/core/services/prismaClient');
 
@@ -59,6 +60,10 @@ const liveBooking = (overrides = {}) => ({
   paymentTiming: 'now',
   paymentStatus: 'SUCCEEDED',
   travelDate: hours(24),
+  customerId: 'u1',
+  source: 'GHANA',
+  clientOrigin: null,
+  tour: { id: 't1', slug: 'test-tour', title: 'Test Tour', supplier: { id: 's1' } },
   ...overrides,
 });
 
@@ -232,5 +237,101 @@ describe('dispatchDueReminders rechecks the booking before sending', () => {
     );
     // The two must be distinguishable for the assertion to mean anything.
     expect(expected).not.toBe(travel);
+  });
+});
+
+/**
+ * Review cadence dispatch — the same recheck discipline as every other
+ * reminder, plus the two rules unique to review touches: nothing sends after
+ * a review lands, and the follow-ups get an in-app twin (the day-1 ask got
+ * its in-app nudge at completion time).
+ */
+describe('review cadence dispatch', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    prisma.bookingReminder.update.mockResolvedValue({});
+  });
+
+  it('sends the day-3 reminder with its variant and queues the in-app twin', async () => {
+    prisma.bookingReminder.findMany.mockResolvedValue([dueReminder('REVIEW_REMINDER_1')]);
+    prisma.booking.findUnique.mockResolvedValue(liveBooking());
+
+    const result = await dispatchDueReminders();
+
+    expect(enqueueEmail).toHaveBeenCalledWith({
+      type: 'review-request',
+      bookingId: 'b1',
+      data: { variant: 'reminder1' },
+    });
+    expect(enqueueNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'u1', type: 'REVIEW_REQUEST' }),
+    );
+    expect(prisma.bookingReminder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'SENT' }) })
+    );
+    expect(result.sent).toBe(1);
+  });
+
+  it('sends the day-7 final ask with its variant', async () => {
+    prisma.bookingReminder.findMany.mockResolvedValue([dueReminder('REVIEW_REMINDER_2')]);
+    prisma.booking.findUnique.mockResolvedValue(liveBooking());
+
+    await dispatchDueReminders();
+
+    expect(enqueueEmail).toHaveBeenCalledWith({
+      type: 'review-request',
+      bookingId: 'b1',
+      data: { variant: 'reminder2' },
+    });
+    expect(enqueueNotification).toHaveBeenCalled();
+  });
+
+  it('skips every review touch once a review exists', async () => {
+    prisma.bookingReminder.findMany.mockResolvedValue([
+      dueReminder('REVIEW_REQUEST'),
+      dueReminder('REVIEW_REMINDER_1'),
+      dueReminder('REVIEW_REMINDER_2'),
+      dueReminder('SUPPLIER_REVIEW_NUDGE'),
+    ]);
+    prisma.booking.findUnique.mockResolvedValue({ review: { id: 'rv1' } });
+
+    const result = await dispatchDueReminders();
+
+    expect(enqueueEmail).not.toHaveBeenCalled();
+    expect(enqueueNotification).not.toHaveBeenCalled();
+    expect(result.sent).toBe(0);
+    for (const call of prisma.bookingReminder.update.mock.calls) {
+      expect(call[0].data).toMatchObject({ status: 'SKIPPED', error: 'Already reviewed' });
+    }
+  });
+
+  it('sends the supplier nudge as the nudge variant', async () => {
+    prisma.bookingReminder.findMany.mockResolvedValue([dueReminder('SUPPLIER_REVIEW_NUDGE')]);
+    prisma.booking.findUnique.mockResolvedValue(liveBooking());
+
+    await dispatchDueReminders();
+
+    expect(enqueueEmail).toHaveBeenCalledWith({
+      type: 'supplier-review-invite',
+      bookingId: 'b1',
+      data: { variant: 'nudge' },
+    });
+    // The nudge is supplier-facing: no customer notification with it.
+    expect(enqueueNotification).not.toHaveBeenCalled();
+  });
+
+  it('skips the supplier nudge when the tour has no supplier', async () => {
+    prisma.bookingReminder.findMany.mockResolvedValue([dueReminder('SUPPLIER_REVIEW_NUDGE')]);
+    prisma.booking.findUnique.mockResolvedValue(
+      liveBooking({ tour: { id: 't1', slug: 'test-tour', title: 'Test Tour', supplier: null } })
+    );
+
+    const result = await dispatchDueReminders();
+
+    expect(enqueueEmail).not.toHaveBeenCalled();
+    expect(prisma.bookingReminder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ error: 'No supplier on the tour' }) })
+    );
+    expect(result.sent).toBe(0);
   });
 });

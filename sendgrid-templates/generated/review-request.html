@@ -7,7 +7,7 @@
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
   <meta name="color-scheme" content="light dark">
   <meta name="supported-color-schemes" content="light dark">
-<title>How was your experience?</title>
+<title>{{#if isReminder1}}How was {{tourTitle}}?{{else}}{{#if isReminder2}}Last call: review {{tourTitle}}{{else}}How was your experience?{{/if}}{{/if}}</title>
 <style>
   body { margin:0; padding:0; width:100% !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; background-color:#F8FAFC; }
   table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; border-collapse:collapse; }
@@ -134,6 +134,27 @@
   <tr><td style="padding:0;font-size:0;line-height:0;background-color:{{accentSoft}};">
     {{#if tourImageUrl}}<img src="{{tourImageUrl}}" width="600" alt="{{tourTitle}}" style="display:block;width:100%;max-width:600px;height:236px;object-fit:cover;border:0;outline:none;">{{/if}}
   </td></tr>
+      {{#if isReminder1}}
+      
+  <tr><td class="pad" style="padding:26px 40px 0 40px;">
+    <h1 class="font-main dm-text" style="margin:0;font-size:30px;font-weight:800;color:#1A2B49;line-height:1.22;text-align:center;letter-spacing:-0.3px;">How did it go?</h1>
+    <p class="font-main dm-muted" style="margin:10px 0 0 0;font-size:16px;color:#63687A;line-height:1.6;text-align:center;">{{tourTitle}} &middot; {{dateLabel}}</p>
+  </td></tr>
+      
+  <tr><td class="pad" style="padding:14px 40px 0 40px;">
+    <p class="dm-text" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;color:#3F4A5F;line-height:1.68;text-align:left;">Hi {{customerName}}, we have not heard how {{tourTitle}} went. Good or rough, your take is what the next traveller books on.</p>
+  </td></tr>
+      {{else}}{{#if isReminder2}}
+      
+  <tr><td class="pad" style="padding:26px 40px 0 40px;">
+    <h1 class="font-main dm-text" style="margin:0;font-size:30px;font-weight:800;color:#1A2B49;line-height:1.22;text-align:center;letter-spacing:-0.3px;">One last nudge</h1>
+    <p class="font-main dm-muted" style="margin:10px 0 0 0;font-size:16px;color:#63687A;line-height:1.6;text-align:center;">{{tourTitle}} &middot; {{dateLabel}}</p>
+  </td></tr>
+      
+  <tr><td class="pad" style="padding:14px 40px 0 40px;">
+    <p class="dm-text" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;color:#3F4A5F;line-height:1.68;text-align:left;">Hi {{customerName}}, this is the last email we will send about reviewing {{tourTitle}}. A star rating on its own still counts. One tap and you are done.</p>
+  </td></tr>
+      {{else}}
       
   <tr><td class="pad" style="padding:26px 40px 0 40px;">
     <h1 class="font-main dm-text" style="margin:0;font-size:30px;font-weight:800;color:#1A2B49;line-height:1.22;text-align:center;letter-spacing:-0.3px;">How was your experience?</h1>
@@ -141,8 +162,9 @@
   </td></tr>
       
   <tr><td class="pad" style="padding:14px 40px 0 40px;">
-    <p class="dm-text" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;color:#3F4A5F;line-height:1.68;text-align:left;">Hi {{customerName}}, thank you for travelling with {{brandName}}. We would love to hear how it went.</p>
+    <p class="dm-text" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:15px;color:#3F4A5F;line-height:1.68;text-align:left;">Hi {{customerName}}, you did {{tourTitle}} on {{dateLabel}}. One question: how was it?</p>
   </td></tr>
+      {{/if}}{{/if}}
       
   <tr><td class="pad" style="padding:22px 40px 0 40px;" align="center">
     <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
@@ -164,10 +186,22 @@
         </td></tr>
     </table>
   </td></tr>
+      {{#if isReminder1}}
+      
+  <tr><td class="pad" style="padding:10px 40px 0 40px;">
+    <p class="dm-muted" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;color:#63687A;line-height:1.68;text-align:center;">Tap a star and the form opens with your rating already in. One line about what stood out is plenty.</p>
+  </td></tr>
+      {{else}}{{#if isReminder2}}
+      
+  <tr><td class="pad" style="padding:10px 40px 0 40px;">
+    <p class="dm-muted" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;color:#63687A;line-height:1.68;text-align:center;">And if the trip missed the mark, we would rather read about it than wonder.</p>
+  </td></tr>
+      {{else}}
       
   <tr><td class="pad" style="padding:10px 40px 0 40px;">
     <p class="dm-muted" style="margin:0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:13px;color:#63687A;line-height:1.68;text-align:center;">Tap a star to start your review. It takes about a minute.</p>
   </td></tr>
+      {{/if}}{{/if}}
       
   <tr><td class="pad" style="padding:26px 40px 0 40px;" align="center">
     <table role="presentation" class="btn-wrap" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto;">
@@ -176,6 +210,7 @@
       </td></tr>
     </table>
   </td></tr>
+      {{#if isReminder1}}{{else}}{{#if isReminder2}}{{else}}
       <tr><td class="pad" style="padding:22px 40px 0 40px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="border-top:1px solid #E7EAEF;font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>
       
   <tr><td class="pad" style="padding:30px 40px 0 40px;">
@@ -187,7 +222,7 @@
       
       <tr>
         <td class="dm-accent" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:{{accentColor}};line-height:1.6;vertical-align:top;width:18px;">&#10003;</td>
-        <td class="dm-text" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:#3F4A5F;line-height:1.6;">What you enjoyed most about the experience</td>
+        <td class="dm-text" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:#3F4A5F;line-height:1.6;">The moment you would tell a friend not to miss</td>
       </tr>
       <tr>
         <td class="dm-accent" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:{{accentColor}};line-height:1.6;vertical-align:top;width:18px;">&#10003;</td>
@@ -195,16 +230,17 @@
       </tr>
       <tr>
         <td class="dm-accent" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:{{accentColor}};line-height:1.6;vertical-align:top;width:18px;">&#10003;</td>
-        <td class="dm-text" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:#3F4A5F;line-height:1.6;">One tip for travellers booking this next</td>
+        <td class="dm-text" style="padding:4px 0;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:#3F4A5F;line-height:1.6;">One tip for someone booking it next</td>
       </tr>
     </table>
   </td></tr>
+      {{/if}}{{/if}}
       
   <tr><td class="pad" style="padding:32px 40px 0 40px;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F7F8FA;border-radius:10px;border-collapse:separate;border-spacing:0;">
       <tr><td style="padding:18px 20px;font-family:'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;font-size:14px;color:#3F4A5F;line-height:1.65;">
         <div style="font-weight:800;color:#1A2B49;padding-bottom:4px;">Booking {{bookingNumber}}</div>
-        Your review will appear on the experience page and help future travellers choose with confidence.
+        Your review goes on the experience page, where the next traveller will see it before they book.
         <div style="padding-top:8px;"><a href="{{bookingUrl}}" style="color:{{accentColor}};font-weight:700;text-decoration:none;">View booking</a></div>
       </td></tr>
     </table>
