@@ -1,5 +1,6 @@
 const {
   commissionState,
+  commissionDecisionFor,
   commissionDeduction,
   netCommission,
   dateOnly,
@@ -258,5 +259,89 @@ describe('commissionState — cash sale approval', () => {
     expect(
       commissionState({ sale: { ...cashSale, approvalStatus: 'APPROVED' }, booking: {} }),
     ).toBe('PAYABLE');
+  });
+});
+
+describe('commission decision (ineligible / forfeited)', () => {
+  const sale = {
+    status: 'ACTIVE',
+    commissionAmount: '7.92',
+    commissionBaseUsd: '158.40',
+  };
+  const paidBooking = {
+    status: 'CONFIRMED',
+    paymentStatus: 'SUCCEEDED',
+    refundStatus: null,
+    disputes: [],
+  };
+
+  it('reads the decision from the sale, falling back to legacy forfeit columns', () => {
+    expect(commissionDecisionFor({ commissionDecision: 'INELIGIBLE' })).toBe('INELIGIBLE');
+    expect(commissionDecisionFor({ commissionDecision: 'FORFEITED' })).toBe('FORFEITED');
+    expect(commissionDecisionFor({ commissionForfeited: true })).toBe('FORFEITED');
+    expect(commissionDecisionFor({ commissionDecision: null, commissionForfeited: false })).toBe(
+      null,
+    );
+  });
+
+  it('is INELIGIBLE when a manager marked the sale ineligible', () => {
+    expect(
+      commissionState({
+        sale: { ...sale, commissionDecision: 'INELIGIBLE' },
+        booking: paidBooking,
+      }),
+    ).toBe('INELIGIBLE');
+  });
+
+  it('is INELIGIBLE when the commission was forfeited', () => {
+    expect(
+      commissionState({
+        sale: { ...sale, commissionDecision: 'FORFEITED', commissionDecisionReason: 'No-show' },
+        booking: paidBooking,
+      }),
+    ).toBe('INELIGIBLE');
+  });
+
+  it('pays nothing on a decided sale', () => {
+    expect(
+      netCommission({
+        sale: { ...sale, commissionDecision: 'INELIGIBLE' },
+        booking: paidBooking,
+      }),
+    ).toBe(0);
+    expect(
+      netCommission({ sale: { ...sale, commissionForfeited: true }, booking: paidBooking }),
+    ).toBe(0);
+  });
+});
+
+describe('commissionState — Stripe sale approval', () => {
+  const stripeSale = {
+    status: 'ACTIVE',
+    bookingId: null,
+    bookingSource: 'STRIPE',
+    amountUsd: '158.00',
+    stripePaymentStatus: 'PAID',
+    stripeAmountUsd: '158.00',
+    commissionAmount: '5.00',
+    commissionBaseUsd: '158.00',
+  };
+
+  it('holds a paid Stripe sale back until a manager approves it', () => {
+    expect(commissionState({ sale: { ...stripeSale, approvalStatus: 'PENDING' }, booking: {} })).toBe(
+      'NOT_ELIGIBLE',
+    );
+  });
+
+  it('is PAYABLE once the Stripe sale is approved', () => {
+    expect(
+      commissionState({ sale: { ...stripeSale, approvalStatus: 'APPROVED' }, booking: {} }),
+    ).toBe('PAYABLE');
+  });
+
+  it('leaves sales recorded before approval existed payable', () => {
+    expect(commissionState({ sale: { ...stripeSale, approvalStatus: null }, booking: {} })).toBe(
+      'PAYABLE',
+    );
   });
 });

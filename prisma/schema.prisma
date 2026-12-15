@@ -1994,6 +1994,16 @@ model Sale {
   approvedByUid  String?
   approvedAt     DateTime?
   approvalNote   String?
+  // Number of participants on a cash sale (there is no booking to carry it).
+  participants   Int?
+  // One manager decision on the commission: the sale never earns
+  // (INELIGIBLE) or the earned commission is withdrawn (FORFEITED). Null
+  // means no decision. The commissionForfeited* columns are the legacy
+  // forfeit model, kept in sync so older readers stay correct.
+  commissionDecision       String?
+  commissionDecisionReason String?
+  commissionDecisionByUid  String?
+  commissionDecisionAt     DateTime?
   // A manager may forfeit the commission on a cancelled/no-show sale without a
   // refund. The reason is kept; netCommission() returns zero when true.
   commissionForfeited             Boolean   @default(false)

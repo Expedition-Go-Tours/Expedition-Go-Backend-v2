@@ -6,6 +6,7 @@ const AppError = require('../services/appError');
 const { logActivity } = require('../services/auditLogger');
 const {
   commissionDeduction,
+  commissionDecisionFor,
   commissionState,
   dateOnly,
   diffSnapshots,
@@ -268,6 +269,7 @@ function serializeSale(sale) {
     customerName: sale.customerName,
     tourTitle: sale.tourTitle,
     tourType: sale.tourType,
+    participants: sale.participants ?? null,
     bookingDate: dateOnly(sale.bookingDate),
     activityDate: dateOnly(sale.activityDate),
     amountUsd: money(sale.amountUsd),
@@ -322,8 +324,10 @@ function serializeSale(sale) {
         settles && netUsd !== null ? money(Math.max(0, netUsd - paidUsd)) : null,
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
-      forfeited: Boolean(sale.commissionForfeited),
-      forfeitedReason: sale.commissionForfeitedReason || null,
+      decision: commissionDecisionFor(sale),
+      decisionReason: sale.commissionDecisionReason || sale.commissionForfeitedReason || null,
+      decisionAt: sale.commissionDecisionAt || sale.commissionForfeitedAt || null,
+      decisionByUid: sale.commissionDecisionByUid || sale.commissionForfeitedByUid || null,
       setAt: sale.commissionSetAt || null,
       needsReview: sale.commissionNeedsReview,
     },
@@ -501,6 +505,7 @@ exports.createSale = catchAsync(async (req, res) => {
     const tour = typeof cashInput.tourTitle === 'string' ? cashInput.tourTitle.trim() : '';
     const date = parseDate(typeof cashInput.bookingDate === 'string' ? cashInput.bookingDate : '');
     const amountNumber = Number(cashInput.amountUsd);
+    const participants = Number(cashInput.participants);
     if (customer.length < 2 || customer.length > 120) {
       throw new AppError('Enter the customer name', 400);
     }
@@ -510,6 +515,9 @@ exports.createSale = catchAsync(async (req, res) => {
     if (!date) throw new AppError('Choose the booking date', 400);
     if (!Number.isFinite(amountNumber) || amountNumber <= 0 || amountNumber > 1000000) {
       throw new AppError('Enter a valid cash amount in USD', 400);
+    }
+    if (!Number.isInteger(participants) || participants < 1 || participants > 10000) {
+      throw new AppError('Enter the number of participants', 400);
     }
 
     const amount = roundMoney(amountNumber);
@@ -532,6 +540,7 @@ exports.createSale = catchAsync(async (req, res) => {
       amountUsd: amount.toFixed(2),
       bookingAmountUsd: amount.toFixed(2),
       bookingCurrency: 'USD',
+      participants,
       approvalStatus: 'PENDING',
       commissionRate: priced ? priced.commissionRate : null,
       commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
@@ -627,6 +636,9 @@ exports.createSale = catchAsync(async (req, res) => {
       amountUsd: amount.toFixed(2),
       bookingAmountUsd: amount.toFixed(2),
       bookingCurrency: 'USD',
+      // A Stripe sale waits for manager approval, like a cash sale. The
+      // commission becomes payable only once approved.
+      approvalStatus: 'PENDING',
       paymentLink: manualLink.url,
       paymentLinkSource: 'MANUAL',
       paymentLinkSentAt: manualLink.createdAt ? new Date(manualLink.createdAt) : new Date(),
@@ -882,7 +894,9 @@ function buildWhere(query, person) {
       stateFilters.push({ commissionPaidUsd: { gt: 0 } });
       break;
     case 'forfeited':
-      stateFilters.push({ commissionForfeited: true });
+      stateFilters.push({
+        OR: [{ commissionDecision: 'FORFEITED' }, { commissionForfeited: true }],
+      });
       break;
     default:
       break;
@@ -991,12 +1005,12 @@ exports.approveSale = catchAsync(async (req, res) => {
 
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
-  if (existing.bookingSource !== 'CASH' || !existing.approvalStatus) {
-    throw new AppError('Only cash sales need approval', 409);
+  if (!existing.approvalStatus) {
+    throw new AppError('Only cash and Stripe sales need approval', 409);
   }
   if (existing.status === 'VOIDED') throw new AppError('This sale is voided', 409);
   if (existing.approvalStatus !== 'PENDING') {
-    throw new AppError('This cash sale has already been approved', 409);
+    throw new AppError('This sale has already been approved', 409);
   }
 
   const note =
@@ -1620,8 +1634,8 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       remaining: remaining === null ? null : money(remaining),
       waived: Boolean(sale.commissionDeductionWaived),
       waivedReason: sale.commissionDeductionWaivedReason || null,
-      forfeited: Boolean(sale.commissionForfeited),
-      forfeitedReason: sale.commissionForfeitedReason || null,
+      commissionDecision: commissionDecisionFor(sale),
+      decisionReason: sale.commissionDecisionReason || sale.commissionForfeitedReason || null,
       bookingStatus: booking.status || null,
       paymentStatus: booking.paymentStatus || null,
       refundStatus: booking.refundStatus || null,
@@ -1938,42 +1952,60 @@ exports.reversePayout = catchAsync(async (req, res) => {
   });
 });
 
-/** POST /internal/sales/sales/:id/forfeit — keep or forfeit commission on a no-refund cancellation. */
-exports.forfeitSale = catchAsync(async (req, res) => {
+/**
+ * POST /internal/sales/sales/:id/commission-decision — the one manager decision
+ * on a sale's commission: INELIGIBLE (this sale never earns; reason optional)
+ * or FORFEITED (the earned commission is withdrawn; reason required).
+ * `decision: null` undoes it. Blocked once a payout covers the sale.
+ */
+exports.setCommissionDecision = catchAsync(async (req, res) => {
   const person = actor(req);
   if (!isManager(person.roles)) {
-    throw new AppError('Only a manager can forfeit a commission', 403);
+    throw new AppError('Only a manager can decide on commission', 403);
   }
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (existing.status === 'VOIDED') throw new AppError('A voided sale has no commission', 409);
-  if (existing.commissionAmount === null) {
-    throw new AppError('This sale has no commission yet', 409);
-  }
   if (Number(existing.commissionPaidUsd || 0) > 0) {
-    throw new AppError('Reverse the commission payout before forfeiting it', 409);
+    throw new AppError('Reverse the commission payout before changing the decision', 409);
   }
 
-  const forfeited = req.body?.forfeited !== false;
+  const raw = typeof req.body?.decision === 'string' ? req.body.decision.trim().toUpperCase() : '';
+  if (raw && raw !== 'INELIGIBLE' && raw !== 'FORFEITED') {
+    throw new AppError('Choose ineligible or forfeited', 400);
+  }
+  const decision = raw || null;
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
-  if (forfeited && reason.length < 3) {
+  if (decision === 'FORFEITED' && reason.length < 3) {
     throw new AppError('Give a reason for forfeiting the commission', 400);
   }
 
+  const previous = commissionDecisionFor(existing);
+  const now = new Date();
   const sale = await prisma.sale.update({
     where: { id: existing.id },
-    data: forfeited
+    data: decision
       ? {
-          commissionForfeited: true,
-          commissionForfeitedByUid: person.uid,
-          commissionForfeitedAt: new Date(),
-          commissionForfeitedReason: reason,
+          commissionDecision: decision,
+          commissionDecisionReason: reason || null,
+          commissionDecisionByUid: person.uid,
+          commissionDecisionAt: now,
+          // Legacy forfeit columns mirror the decision so older readers and the
+          // "Commission forfeited" filter stay correct.
+          commissionForfeited: decision === 'FORFEITED',
+          commissionForfeitedReason: decision === 'FORFEITED' ? reason || null : null,
+          commissionForfeitedByUid: decision === 'FORFEITED' ? person.uid : null,
+          commissionForfeitedAt: decision === 'FORFEITED' ? now : null,
         }
       : {
+          commissionDecision: null,
+          commissionDecisionReason: null,
+          commissionDecisionByUid: null,
+          commissionDecisionAt: null,
           commissionForfeited: false,
+          commissionForfeitedReason: null,
           commissionForfeitedByUid: null,
           commissionForfeitedAt: null,
-          commissionForfeitedReason: null,
         },
     include: SALE_INCLUDE,
   });
@@ -1981,10 +2013,11 @@ exports.forfeitSale = catchAsync(async (req, res) => {
   await logActivity({
     userId: person.uid,
     userEmail: person.email || null,
-    action: forfeited ? 'sale.commission_forfeited' : 'sale.commission_restored',
+    action: decision ? 'sale.commission_decision' : 'sale.commission_decision_cleared',
     resource: 'Sale',
     resourceId: sale.id,
-    newValues: { forfeited, reason: reason || null },
+    oldValues: { decision: previous },
+    newValues: { decision, reason: reason || null },
     metadata: { source: 'expedition-sales' },
     brand: 'expedition',
   }).catch(() => {});

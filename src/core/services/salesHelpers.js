@@ -71,17 +71,33 @@ function isSafeHttpsUrl(value) {
 }
 
 /**
+ * The manager's commission decision on a sale: the sale never earns
+ * (INELIGIBLE) or the earned commission is withdrawn (FORFEITED). Falls back
+ * to the legacy forfeit columns for rows older than the decision model.
+ */
+function commissionDecisionFor(sale) {
+  if (sale.commissionDecision === 'INELIGIBLE' || sale.commissionDecision === 'FORFEITED') {
+    return sale.commissionDecision;
+  }
+  return sale.commissionForfeited ? 'FORFEITED' : null;
+}
+
+/**
  * Commission lifecycle, derived from the sale's own commission fields and the
  * booking's live state. Never stored, so it cannot drift.
  *
- *   NOT_ELIGIBLE — booking not paid yet
+ *   NOT_ELIGIBLE — booking not paid yet (or awaiting manager approval)
  *   UNSET        — paid, manager has not set commission
  *   PAYABLE      — set, paid, tour still live
  *   AT_RISK      — set, but cancelled/refunded/no-show/open dispute
+ *   INELIGIBLE   — a manager decided this sale earns no commission
  *   VOIDED       — the sale itself was voided
  */
 function commissionState({ sale, booking }) {
   if (sale.status === 'VOIDED') return 'VOIDED';
+  // A manager decision closes the commission question: the sale either never
+  // earns (ineligible) or the earned commission was withdrawn (forfeited).
+  if (commissionDecisionFor(sale)) return 'INELIGIBLE';
   // A refunded booking was paid first: paymentStatus flips to REFUNDED, but
   // the commission was already earned and is now at risk, not ineligible.
   // A paid manual Stripe link settles the sale too. For a link-only sale there
@@ -90,7 +106,7 @@ function commissionState({ sale, booking }) {
     sale.stripePaymentStatus === 'PAID' &&
     (sale.bookingId == null ||
       Number(sale.stripeAmountUsd || 0) >= Number(sale.amountUsd || 0));
-  // A cash sale counts as paid only once a manager approves it.
+  // A cash or Stripe sale counts as paid only once a manager approves it.
   const cashApproved = sale.approvalStatus === 'APPROVED';
   const paid =
     ['SUCCEEDED', 'REFUNDED'].includes(booking.paymentStatus) ||
@@ -99,6 +115,8 @@ function commissionState({ sale, booking }) {
     cashApproved;
   const hasCommission = sale.commissionAmount !== null && sale.commissionAmount !== undefined;
 
+  // Awaiting approval holds the commission back, whatever the source.
+  if (sale.approvalStatus === 'PENDING') return 'NOT_ELIGIBLE';
   if (!paid) return 'NOT_ELIGIBLE';
   if (!hasCommission) return 'UNSET';
 
@@ -118,7 +136,7 @@ function commissionState({ sale, booking }) {
  * moved. Those sales stay AT_RISK until the refund settles.
  */
 function commissionDeduction({ sale, booking }) {
-  if (sale.commissionDeductionWaived || sale.commissionForfeited) return 0;
+  if (sale.commissionDeductionWaived || commissionDecisionFor(sale)) return 0;
   const earned = Number(sale.commissionAmount ?? 0);
   if (!Number.isFinite(earned) || earned <= 0) return 0;
 
@@ -138,7 +156,7 @@ function commissionDeduction({ sale, booking }) {
 
 /** Earned minus clawback, floored at zero. */
 function netCommission({ sale, booking }) {
-  if (sale.commissionForfeited) return 0;
+  if (commissionDecisionFor(sale)) return 0;
   const earned = Number(sale.commissionAmount ?? 0);
   if (!Number.isFinite(earned) || earned <= 0) return 0;
   return roundMoney(Math.max(0, earned - commissionDeduction({ sale, booking })));
@@ -203,6 +221,7 @@ module.exports = {
   parseAmountUsd,
   isSafeHttpsUrl,
   commissionState,
+  commissionDecisionFor,
   commissionDeduction,
   netCommission,
   isTerminalBookingStatus,
