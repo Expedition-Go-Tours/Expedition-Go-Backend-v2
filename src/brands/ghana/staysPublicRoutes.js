@@ -24,6 +24,8 @@ router.post('/bookings/:id/payment-intent', protect, controller.createPaymentInt
 router.post('/bookings/:id/paypal-order', protect, controller.createPaypalOrder);
 router.post('/bookings/:id/paypal-capture', protect, controller.capturePaypal);
 router.post('/bookings/:id/cancel', protect, controller.cancelBooking);
+router.get('/reviews/mine', protect, controller.listMyReviews);
+router.post('/bookings/:id/review', protect, controller.createBookingReview);
 
 // Pay-later link resolution; authentication + ownership checked in controller.
 router.get('/payments/:token', protect, controller.getPaymentByToken);

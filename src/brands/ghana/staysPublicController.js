@@ -770,9 +770,37 @@ exports.createBooking = catchAsync(async (req, res) => {
   });
 });
 
+function serializePublicStayReview(row) {
+  const property = row.property || null;
+  const propertyData = objectOrEmpty(property?.data);
+  const booking = row.booking || null;
+  return {
+    id: row.id,
+    propertyId: row.propertyId,
+    propertyName: property?.name || 'Stay',
+    propertySlug: property?.slug || row.propertyId,
+    propertyPhoto: normalizePhotos(propertyData.photos)[0] || null,
+    bookingId: row.bookingId || null,
+    bookingNumber: booking?.bookingNumber || null,
+    roomName: booking?.roomName || null,
+    checkIn: booking?.checkIn ? dateKey(booking.checkIn) : null,
+    checkOut: booking?.checkOut ? dateKey(booking.checkOut) : null,
+    nights: booking?.nights ?? null,
+    guestName: row.guestName || 'Guest',
+    rating: Number(row.rating) || 0,
+    text: row.text || '',
+    status: row.status,
+    reply: row.reply || null,
+    repliedAt: row.repliedAt || null,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 function serializePublicBooking(booking) {
   const base = serializeStayBooking(booking);
   const payment = booking.payment || null;
+  const review = Array.isArray(booking.reviews) ? booking.reviews[0] : null;
   return {
     ...base,
     origin: booking.origin,
@@ -780,6 +808,16 @@ function serializePublicBooking(booking) {
     paymentDueAt: booking.paymentDueAt,
     holdExpiresAt: booking.holdExpiresAt,
     cancellationPolicy: booking.cancellationPolicy || null,
+    review: review
+      ? {
+        id: review.id,
+        rating: Number(review.rating) || 0,
+        text: review.text || '',
+        status: review.status,
+        createdAt: review.createdAt,
+        updatedAt: review.updatedAt,
+      }
+      : null,
     payment: payment
       ? {
         id: payment.id,
@@ -815,12 +853,27 @@ async function ownedBooking(bookingId, userId) {
       property: { select: { id: true, name: true, slug: true, supplierId: true } },
       payment: true,
       refunds: { orderBy: { createdAt: 'desc' } },
+      reviews: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
   });
   if (!booking) throw new AppError('Stay booking not found', 404);
   if (booking.customerId !== userId) throw new AppError('Stay booking not found or access denied', 404);
   return booking;
 }
+
+const reviewInclude = {
+  property: { select: { id: true, name: true, slug: true, data: true } },
+  booking: {
+    select: {
+      id: true,
+      bookingNumber: true,
+      roomName: true,
+      checkIn: true,
+      checkOut: true,
+      nights: true,
+    },
+  },
+};
 
 exports.listMyBookings = catchAsync(async (req, res) => {
   const rows = await prisma.stayBooking.findMany({
@@ -831,6 +884,7 @@ exports.listMyBookings = catchAsync(async (req, res) => {
       property: { select: { id: true, name: true, slug: true, supplierId: true } },
       payment: true,
       refunds: { orderBy: { createdAt: 'desc' } },
+      reviews: { orderBy: { createdAt: 'desc' }, take: 1 },
     },
   });
   res.status(200).json({ status: 'success', data: { bookings: rows.map(serializePublicBooking) } });
@@ -839,6 +893,89 @@ exports.listMyBookings = catchAsync(async (req, res) => {
 exports.getBooking = catchAsync(async (req, res) => {
   const booking = await ownedBooking(req.params.id, req.user.id);
   res.status(200).json({ status: 'success', data: { booking: serializePublicBooking(booking) } });
+});
+
+exports.listMyReviews = catchAsync(async (req, res) => {
+  const rows = await prisma.stayReview.findMany({
+    where: { customerId: req.user.id },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    include: reviewInclude,
+  });
+  res.status(200).json({
+    status: 'success',
+    data: { reviews: rows.map(serializePublicStayReview) },
+  });
+});
+
+exports.createBookingReview = catchAsync(async (req, res) => {
+  const booking = await ownedBooking(req.params.id, req.user.id);
+  if (booking.status === 'CANCELLED' || booking.status === 'NO_SHOW') {
+    throw new AppError('Cancelled bookings cannot be reviewed', 400);
+  }
+  if (booking.paymentStatus !== 'SUCCEEDED') {
+    throw new AppError('You can review your stay once payment is complete', 400);
+  }
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const checkOut = new Date(booking.checkOut);
+  if (booking.status !== 'COMPLETED' && checkOut.getTime() > today.getTime()) {
+    throw new AppError('You can review your stay after check-out', 400);
+  }
+  if (Array.isArray(booking.reviews) && booking.reviews.length > 0) {
+    throw new AppError('You have already reviewed this stay', 409);
+  }
+
+  const rating = Number(req.body?.rating);
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new AppError('Choose a rating from 1 to 5', 400);
+  }
+  const text = typeof req.body?.text === 'string'
+    ? req.body.text.trim().slice(0, 2000)
+    : '';
+
+  let created;
+  try {
+    created = await prisma.stayReview.create({
+      data: {
+        supplierId: booking.supplierId,
+        propertyId: booking.propertyId,
+        bookingId: booking.id,
+        customerId: req.user.id,
+        guestName: booking.guestName || req.user.name || req.user.email || 'Guest',
+        rating,
+        text,
+        status: 'APPROVED',
+      },
+      include: reviewInclude,
+    });
+  } catch (err) {
+    if (err?.code === 'P2002') {
+      throw new AppError('You have already reviewed this stay', 409);
+    }
+    throw err;
+  }
+
+  enqueueNotification({
+    userId: booking.supplierId,
+    type: 'REVIEW_RECEIVED',
+    title: 'New stay review',
+    message: `${booking.guestName} left a ${rating}-star review for ${booking.property?.name || 'your property'}.`,
+    domain: 'STAYS',
+    data: {
+      domain: 'STAYS',
+      stayReviewId: created.id,
+      stayBookingId: booking.id,
+      bookingId: booking.id,
+      propertyId: booking.propertyId,
+      propertyName: booking.property?.name || '',
+    },
+  }).catch(() => {});
+
+  res.status(201).json({
+    status: 'success',
+    data: { review: serializePublicStayReview(created) },
+  });
 });
 
 exports.getPaymentByToken = catchAsync(async (req, res) => {
@@ -850,6 +987,7 @@ exports.getPaymentByToken = catchAsync(async (req, res) => {
           property: { select: { id: true, name: true, slug: true, supplierId: true } },
           payment: true,
           refunds: { orderBy: { createdAt: 'desc' } },
+          reviews: { orderBy: { createdAt: 'desc' }, take: 1 },
         },
       },
     },

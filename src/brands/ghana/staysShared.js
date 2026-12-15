@@ -151,8 +151,10 @@ function serializeStayBooking(row) {
     guestName: row.guestName,
     guestEmail: row.guestEmail || '',
     guestPhone: row.guestPhone || '',
+    supplierId: row.supplierId || row.property?.supplierId || null,
     propertyId: row.propertyId,
     propertyName,
+    propertySlug: row.property?.slug || row.propertyId,
     room: row.roomName || row.roomId || 'Room',
     roomId: row.roomId || null,
     roomName: row.roomName || null,
@@ -224,7 +226,7 @@ function periodCutoff(period = '90 days') {
 }
 
 const stayBookingInclude = {
-  property: { select: { id: true, name: true } },
+  property: { select: { id: true, name: true, slug: true, supplierId: true } },
 };
 
 const stayOfferInclude = {

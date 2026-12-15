@@ -103,6 +103,35 @@ function sendSupplierStayNotification(booking, { type, title, message, data = {}
   }).catch((err) => console.error('[Stays] notification failed:', err.message));
 }
 
+function dateOnly(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+}
+
+function sendGuestStayNotification(booking, { type, title, message, data = {} }) {
+  const customerId = booking.customerId;
+  if (!customerId) return;
+  enqueueNotification({
+    userId: customerId,
+    type,
+    title,
+    message,
+    domain: 'STAYS',
+    data: {
+      domain: 'STAYS',
+      stayBookingId: booking.id,
+      bookingId: booking.id,
+      bookingNumber: booking.bookingNumber,
+      propertyId: booking.propertyId,
+      propertyName: booking.property?.name || '',
+      checkIn: dateOnly(booking.checkIn),
+      checkOut: dateOnly(booking.checkOut),
+      ...data,
+    },
+  }).catch((err) => console.error('[Stays] guest notification failed:', err.message));
+}
+
 async function loadBooking(bookingId) {
   const booking = await prisma.stayBooking.findUnique({
     where: { id: bookingId },
@@ -168,6 +197,12 @@ async function settleStayPayment({ paymentId, bookingId, provider, captureId, ca
     type: 'BOOKING_CONFIRMED',
     title: 'Stay booking paid',
     message: `${result.booking.guestName} paid ${result.booking.bookingNumber} for ${result.booking.property?.name || 'a property'}.`,
+  });
+  sendGuestStayNotification(result.booking, {
+    type: 'BOOKING_CONFIRMED',
+    title: 'Stay booking confirmed',
+    message: `${result.booking.property?.name || 'Your stay'} is confirmed for ${dateOnly(result.booking.checkIn) || 'your dates'} – ${dateOnly(result.booking.checkOut) || 'check-out'} (${result.booking.bookingNumber}).`,
+    data: { paymentStatus: 'SUCCEEDED' },
   });
   return { ...result, duplicate: false, capturePayload };
 }
@@ -502,6 +537,15 @@ async function cancelStayBooking({ bookingId, userId, cancelledBy = 'customer', 
     type: 'BOOKING_CANCELLED',
     title: supplierCancelled ? 'Stay booking cancelled' : 'Guest cancelled a stay booking',
     message: `${updated.guestName}'s booking ${updated.bookingNumber} was cancelled${refundAmount ? `; refund USD ${round(refundAmount).toFixed(2)}` : ''}.`,
+  });
+  sendGuestStayNotification(updated, {
+    type: 'BOOKING_CANCELLED',
+    title: 'Stay booking cancelled',
+    message: `${updated.property?.name || 'Your stay'} booking ${updated.bookingNumber} was cancelled${refundAmount ? ` — refund USD ${round(refundAmount).toFixed(2)} ${refund?.status === 'SUCCEEDED' ? 'issued' : 'pending'}` : ''}.`,
+    data: {
+      refundAmount: refundAmount || 0,
+      refundStatus: refund?.status || null,
+    },
   });
   return { booking: updated, refund, refundAmount, refundKind, policy };
 }
