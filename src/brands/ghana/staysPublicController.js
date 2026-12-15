@@ -621,6 +621,7 @@ exports.createBooking = catchAsync(async (req, res) => {
   }
   const guestEmail = firstString(submittedEmail, req.user.email) || null;
   const guestPhone = firstString(body.guestPhone, req.user.phone).slice(0, 40) || null;
+  const requestedRooms = Math.max(1, Math.min(20, Math.trunc(Number(body.rooms) || 1)));
 
   const booking = await prisma.$transaction(async (tx) => {
     await tx.$queryRawUnsafe(
@@ -663,6 +664,8 @@ exports.createBooking = catchAsync(async (req, res) => {
         ratePlanId: plan?.id || null,
         ratePlanName: plan?.name || null,
         customerId: req.user.id,
+        guestFirstName: guestFirstName || null,
+        guestLastName: guestLastName || null,
         guestName,
         guestEmail,
         guestPhone,
@@ -670,6 +673,11 @@ exports.createBooking = catchAsync(async (req, res) => {
         checkOut,
         nights,
         guests: travellers.totalGuests,
+        adults: travellers.adults,
+        children: travellers.childAges.length,
+        childAges: travellers.childAges,
+        rooms: requestedRooms,
+        propertyCoverPhoto: normalizePhotos(data.photos)[0] || null,
         amount,
         currency: 'USD',
         status: 'NEW',
@@ -701,7 +709,17 @@ exports.createBooking = catchAsync(async (req, res) => {
         },
       },
       include: {
-        property: { select: { id: true, name: true, slug: true, supplierId: true } },
+        property: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            supplierId: true,
+            city: true,
+            country: true,
+            data: true,
+          },
+        },
         payment: true,
         refunds: true,
       },
@@ -850,7 +868,17 @@ async function ownedBooking(bookingId, userId) {
   const booking = await prisma.stayBooking.findUnique({
     where: { id: bookingId },
     include: {
-      property: { select: { id: true, name: true, slug: true, supplierId: true } },
+      property: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          supplierId: true,
+          city: true,
+          country: true,
+          data: true,
+        },
+      },
       payment: true,
       refunds: { orderBy: { createdAt: 'desc' } },
       reviews: { orderBy: { createdAt: 'desc' }, take: 1 },
@@ -881,7 +909,17 @@ exports.listMyBookings = catchAsync(async (req, res) => {
     orderBy: { createdAt: 'desc' },
     take: 100,
     include: {
-      property: { select: { id: true, name: true, slug: true, supplierId: true } },
+      property: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          supplierId: true,
+          city: true,
+          country: true,
+          data: true,
+        },
+      },
       payment: true,
       refunds: { orderBy: { createdAt: 'desc' } },
       reviews: { orderBy: { createdAt: 'desc' }, take: 1 },
@@ -984,7 +1022,17 @@ exports.getPaymentByToken = catchAsync(async (req, res) => {
     include: {
       stayBooking: {
         include: {
-          property: { select: { id: true, name: true, slug: true, supplierId: true } },
+          property: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              supplierId: true,
+              city: true,
+              country: true,
+              data: true,
+            },
+          },
           payment: true,
           refunds: { orderBy: { createdAt: 'desc' } },
           reviews: { orderBy: { createdAt: 'desc' }, take: 1 },

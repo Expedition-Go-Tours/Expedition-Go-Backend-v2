@@ -141,20 +141,48 @@ function enumBookingStatus(value) {
   return BOOKING_STATUS_FROM_UI[value] || (BOOKING_STATUS_TO_UI[value] ? value : null);
 }
 
+function firstPropertyPhoto(property) {
+  const data = property?.data && typeof property.data === 'object' && !Array.isArray(property.data)
+    ? property.data
+    : {};
+  const raw = Array.isArray(data.photos) ? data.photos : [];
+  const first = raw.map((photo) => (
+    typeof photo === 'string' ? photo : photo?.url || photo?.src || null
+  )).find(Boolean);
+  return first || (typeof data.coverPhoto === 'string' ? data.coverPhoto : null);
+}
+
+function propertyAddressOf(property) {
+  const data = property?.data && typeof property.data === 'object' && !Array.isArray(property.data)
+    ? property.data
+    : {};
+  return String(
+    data.address
+    || [property?.city, property?.country].filter(Boolean).join(', ')
+    || '',
+  ).trim();
+}
+
 function serializeStayBooking(row) {
   const propertyName = row.property?.name || 'Property';
+  const guestName = row.guestName || [row.guestFirstName, row.guestLastName].filter(Boolean).join(' ') || 'Guest';
+  const childAges = Array.isArray(row.childAges) ? row.childAges : [];
   return {
     id: row.id,
     bookingNumber: row.bookingNumber,
     reference: row.bookingNumber,
-    guest: row.guestName,
-    guestName: row.guestName,
+    guest: guestName,
+    guestName,
+    guestFirstName: row.guestFirstName || '',
+    guestLastName: row.guestLastName || '',
     guestEmail: row.guestEmail || '',
     guestPhone: row.guestPhone || '',
     supplierId: row.supplierId || row.property?.supplierId || null,
     propertyId: row.propertyId,
     propertyName,
     propertySlug: row.property?.slug || row.propertyId,
+    propertyAddress: propertyAddressOf(row.property),
+    propertyCoverPhoto: row.propertyCoverPhoto || firstPropertyPhoto(row.property) || null,
     room: row.roomName || row.roomId || 'Room',
     roomId: row.roomId || null,
     roomName: row.roomName || null,
@@ -166,6 +194,10 @@ function serializeStayBooking(row) {
     checkOut: dateKey(row.checkOut),
     nights: row.nights,
     guests: row.guests,
+    adults: Number(row.adults ?? row.guests ?? 1),
+    children: Number(row.children ?? childAges.length),
+    childAges,
+    rooms: Number(row.rooms ?? 1),
     amount: Number(row.amount),
     currency: row.currency,
     status: displayBookingStatus(row.status),
@@ -226,7 +258,17 @@ function periodCutoff(period = '90 days') {
 }
 
 const stayBookingInclude = {
-  property: { select: { id: true, name: true, slug: true, supplierId: true } },
+  property: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      supplierId: true,
+      city: true,
+      country: true,
+      data: true,
+    },
+  },
 };
 
 const stayOfferInclude = {

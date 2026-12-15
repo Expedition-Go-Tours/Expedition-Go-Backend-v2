@@ -3901,14 +3901,23 @@ model StayBooking {
   customerId String?
   customer   User?   @relation("StayCustomerBookings", fields: [customerId], references: [id], onDelete: SetNull)
 
-  guestName  String
-  guestEmail String?
-  guestPhone String?
+  guestFirstName String?
+  guestLastName  String?
+  guestName      String
+  guestEmail     String?
+  guestPhone     String?
 
   checkIn  DateTime @db.Date
   checkOut DateTime @db.Date
   nights   Int
   guests   Int      @default(1)
+  adults   Int      @default(1)
+  children Int      @default(0)
+  childAges Json?
+  rooms    Int      @default(1)
+
+  // Snapshot of the property cover image captured when the booking was made.
+  propertyCoverPhoto String?
 
   amount   Decimal @db.Decimal(10, 2)
   currency String  @default("GHS")
