@@ -926,10 +926,12 @@ exports.listCommissionPlans = catchAsync(async (req, res) => {
 /** GET /internal/sales/agents/:agentUid/commission-plan */
 exports.getAgentCommissionPlan = catchAsync(async (req, res) => {
   const person = actor(req);
-  if (!isManager(person.roles)) {
+  const agentUid = String(req.params.agentUid || '');
+  // An agent may read their own plan (so their earnings page can name it);
+  // only managers may read someone else's.
+  if (!isManager(person.roles) && person.uid !== agentUid) {
     throw new AppError('Only a manager can view a commission plan', 403);
   }
-  const agentUid = String(req.params.agentUid || '');
   const assignment = agentUid
     ? await prisma.agentCommissionPlan.findUnique({ where: { agentUid } })
     : null;
@@ -1608,6 +1610,8 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       bookingAmountUsd: money(sale.bookingAmountUsd),
       state,
       rate: sale.commissionRate === null ? null : Number(sale.commissionRate),
+      commissionSource: sale.commissionSource || null,
+      commissionTierLabel: sale.commissionTierLabel || null,
       baseUsd: money(sale.commissionBaseUsd),
       earned: earned === null ? null : money(earned),
       deduction: money(deduction),
