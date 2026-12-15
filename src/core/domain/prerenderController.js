@@ -1455,7 +1455,7 @@ async function handlePlacePage(site, slug) {
   }));
   const nearbyHtml = linkListSection(
     'Places nearby',
-    `Places near ${place.name}`,
+    `More Places near ${place.name}`,
     nearbyItems,
     region
       ? { url: `${site.url}/places?region=${encodeURIComponent(region)}`, label: `See all places in ${region}` }
