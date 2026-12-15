@@ -8,16 +8,22 @@ const router = express.Router();
 
 // The sales desk is a handful of people; this bound stops a leaked token from
 // hammering the booking lookup. Normal use stays far below it.
+//
+// Keyed on the authenticated staff member (requireSalesActor runs first), not
+// the IP: every request from the Sales app comes from Vercel's shared egress
+// pool, so an IP budget throttled every user together. One user's leaked token
+// is still bounded.
 const salesLimiter = createLimiter({
   name: 'internalSales',
-  defaultMax: 300,
+  defaultMax: 600,
   defaultWindowMs: 15 * 60 * 1000,
   message: 'Too many sales requests, please try again later.',
+  keyGenerator: (req) => `sales:${req.salesActor?.uid || req.ip || 'anon'}`,
 });
 
 // Every route is machine-to-machine: the app signs a short-lived JWT and the
 // actor is taken from that token, never from a caller-supplied header.
-router.use(salesLimiter, requireSalesActor);
+router.use(requireSalesActor, salesLimiter);
 
 router.get('/bookings/:reference', salesController.verifyBooking);
 
