@@ -1310,3 +1310,128 @@ describe('crawler navigation', () => {
     expect(res.body).not.toContain('/stories');
   });
 });
+
+describe('cross-vertical explore links and indexable hubs', () => {
+  const venue = {
+    id: 'v1',
+    slug: 'bush-lounge',
+    name: 'Bush Lounge',
+    city: 'Cape Coast',
+    region: 'Central',
+    neighbourhood: null,
+    addressLine: '12 River Street',
+    cuisines: ['Grill'],
+    rating: 4.5,
+    reviewCount: 12,
+    description: 'Grills by the river.',
+    latitude: 5.105,
+    longitude: -1.247,
+    coverPhoto: null,
+  };
+  const place = { name: 'Kakum National Park', slug: 'kakum-national-park', town: 'Cape Coast', region: 'Central' };
+
+  /** JSON-LD blocks of the rendered page, parsed. */
+  function schemas(html) {
+    return [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>(.*?)<\/script>/gs)]
+      .map((m) => JSON.parse(m[1]));
+  }
+
+  it('renders restaurant detail with the explore modules instead of a 404', async () => {
+    nextResponse = (url) => {
+      if (url.includes('/restaurant-venues/bush-lounge')) {
+        return { statusCode: 200, payload: { status: 'success', data: { venue } } };
+      }
+      if (url.includes('/places/search')) {
+        return { statusCode: 200, payload: { status: 'success', data: { places: [place] } } };
+      }
+      if (url.includes('/restaurant-venues')) {
+        return { statusCode: 200, payload: { status: 'success', data: { venues: [] } } };
+      }
+      if (url.includes('/tours')) {
+        return {
+          statusCode: 200,
+          payload: { status: 'success', data: { tours: [{ id: 't1', slug: 'osu-food-walk', title: 'Osu Food Walk' }] } },
+        };
+      }
+      return { statusCode: 404, payload: {} };
+    };
+
+    const res = await render('/restaurants/bush-lounge', { host: GHANA_HOST });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('<link rel="canonical" href="https://www.travioghana.com/restaurants/bush-lounge">');
+    expect(res.body).toContain('Things to do near Bush Lounge');
+    expect(res.body).toContain('Places near Bush Lounge');
+    expect(res.body).toContain('href="https://www.travioghana.com/tour/t1/osu-food-walk"');
+    expect(res.body).toContain('href="https://www.travioghana.com/places/kakum-national-park"');
+    const blocks = schemas(res.body);
+    expect(blocks.find((b) => b['@type'] === 'Restaurant')).toBeDefined();
+    expect(blocks.filter((b) => b['@type'] === 'ItemList').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('answers a genuinely unknown restaurant with a real 404', async () => {
+    nextResponse = { statusCode: 404, payload: {} };
+    const res = await render('/restaurants/ghost', { host: GHANA_HOST });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it('keeps ?city= self-canonical on the restaurants hub and links venues', async () => {
+    nextResponse = (url) => (url.includes('/restaurant-venues')
+      ? { statusCode: 200, payload: { status: 'success', data: { venues: [venue] } } }
+      : { statusCode: 404, payload: {} });
+    const res = await render('/restaurants?city=Cape%20Coast', { host: GHANA_HOST });
+
+    expect(res.body).toContain('canonical" href="https://www.travioghana.com/restaurants?city=Cape%20Coast"');
+    expect(res.body).toContain('Restaurants in Cape Coast');
+    expect(res.body).toContain('href="https://www.travioghana.com/restaurants/bush-lounge"');
+  });
+
+  it('keeps ?region= self-canonical on the places hub and links places', async () => {
+    nextResponse = (url) => (url.includes('/places/search')
+      ? { statusCode: 200, payload: { status: 'success', data: { places: [place] } } }
+      : { statusCode: 404, payload: {} });
+    const res = await render('/places?region=Central', { host: GHANA_HOST });
+
+    expect(res.body).toContain('canonical" href="https://www.travioghana.com/places?region=Central"');
+    expect(res.body).toContain('Places in Central');
+    expect(res.body).toContain('href="https://www.travioghana.com/places/kakum-national-park"');
+  });
+
+  it('adds the explore modules to tour pages, semantic matches first', async () => {
+    const tour = {
+      id: 'tour-1',
+      slug: 'kakum-canopy-walk',
+      title: 'Kakum Canopy Walk',
+      city: 'Cape Coast',
+      startingPrice: 45,
+      currency: 'USD',
+      attractions: ['Kakum National Park'],
+    };
+    nextResponse = (url) => {
+      if (url.includes('/tours/tour-1') || url.includes('/tours/kakum')) {
+        return { statusCode: 200, payload: { status: 'success', data: { tour: { tour } } } };
+      }
+      if (url.includes('/places/search')) {
+        return {
+          statusCode: 200,
+          payload: {
+            status: 'success',
+            data: { places: [place, { name: 'Elmina Castle', slug: 'elmina-castle', town: 'Elmina' }] },
+          },
+        };
+      }
+      if (url.includes('/restaurant-venues')) {
+        return { statusCode: 200, payload: { status: 'success', data: { venues: [venue] } } };
+      }
+      return { statusCode: 200, payload: { status: 'success', data: { tours: [] } } };
+    };
+
+    const res = await render('/tour/tour-1/kakum-canopy-walk', { host: GHANA_HOST });
+
+    expect(res.body).toContain('Places visited on this tour');
+    expect(res.body).toContain('Restaurants near Cape Coast');
+    expect(res.body).toContain('href="https://www.travioghana.com/places/kakum-national-park"');
+    expect(res.body).toContain('href="https://www.travioghana.com/restaurants/bush-lounge"');
+    expect(schemas(res.body).filter((b) => b['@type'] === 'ItemList').length).toBeGreaterThanOrEqual(2);
+  });
+});

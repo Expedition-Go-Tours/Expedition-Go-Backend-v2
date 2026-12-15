@@ -662,6 +662,137 @@ function apiBase() {
   return (process.env.API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 }
 
+// ── Cross-vertical "explore" blocks ──────────────────────────────────────
+//
+// The same modules the SPA renders on the detail pages (NearbyExploreRail):
+// places ↔ tours ↔ restaurants, emitted here as crawlable HTML so crawlers
+// receive the internal links too — the modules are what push authority
+// between the three verticals. Every fetch is best-effort: a failed module
+// must never take the page down, and an empty module renders nothing.
+
+/** The venues API scopes by brand query: ghana | africa | expedition. */
+function venueBrandFor(site) {
+  return site.apiBrand === 'travioghana' ? 'ghana' : 'expedition';
+}
+
+/** ItemList in the same shape the SPA's SEO.tsx publishes. */
+function buildItemListSchema(site, items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    numberOfItems: items.length,
+    publisher: brandOrganization(site),
+    itemListElement: items.map((item, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: item.name,
+      url: item.url,
+    })),
+  };
+}
+
+/**
+ * One cross-link block: keyword heading, crawlable links, optional
+ * "See all" into the matching indexable catalogue hub.
+ */
+function linkListSection(ariaLabel, heading, items, seeAll) {
+  if (!items.length && !seeAll) return '';
+  return `<section aria-label="${escapeHtml(ariaLabel)}">
+        <h2>${escapeHtml(heading)}</h2>
+        ${items.length ? `<ul>
+          ${items.map((it) => `<li><a href="${it.url}">${escapeHtml(it.name)}</a>${it.meta ? ` &middot; ${escapeHtml(it.meta)}` : ''}</li>`).join('\n          ')}
+        </ul>` : ''}
+        ${seeAll ? `<p><a href="${seeAll.url}">${escapeHtml(seeAll.label)}</a></p>` : ''}
+      </section>`;
+}
+
+const normName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Places rows for cross-linking. Prefers proximity when coordinates exist. */
+async function fetchPlacesForLinks(site, { lat, lng, limit = 100 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (lat != null && lng != null) {
+    params.set('lat', String(lat));
+    params.set('lng', String(lng));
+  }
+  const body = await fetchJson(`${apiBase()}/api/${site.apiBrand}/places/search?${params}`);
+  return ((body && body.data && body.data.places) || [])
+    .filter((p) => p && p.slug && p.name)
+    .map((p) => ({
+      name: String(p.name),
+      url: `${site.url}/places/${encodeURIComponent(p.slug)}`,
+      meta: p.town || p.city || p.region || '',
+      slug: String(p.slug),
+      norm: normName(p.name),
+      distanceKm: p.distanceKm != null ? Number(p.distanceKm) : null,
+    }));
+}
+
+/** Restaurants near a point (or in a city) for cross-linking. */
+async function fetchRestaurantsForLinks(site, { lat, lng, city, limit = 6 } = {}) {
+  const params = new URLSearchParams({ brand: venueBrandFor(site), limit: String(limit), sort: 'rating' });
+  if (lat != null && lng != null) {
+    params.set('lat', String(lat));
+    params.set('lng', String(lng));
+    params.set('radiusKm', '10');
+  } else if (city) {
+    params.set('city', city);
+  } else {
+    return [];
+  }
+  const body = await fetchJson(`${apiBase()}/api/restaurant-venues?${params}`);
+  return ((body && body.data && body.data.venues) || [])
+    .filter((v) => v && v.slug && v.name)
+    .map((v) => ({
+      name: String(v.name),
+      url: `${site.url}/restaurants/${encodeURIComponent(v.slug)}`,
+      meta: [v.city, v.neighbourhood].filter(Boolean).join(' · '),
+    }));
+}
+
+/** Tours near a point (or a named city) for cross-linking. */
+async function fetchToursForLinks(site, { lat, lng, city, limit = 6 } = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (lat != null && lng != null) {
+    params.set('lat', String(lat));
+    params.set('lng', String(lng));
+    params.set('radius', '25');
+    params.set('sortBy', 'nearest');
+    params.set('sortOrder', 'asc');
+  } else if (city) {
+    params.set('near', city);
+  } else {
+    return [];
+  }
+  const body = await fetchJson(`${apiBase()}/api/${site.apiBrand}/tours?${params}`);
+  return ((body && body.data && body.data.tours) || [])
+    .map((l) => (l && l.tour) || l)
+    .filter((t) => t && (t.slug || t.id) && t.title)
+    .map((t) => ({
+      name: String(t.title),
+      url: tourUrl(site, t),
+    }));
+}
+
+/** The names a tour visits: backend `attractions`, then productContent stops. */
+function tourStopNames(tour) {
+  const names = [];
+  if (Array.isArray(tour.attractions)) {
+    for (const a of tour.attractions) if (a) names.push(String(a));
+  }
+  let pc = tour.productContent;
+  if (typeof pc === 'string') {
+    try { pc = JSON.parse(pc); } catch { pc = null; }
+  }
+  if (pc && Array.isArray(pc.locations)) {
+    for (const loc of pc.locations) {
+      const name = loc && (loc.name || loc.title);
+      if (name) names.push(String(name));
+    }
+  }
+  return [...new Set(names)].slice(0, 8);
+}
+
 async function handleTourPage(site, slugOrId) {
   const api = `${apiBase()}/api/${site.apiBrand}/tours/${encodeURIComponent(slugOrId)}`;
   let body;
@@ -706,6 +837,57 @@ async function handleTourPage(site, slugOrId) {
   } catch { /* related tours are non-critical */ }
 
   const highlights = Array.isArray(tour.highlights) ? tour.highlights.filter(Boolean).slice(0, 8) : [];
+
+  // Cross-vertical modules — mirrors the SPA's "Places visited on this tour"
+  // and "Restaurants near {city}" rails. Best-effort: both never block.
+  const stopNames = tourStopNames(tour);
+  let placesVisitedHtml = '';
+  let placesVisitedItems = [];
+  let restaurantsNearHtml = '';
+  let restaurantsNearItems = [];
+  try {
+    const places = await fetchPlacesForLinks(site, {
+      lat: tour.latitude != null ? Number(tour.latitude) : undefined,
+      lng: tour.longitude != null ? Number(tour.longitude) : undefined,
+    });
+    // Semantic first: the places the tour names as its stops. Geo fill next.
+    const matched = [];
+    for (const name of stopNames) {
+      const n = normName(name);
+      if (!n) continue;
+      const hit = places.find((p) => p.norm === n || (p.norm.length > 3 && (p.norm.includes(n) || n.includes(p.norm))));
+      if (hit && !matched.some((m) => m.slug === hit.slug)) matched.push(hit);
+    }
+    const fill = places
+      .filter((p) => !matched.some((m) => m.slug === p.slug))
+      .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    placesVisitedItems = [...matched, ...fill].slice(0, 6).map(({ name, url, meta }) => ({ name, url, meta }));
+    if (placesVisitedItems.length) {
+      placesVisitedHtml = linkListSection(
+        'Places to visit nearby',
+        matched.length ? 'Places visited on this tour' : `Places near ${city}`,
+        placesVisitedItems,
+        region
+          ? { url: `${site.url}/places?region=${encodeURIComponent(region)}`, label: `See all places in ${region}` }
+          : { url: `${site.url}/places`, label: 'See all places in Ghana' },
+      );
+    }
+  } catch { /* places module is non-critical */ }
+  try {
+    const venues = await fetchRestaurantsForLinks(site, {
+      lat: tour.meetingPointLat != null ? Number(tour.meetingPointLat) : undefined,
+      lng: tour.meetingPointLng != null ? Number(tour.meetingPointLng) : undefined,
+      city,
+      limit: 6,
+    });
+    restaurantsNearItems = venues.map(({ name, url, meta }) => ({ name, url, meta }));
+    restaurantsNearHtml = linkListSection(
+      'Restaurants nearby',
+      `Restaurants near ${city}`,
+      restaurantsNearItems,
+      { url: `${site.url}/restaurants?city=${encodeURIComponent(city)}`, label: `See all restaurants in ${city}` },
+    );
+  } catch { /* restaurants module is non-critical */ }
 
   // The tour API already carries the material a buyer needs before booking —
   // inclusions, what to bring, the cancellation policy, the pickup areas, the
@@ -760,6 +942,8 @@ async function handleTourPage(site, slugOrId) {
       ${pickupAreas.length ? `<section aria-label="Pickup"><h2>Pickup</h2><ul>${pickupAreas.map((area) => `<li>${escapeHtml(area)}</li>`).join('')}</ul></section>` : ''}
       ${galleryHtml}
       <p><a href="${tourUrl(site, tour)}">Book this tour on ${escapeHtml(site.name)}</a></p>
+      ${placesVisitedHtml}
+      ${restaurantsNearHtml}
       ${relatedHtml}`;
 
   return buildHtml(site, {
@@ -782,6 +966,10 @@ async function handleTourPage(site, slugOrId) {
         { name: city, url: `${site.url}/tours?place=${encodeURIComponent(city)}` },
         { name: tour.title, url: tourUrl(site, tour) },
       ]),
+      // Structured data for the cross-link modules above: the same items the
+      // visitor can click, stated twice (HTML + JSON-LD) as the SPA does.
+      ...(placesVisitedItems.length ? [buildItemListSchema(site, placesVisitedItems)] : []),
+      ...(restaurantsNearItems.length ? [buildItemListSchema(site, restaurantsNearItems)] : []),
     ],
   });
 }
@@ -1257,20 +1445,49 @@ async function handlePlacePage(site, slug) {
       </section>`
     : `<p><a href="${site.url}/tours?place=${encodeURIComponent(place.name)}">Browse tours in ${escapeHtml(place.name)}</a></p>`;
 
-  const nearbyHtml = nearby.length
-    ? `<section aria-label="Nearby places">
-        <h2>Nearby places</h2>
-        <ul>
-          ${nearby.map((p) => `<li><a href="${site.url}/places/${escapeHtml(p.slug)}">${escapeHtml(p.name)}</a>${p.town ? ` &middot; ${escapeHtml(p.town)}` : ''}</li>`).join('\n          ')}
-        </ul>
-      </section>`
-    : '';
+  // Cross-vertical modules — "Places near {name}" (the same nearby list the
+  // SPA renders) and "Restaurants near {name}". Both best-effort.
+  const nearbyItems = nearby.map((p) => ({
+    name: String(p.name),
+    url: `${site.url}/places/${encodeURIComponent(p.slug)}`,
+    meta: p.town || '',
+    slug: String(p.slug),
+  }));
+  const nearbyHtml = linkListSection(
+    'Places nearby',
+    `Places near ${place.name}`,
+    nearbyItems,
+    region
+      ? { url: `${site.url}/places?region=${encodeURIComponent(region)}`, label: `See all places in ${region}` }
+      : { url: `${site.url}/places`, label: 'See all places in Ghana' },
+  );
+
+  let restaurantsHtml = '';
+  let restaurantsItems = [];
+  try {
+    const venues = await fetchRestaurantsForLinks(site, {
+      lat: place.latitude != null ? Number(place.latitude) : undefined,
+      lng: place.longitude != null ? Number(place.longitude) : undefined,
+      city: place.town || undefined,
+      limit: 6,
+    });
+    restaurantsItems = venues.map(({ name, url, meta }) => ({ name, url, meta }));
+    restaurantsHtml = linkListSection(
+      'Restaurants nearby',
+      `Restaurants near ${place.name}`,
+      restaurantsItems,
+      place.town
+        ? { url: `${site.url}/restaurants?city=${encodeURIComponent(place.town)}`, label: `See all restaurants in ${place.town}` }
+        : { url: `${site.url}/restaurants`, label: 'See all restaurants in Ghana' },
+    );
+  } catch { /* restaurants module is non-critical */ }
 
   const bodyHtml = `
       <p><strong>${escapeHtml(about)}</strong></p>
       <p>${escapeHtml(place.name)}${location ? ` sits in ${escapeHtml(location)}` : ''}${place.category ? ` and is listed as ${escapeHtml(place.category)}` : ''}. ${place.tourCount ? `${place.tourCount} bookable ${place.tourCount === 1 ? 'experience visits' : 'experiences visit'} this place.` : 'New experiences are added to this place as guides join the platform.'}</p>
       ${toursHtml}
       ${nearbyHtml}
+      ${restaurantsHtml}
       <p><a href="${site.url}/places">See all places in Ghana</a></p>`;
 
   const description = about.slice(0, 155);
@@ -1298,6 +1515,10 @@ async function handlePlacePage(site, slug) {
       ...(region ? [{ name: region, url: `${site.url}/places?region=${encodeURIComponent(place.region)}` }] : []),
       { name: place.name, url: canonical },
     ]),
+    // Structured data for the cross-link modules: the same items the visitor
+    // can click, mirrored as ItemLists (same contract as the SPA's SEO.tsx).
+    ...(nearbyItems.length ? [buildItemListSchema(site, nearbyItems)] : []),
+    ...(restaurantsItems.length ? [buildItemListSchema(site, restaurantsItems)] : []),
   ];
 
   return buildHtml(site, {
@@ -1311,6 +1532,248 @@ async function handlePlacePage(site, slug) {
     canonical,
     bodyHtml,
     jsonLd,
+  });
+}
+
+/**
+ * Restaurant detail — /restaurants/<slug>.
+ *
+ * This route used to fall through to a noindex 404: the whole restaurant
+ * vertical was invisible to crawlers while the SPA served real pages to
+ * visitors. It now renders the same facts the SPA shows (name, score, cuisine,
+ * where it is) plus the cross-vertical modules — "Things to do near …",
+ * "Places near …" and "More restaurants nearby" — so restaurants join the
+ * same internal-link graph as tours and places.
+ */
+async function handleRestaurantPage(site, slug) {
+  let body;
+  try {
+    body = await fetchJson(`${apiBase()}/api/restaurant-venues/${encodeURIComponent(slug)}?brand=${venueBrandFor(site)}`);
+  } catch (err) {
+    if (err instanceof HttpError && err.statusCode === 404) return null;
+    throw err;
+  }
+  const venue = body && body.data && body.data.venue;
+  if (!venue || !venue.name) return null;
+
+  const canonical = `${site.url}/restaurants/${venue.slug || slug}`;
+  const city = venue.city || venue.neighbourhood || venue.region || 'Ghana';
+  const where = [venue.neighbourhood, venue.city, venue.region].filter(Boolean).join(', ');
+  const cuisine = (Array.isArray(venue.cuisines) && venue.cuisines.length ? venue.cuisines : [])
+    .map((c) => String(c))
+    .join(', ');
+  const rating = venue.rating != null ? Number(venue.rating) : null;
+  const reviewCount = Number(venue.reviewCount) || 0;
+  const about = venue.description
+    || `${venue.name} is a ${cuisine ? `${cuisine.toLowerCase()} ` : ''}restaurant${where ? ` in ${where}` : ''} listed on ${site.name}.`;
+
+  const lat = venue.latitude != null ? Number(venue.latitude) : undefined;
+  const lng = venue.longitude != null ? Number(venue.longitude) : undefined;
+
+  // Cross-vertical modules — mirrors the SPA's NearbyExploreRail rails.
+  let thingsToDoItems = [];
+  let thingsToDoHtml = '';
+  let placesItems = [];
+  let placesHtml = '';
+  let moreRestaurantsItems = [];
+  let moreRestaurantsHtml = '';
+  try {
+    thingsToDoItems = await fetchToursForLinks(site, { lat, lng, city, limit: 6 });
+    thingsToDoHtml = linkListSection(
+      'Things to do nearby',
+      `Things to do near ${venue.name}`,
+      thingsToDoItems,
+      { url: `${site.url}/tours?place=${encodeURIComponent(city)}`, label: `See all things to do in ${city}` },
+    );
+  } catch { /* non-critical */ }
+  try {
+    const places = await fetchPlacesForLinks(site, { lat, lng });
+    placesItems = places
+      .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+      .slice(0, 6)
+      .map(({ name, url, meta }) => ({ name, url, meta }));
+    placesHtml = linkListSection(
+      'Places nearby',
+      `Places near ${venue.name}`,
+      placesItems,
+      venue.region
+        ? { url: `${site.url}/places?region=${encodeURIComponent(venue.region)}`, label: `See all places in ${venue.region}` }
+        : { url: `${site.url}/places`, label: 'See all places in Ghana' },
+    );
+  } catch { /* non-critical */ }
+  try {
+    const venues = await fetchRestaurantsForLinks(site, {
+      lat,
+      lng,
+      city: lat != null ? undefined : city,
+      limit: 6,
+    });
+    moreRestaurantsItems = venues
+      .filter((v) => v.url !== canonical)
+      .slice(0, 6)
+      .map(({ name, url, meta }) => ({ name, url, meta }));
+    moreRestaurantsHtml = linkListSection(
+      'More restaurants nearby',
+      `More restaurants near ${venue.name}`,
+      moreRestaurantsItems,
+      venue.city
+        ? { url: `${site.url}/restaurants?city=${encodeURIComponent(venue.city)}`, label: `See all restaurants in ${venue.city}` }
+        : { url: `${site.url}/restaurants`, label: 'See all restaurants in Ghana' },
+    );
+  } catch { /* non-critical */ }
+
+  const bodyHtml = `
+      ${venue.coverPhoto ? `<figure><img src="${escapeHtml(venue.coverPhoto)}" alt="${escapeHtml(`${venue.name} in ${city}`)}" fetchpriority="high"></figure>` : ''}
+      <p><strong>${escapeHtml(about)}</strong></p>
+      <p>${cuisine ? `<strong>Cuisine:</strong> ${escapeHtml(cuisine)}<br>` : ''}${where ? `<strong>Location:</strong> ${escapeHtml(where)}<br>` : ''}${rating != null ? `<strong>Rating:</strong> ${rating.toFixed(1)}${reviewCount ? ` from ${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'}` : ''}` : ''}</p>
+      ${thingsToDoHtml}
+      ${placesHtml}
+      ${moreRestaurantsHtml}`;
+
+  const schema = {
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    name: venue.name,
+    description: about.slice(0, 155),
+    url: canonical,
+    ...(venue.coverPhoto ? { image: venue.coverPhoto } : {}),
+    ...(lat != null && lng != null
+      ? { geo: { '@type': 'GeoCoordinates', latitude: lat, longitude: lng } }
+      : {}),
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: venue.addressLine || undefined,
+      addressLocality: venue.city || undefined,
+      addressRegion: venue.region || undefined,
+      addressCountry: 'GH',
+    },
+    ...(rating != null && reviewCount
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: rating,
+            reviewCount,
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+    ...(cuisine ? { servesCuisine: (venue.cuisines || []).map(String) } : {}),
+  };
+
+  return buildHtml(site, {
+    title: `${venue.name}${where ? ` — ${where}` : ''} | Restaurant`,
+    description: `${venue.name}${cuisine ? `, ${cuisine}` : ''}${where ? ` in ${where}` : ''}.${rating != null ? ` Rated ${rating.toFixed(1)}/5${reviewCount ? ` from ${reviewCount} reviews` : ''}.` : ''} See the menu, nearby places and things to do around ${venue.name} on ${site.name}.`,
+    keywords: [venue.name, cuisine, `restaurants in ${city}`, `places to eat in ${city}`, 'Ghana restaurants'].filter(Boolean).join(', '),
+    image: venue.coverPhoto || site.defaultImage.url,
+    url: canonical,
+    canonical,
+    rating: rating != null && reviewCount ? { value: rating, count: reviewCount } : undefined,
+    bodyHtml,
+    jsonLd: [
+      schema,
+      buildBreadcrumbSchema([
+        { name: 'Home', url: `${site.url}/` },
+        { name: 'Restaurants', url: `${site.url}/restaurants` },
+        ...(venue.city ? [{ name: venue.city, url: `${site.url}/restaurants?city=${encodeURIComponent(venue.city)}` }] : []),
+        { name: venue.name, url: canonical },
+      ]),
+      ...(thingsToDoItems.length ? [buildItemListSchema(site, thingsToDoItems)] : []),
+      ...(placesItems.length ? [buildItemListSchema(site, placesItems)] : []),
+      ...(moreRestaurantsItems.length ? [buildItemListSchema(site, moreRestaurantsItems)] : []),
+    ],
+  });
+}
+
+/**
+ * Indexable catalogue hubs: /places?region=… and /restaurants?city=….
+ *
+ * These self-canonicalise (the SPA's SEO.tsx keeps the same parameter), so
+ * the "See all …" links from the cross-vertical modules land on real,
+ * indexable pages instead of views that canonicalise away. Only these two
+ * parameter shapes are indexable — every deeper facet still collapses.
+ */
+async function handlePlacesListingPage(site, region) {
+  let places = [];
+  try {
+    const params = new URLSearchParams({ limit: '24' });
+    if (region) params.set('region', region);
+    const body = await fetchJson(`${apiBase()}/api/${site.apiBrand}/places/search?${params}`);
+    places = ((body && body.data && body.data.places) || []).filter((p) => p && p.slug && p.name);
+  } catch { /* fall through to an empty-but-honest page */ }
+
+  const heading = region ? `Places in ${region}` : 'Places to visit in Ghana';
+  const canonical = region
+    ? `${site.url}/places?region=${encodeURIComponent(region)}`
+    : `${site.url}/places`;
+  const items = places.slice(0, 24).map((p) => ({
+    name: String(p.name),
+    url: `${site.url}/places/${encodeURIComponent(p.slug)}`,
+    meta: p.town || p.city || '',
+  }));
+  const bodyHtml = `
+      <p>${region ? `Places, towns and attractions to visit in ${escapeHtml(region)}, Ghana.` : 'Places, towns and attractions to visit across Ghana.'}</p>
+      ${linkListSection('Places', heading, items)}`;
+
+  return buildHtml(site, {
+    title: heading,
+    description: region
+      ? `The best places to visit in ${region}, Ghana — heritage sites, nature and things to see, with the tours that take you there.`
+      : 'The best places to visit in Ghana — heritage sites, nature, cities and hidden gems, with the tours that take you there.',
+    keywords: [region ? `places in ${region}` : 'places to visit in Ghana', 'Ghana attractions', 'things to see in Ghana'].join(', '),
+    url: canonical,
+    canonical,
+    bodyHtml,
+    jsonLd: [
+      buildBreadcrumbSchema([
+        { name: 'Home', url: `${site.url}/` },
+        { name: 'Places', url: `${site.url}/places` },
+        ...(region ? [{ name: region, url: canonical }] : []),
+      ]),
+      ...(items.length ? [buildItemListSchema(site, items)] : []),
+    ],
+  });
+}
+
+async function handleRestaurantsListingPage(site, city) {
+  let venues = [];
+  try {
+    const params = new URLSearchParams({ brand: venueBrandFor(site), limit: '24', sort: 'rating' });
+    if (city) params.set('city', city);
+    const body = await fetchJson(`${apiBase()}/api/restaurant-venues?${params}`);
+    venues = ((body && body.data && body.data.venues) || []).filter((v) => v && v.slug && v.name);
+  } catch { /* fall through to an empty-but-honest page */ }
+
+  const heading = city ? `Restaurants in ${city}` : 'Restaurants in Ghana';
+  const canonical = city
+    ? `${site.url}/restaurants?city=${encodeURIComponent(city)}`
+    : `${site.url}/restaurants`;
+  const items = venues.slice(0, 24).map((v) => ({
+    name: String(v.name),
+    url: `${site.url}/restaurants/${encodeURIComponent(v.slug)}`,
+    meta: [v.cuisines && v.cuisines[0], v.neighbourhood || v.city].filter(Boolean).join(' · '),
+  }));
+  const bodyHtml = `
+      <p>${city ? `Where to eat in ${escapeHtml(city)}, Ghana — restaurants with Travio reviews, cuisines and locations.` : 'Where to eat in Ghana — restaurants with Travio reviews, cuisines and locations.'}</p>
+      ${linkListSection('Restaurants', heading, items)}`;
+
+  return buildHtml(site, {
+    title: heading,
+    description: city
+      ? `The best restaurants in ${city}, Ghana — filter by cuisine, price and dietary needs, with ratings from real diners.`
+      : 'The best restaurants in Ghana — filter by cuisine, price and dietary needs, with ratings from real diners.',
+    keywords: [city ? `restaurants in ${city}` : 'Ghana restaurants', `places to eat${city ? ` in ${city}` : ''}`, 'Ghana food'].join(', '),
+    url: canonical,
+    canonical,
+    bodyHtml,
+    jsonLd: [
+      buildBreadcrumbSchema([
+        { name: 'Home', url: `${site.url}/` },
+        { name: 'Restaurants', url: `${site.url}/restaurants` },
+        ...(city ? [{ name: city, url: canonical }] : []),
+      ]),
+      ...(items.length ? [buildItemListSchema(site, items)] : []),
+    ],
   });
 }
 
@@ -1498,6 +1961,8 @@ exports.prerender = async (req, res) => {
     const parsed = new URL(targetUrl, site.url);
     const path = parsed.pathname;
     const place = parsed.searchParams.get('place');
+    const region = parsed.searchParams.get('region');
+    const city = parsed.searchParams.get('city');
 
     let html = null;
 
@@ -1539,6 +2004,17 @@ exports.prerender = async (req, res) => {
       // Curated place detail — /places/<slug> is the SPA's Places page.
       const slug = decodeURIComponent(path.replace(/^\/places\//, '').replace(/\/+$/, ''));
       html = slug ? await handlePlacePage(site, slug) : null;
+    } else if (path === '/places' && region) {
+      // The region hub is a real, self-canonical page (bare /places is the
+      // build-time prerender's; only the ?region= variant reaches us).
+      html = await handlePlacesListingPage(site, region);
+    } else if (path === '/restaurants') {
+      html = await handleRestaurantsListingPage(site, city);
+    } else if (path.startsWith('/restaurants/')) {
+      // Restaurant detail — the SPA route /restaurants/<slug>. ('own' is the
+      // build-time supplier page and never reaches the backend.)
+      const slug = decodeURIComponent(path.replace(/^\/restaurants\//, '').replace(/\/+$/, ''));
+      html = slug && slug !== 'own' ? await handleRestaurantPage(site, slug) : null;
     } else if (path.startsWith('/blog/')) {
       // Admin-published article — the SPA route /blog/<slug>. The exact /blog
       // hub stays in handleStaticPage; anything beneath it is an article, and
