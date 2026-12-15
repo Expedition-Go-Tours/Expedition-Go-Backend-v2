@@ -810,8 +810,9 @@ async function handleTourPage(site, slugOrId) {
 
   const tourSeo = site.apiBrand === 'travioghana' ? GHANA_TOUR_SEO[tour.id] : undefined;
 
-  const city = tour.city || (tour.location && tour.location.split(',')[0].trim()) || 'Ghana';
-  const region = tour.location ? tour.location.split(',')[1].trim() : '';
+  const tourCity = tour.city || (tour.location && tour.location.split(',')[0].trim()) || '';
+  const city = tourCity || 'Ghana';
+  const region = tour.region || (tour.location ? tour.location.split(',')[1].trim() : '');
   const image = tour.coverPhoto || (tour.photos && tour.photos[0]) || site.defaultImage.url;
   const durationLabel = tour.durationMinutes
     ? `${Math.floor(tour.durationMinutes / 60)}h${tour.durationMinutes % 60 ? ` ${tour.durationMinutes % 60}m` : ''}`
@@ -867,9 +868,11 @@ async function handleTourPage(site, slugOrId) {
         'Places to visit nearby',
         matched.length ? 'Places visited on this tour' : `Places near ${city}`,
         placesVisitedItems,
-        region
-          ? { url: `${site.url}/places?region=${encodeURIComponent(region)}`, label: `See all places in ${region}` }
-          : { url: `${site.url}/places`, label: 'See all places in Ghana' },
+        tourCity
+          ? { url: `${site.url}/places?q=${encodeURIComponent(tourCity)}`, label: `See all places in ${tourCity}` }
+          : region
+            ? { url: `${site.url}/places?region=${encodeURIComponent(region)}`, label: `See all places in ${region}` }
+            : { url: `${site.url}/places`, label: 'See all places in Ghana' },
       );
     }
   } catch { /* places module is non-critical */ }
