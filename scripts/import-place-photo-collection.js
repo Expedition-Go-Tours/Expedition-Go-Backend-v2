@@ -141,8 +141,7 @@ async function uploadOne(localPath, folder, publicId) {
   throw lastError;
 }
 
-function loadItems(dir) {
-  const manifestPath = path.join(dir, 'manifest.csv');
+function loadItems(dir, manifestPath = path.join(dir, 'manifest.csv')) {
   if (!fs.existsSync(manifestPath)) throw new Error(`Manifest not found: ${manifestPath}`);
   const records = parseCsv(fs.readFileSync(manifestPath, 'utf8'));
   const bySlug = new Map();
@@ -172,9 +171,9 @@ function loadItems(dir) {
   return bySlug;
 }
 
-async function uploadPhase(dir, uploadsFile) {
+async function uploadPhase(dir, uploadsFile, manifestPath) {
   if (!isConfigured) throw new Error('Cloudinary is not configured (CLOUDINARY_* env)');
-  const bySlug = loadItems(dir);
+  const bySlug = loadItems(dir, manifestPath);
   const uploads = readUploads(uploadsFile);
   fs.mkdirSync(path.dirname(uploadsFile), { recursive: true });
   const stream = fs.createWriteStream(uploadsFile, { flags: 'a' });
@@ -216,8 +215,8 @@ async function uploadPhase(dir, uploadsFile) {
   console.log(`[photo-collection] upload done: uploaded ${uploaded}, already uploaded ${skipped}, missing ${missing}`);
 }
 
-async function applyPhase(dir, uploadsFile) {
-  const bySlug = loadItems(dir);
+async function applyPhase(dir, uploadsFile, manifestPath, collection) {
+  const bySlug = loadItems(dir, manifestPath);
   const uploads = readUploads(uploadsFile);
   const slugs = [...bySlug.keys()].sort();
   const attractions = await prisma.attraction.findMany({
@@ -245,7 +244,7 @@ async function applyPhase(dir, uploadsFile) {
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   fs.mkdirSync(path.join(__dirname, '..', 'data', 'backups'), { recursive: true });
-  const backupFile = path.join(__dirname, '..', 'data', 'backups', `place-photo-collection-${stamp}.json`);
+  const backupFile = path.join(__dirname, '..', 'data', 'backups', `place-photo-collection-${collection}-${stamp}.json`);
   fs.writeFileSync(backupFile, JSON.stringify({
     attractions,
     media: existingMedia,
@@ -290,7 +289,7 @@ async function applyPhase(dir, uploadsFile) {
           bytes: upload.bytes || null,
           sortOrder,
           datasetPlace: item.place,
-          datasetGroup: item.isAi ? 'travio-68-ai-concept' : 'travio-68-sourced',
+          datasetGroup: item.isAi ? `travio-${collection}-ai-concept` : `travio-${collection}-sourced`,
           mappingStatus: 'matched',
           mappingNotes: item['archive credit or note'] || item['source image or archive path'] || null,
         },
@@ -302,7 +301,7 @@ async function applyPhase(dir, uploadsFile) {
     if (firstUrl && !attraction.heroImage) {
       await prisma.attraction.update({
         where: { id: attraction.id },
-        data: { heroImage: firstUrl, heroImageSource: 'photo-collection-68' },
+        data: { heroImage: firstUrl, heroImageSource: `photo-collection-${collection}` },
       });
       heroesSet += 1;
     }
@@ -323,6 +322,9 @@ async function applyPhase(dir, uploadsFile) {
 async function main() {
   const dir = path.resolve(arg('dir', DEFAULT_DIR));
   const uploadsFile = path.resolve(arg('uploads', DEFAULT_UPLOADS));
+  const collection = arg('collection', '68');
+  const manifestArg = arg('manifest', null);
+  const manifestPath = path.resolve(manifestArg || path.join(dir, 'manifest.csv'));
   const doUpload = process.argv.includes('--upload');
   const doApply = process.argv.includes('--apply');
   if (!doUpload && !doApply) {
@@ -330,8 +332,8 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  if (doUpload) await uploadPhase(dir, uploadsFile);
-  if (doApply) await applyPhase(dir, uploadsFile);
+  if (doUpload) await uploadPhase(dir, uploadsFile, manifestPath);
+  if (doApply) await applyPhase(dir, uploadsFile, manifestPath, collection);
 }
 
 if (require.main === module) {

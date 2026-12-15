@@ -150,3 +150,50 @@ node scripts/import-place-photo-collection.js --dir=/path/to/TravioGhana-68-Plac
 The apply step creates matched `PlaceMedia` library rows (sourced first, AI
 concepts after), sets `heroImage` on the 43 places that had none, and preserves
 the existing hero on the 25 that had one. Uploads are idempotent by publicId.
+
+# Ghana business directory — 15 December 2026
+
+`ghana-business-directory-356-2026-12-15.csv` is the supplied 356-business
+directory. It maps to the 231 live places (including the two renamed rows:
+Cape Three Points and lighthouse → `cape-three-points`, Gallerie Saõk →
+`gallerie-sqok`) and adds 125 records. Proposed and future-opening entries are
+stored as `INACTIVE` so the public Places catalogue lists 348 active places
+(356 total rows). Contact, hours, socials and notes are merged into
+`AttractionVisitInfo`; existing curated core fields are preserved.
+
+```bash
+node --env-file=.env scripts/import-ghana-business-directory.js \
+  --file=data/ghana-business-directory-356-2026-12-15.csv --apply
+```
+
+Active places missing coordinates are resolved with:
+
+```bash
+node --env-file=.env scripts/backfill-attraction-coords.js --apply
+```
+
+# Original photo collection — 15 December 2026
+
+`place-photo-coverage-118-2026-12-15.csv` covers the 118 new directory places
+outside the 7 proposed entries. 69 places have 417 original public-gallery
+photos; 49 have no photos yet. The original ZIP was supplied as
+`TravioGhana-Original-Photos.zip`; `Photo-sources.csv` records each source page
+and `Readme.txt` requires rights/credit review before publication.
+
+`place-photo-collection-118-2026-12-15.csv` is the upload manifest built from
+`Photo-sources.csv` and the new place slugs. Photos are credited to the source
+hostname with `rightsStatus = review` (the same posture as the 68-place batch).
+The 49 uncovered places keep the storefront "Photo coming soon" placeholder.
+
+```bash
+node --env-file=.env scripts/import-place-photo-collection.js \
+  --dir=/path/to/extracted/TravioGhana-Original-Photos \
+  --manifest=data/place-photo-collection-118-2026-12-15.csv \
+  --uploads=data/place-photo-collection-118-uploads.jsonl \
+  --collection=118 --upload
+node --env-file=.env scripts/import-place-photo-collection.js \
+  --dir=/path/to/extracted/TravioGhana-Original-Photos \
+  --manifest=data/place-photo-collection-118-2026-12-15.csv \
+  --uploads=data/place-photo-collection-118-uploads.jsonl \
+  --collection=118 --apply
+```
