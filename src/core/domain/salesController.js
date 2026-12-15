@@ -1619,6 +1619,8 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     earnings.push({
       id: sale.id,
       bookingNumber: sale.bookingNumber,
+      bookingSource: sale.bookingSource,
+      paymentLink: sale.paymentLink || null,
       bookingDate: dateOnly(sale.bookingDate),
       amountUsd: money(sale.amountUsd),
       bookingAmountUsd: money(sale.bookingAmountUsd),
