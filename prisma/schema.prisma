@@ -5111,3 +5111,64 @@ model AgentWorkSchedule {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
+
+// An agent's claim that a sale/booking was recorded under the wrong person.
+// Managers review the claim and may reassign the matched sale, dismiss it, or
+// resolve it with a note. Cash claims carry the sale details because there may
+// be no existing sale record to match.
+model SaleDispute {
+  id                String   @id @default(cuid())
+  type              String
+  status            String   @default("OPEN")
+  reasonCode        String
+  reasonDetails     String
+  evidenceNote      String?
+
+  submittedByUid    String
+  submittedByName   String
+  submittedByEmail  String?
+
+  bookingNumber     String?
+  bookingId         String?
+  bookingSource     String?
+  bookingSnapshot   Json?
+
+  stripePaymentLink     String?
+  stripeLinkId          String?
+  stripePaymentIntentId String?
+  stripeAmountUsd       Decimal? @db.Decimal(10, 2)
+  stripeCurrency        String?
+  stripeCustomerName    String?
+  stripeCustomerEmail   String?
+  stripeStatus          String?
+
+  cashCustomerName  String?
+  cashTourTitle     String?
+  cashAmountUsd     Decimal? @db.Decimal(10, 2)
+  cashSaleDate      DateTime?
+  cashParticipants  Int?
+  cashNote          String?
+
+  existingSaleId        String?
+  existingSaleAgentUid  String?
+  existingSaleAgentName String?
+  matchedAt             DateTime?
+
+  resolutionType    String?
+  resolutionNote    String?
+  resolvedByUid     String?
+  resolvedByName    String?
+  resolvedAt        DateTime?
+  reassignedSaleId  String?
+  withdrawnAt       DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([submittedByUid, createdAt])
+  @@index([status, createdAt])
+  @@index([bookingNumber])
+  @@index([stripePaymentIntentId])
+  @@index([stripeLinkId])
+  @@index([existingSaleId])
+}

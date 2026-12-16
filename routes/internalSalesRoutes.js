@@ -1,8 +1,11 @@
 const express = require('express');
+const { ipKeyGenerator } = require('express-rate-limit');
 
 const { createLimiter } = require('../middleware/dynamicRateLimiter');
 const { requireSalesActor } = require('../middleware/salesServiceAuth');
 const salesController = require('../src/core/domain/salesController');
+
+const salesDisputesController = require('../src/core/domain/salesDisputesController');
 
 const router = express.Router();
 
@@ -18,7 +21,10 @@ const salesLimiter = createLimiter({
   defaultMax: 600,
   defaultWindowMs: 15 * 60 * 1000,
   message: 'Too many sales requests, please try again later.',
-  keyGenerator: (req) => `sales:${req.salesActor?.uid || req.ip || 'anon'}`,
+  keyGenerator: (req) =>
+    req.salesActor?.uid
+      ? `sales:${req.salesActor.uid}`
+      : `sales:ip:${ipKeyGenerator(req.ip || 'unknown')}`,
 });
 
 // Every route is machine-to-machine: the app signs a short-lived JWT and the
@@ -52,5 +58,14 @@ router.post('/sales/:id/waive-deduction', salesController.waiveDeduction);
 router.patch('/sales/:id/commission', salesController.setCommission);
 
 router.get('/reports/summary', salesController.summary);
+
+// Sale ownership disputes (stolen/wrong-agent claims).
+router.get('/disputes', salesDisputesController.listDisputes);
+router.post('/disputes', salesDisputesController.createDispute);
+router.get('/disputes/:id', salesDisputesController.getDispute);
+router.post('/disputes/:id/review', salesDisputesController.reviewDispute);
+router.post('/disputes/:id/resolve', salesDisputesController.resolveDispute);
+router.post('/disputes/:id/dismiss', salesDisputesController.dismissDispute);
+router.post('/disputes/:id/withdraw', salesDisputesController.withdrawDispute);
 
 module.exports = router;
