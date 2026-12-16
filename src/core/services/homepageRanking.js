@@ -31,6 +31,7 @@ const cache = require('./cacheHelper');
 const { cheapestRetailPrice } = require('./tourHelpers');
 const { resolvePlace, normalizeRegion } = require('./placeResolver');
 const { buildAttractionIndex, canonicalFor } = require('./attractionMatch');
+const { INCLUSION_ROLES } = require('./tourPlaces');
 
 /**
  * Ghana platform scope — filters tour queries to tours published on
@@ -1914,7 +1915,7 @@ async function getToursForAttractionId(attractionId, limit = DEFAULT_LIMIT, ghan
     const links = await prisma.tourPlace.findMany({
       where: {
         attractionId,
-        role: { in: ['VISITED', 'ITINERARY'] },
+        role: { in: INCLUSION_ROLES },
         tour: {
           status: 'ACTIVE',
           supplier: { supplierProfile: { status: 'ACTIVE' } },
