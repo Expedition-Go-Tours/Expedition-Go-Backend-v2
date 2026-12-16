@@ -1994,6 +1994,9 @@ model Sale {
   approvedByUid  String?
   approvedAt     DateTime?
   approvalNote   String?
+  // Why the sale needed approval (e.g. recorded outside the agent's working
+  // hours). Kept after approval as the audit trail on the sale.
+  approvalReason String?
   // Number of participants on a cash sale (there is no booking to carry it).
   participants   Int?
   // One manager decision on the commission: the sale never earns
@@ -5089,6 +5092,21 @@ model AgentCommissionPlan {
   id           String   @id @default(cuid())
   agentUid     String   @unique
   planKey      String
+  updatedByUid String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// An agent's weekly working hours, set by a manager. Each weekday can hold
+// zero ranges (day off) or several (split shifts). A sale recorded outside
+// these hours is still accepted but waits for manager approval. No row means
+// no restriction.
+model AgentWorkSchedule {
+  id           String   @id @default(cuid())
+  agentUid     String   @unique
+  enabled      Boolean  @default(false)
+  timezone     String   @default("Africa/Accra")
+  days         Json
   updatedByUid String?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

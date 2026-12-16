@@ -31,6 +31,8 @@ router.get('/commission/overview', salesController.commissionOverview);
 router.get('/agents/:agentUid/commission', salesController.agentCommission);
 router.get('/agents/:agentUid/commission-plan', salesController.getAgentCommissionPlan);
 router.put('/agents/:agentUid/commission-plan', salesController.setAgentCommissionPlan);
+router.get('/agents/:agentUid/work-schedule', salesController.getAgentWorkSchedule);
+router.put('/agents/:agentUid/work-schedule', salesController.setAgentWorkSchedule);
 router.get('/commission-plans', salesController.listCommissionPlans);
 router.post('/agents/:agentUid/payouts', salesController.createPayout);
 router.post('/payouts/:id/reverse', salesController.reversePayout);

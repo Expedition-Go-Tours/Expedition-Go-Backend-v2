@@ -26,6 +26,12 @@ const {
   listPlans,
 } = require('../services/commissionPlans');
 const { resolveStripeSaleLink } = require('../services/stripeSaleLinks');
+const {
+  DEFAULT_TIMEZONE,
+  evaluateWorkSchedule,
+  serializeWorkSchedule,
+  validateScheduleInput,
+} = require('../services/workSchedule');
 
 const OPEN_DISPUTE_STATUSES = ['OPEN', 'UNDER_REVIEW'];
 const MAX_PAGE_SIZE = 100;
@@ -294,6 +300,7 @@ function serializeSale(sale) {
     approvedAt: sale.approvedAt || null,
     approvedByUid: sale.approvedByUid || null,
     approvalNote: sale.approvalNote || null,
+    approvalReason: sale.approvalReason || null,
     stripePayment:
       sale.stripePaymentLinkId || sale.stripePaymentStatus
         ? {
@@ -487,6 +494,18 @@ exports.createSale = catchAsync(async (req, res) => {
     throw new AppError('Choose one source: booking reference, Stripe payment link or cash sale', 400);
   }
 
+  // Working hours: inside the agent's schedule a sale records as usual. Outside
+  // it (or on a day off) the sale is still accepted but waits for a manager to
+  // approve it before commission becomes payable.
+  const workScheduleRow = await prisma.agentWorkSchedule.findUnique({
+    where: { agentUid: person.uid },
+  });
+  const workStatus = evaluateWorkSchedule(workScheduleRow);
+  const outsideWorkingHours = workStatus.restricted && !workStatus.withinHours;
+  const outsideHoursFields = outsideWorkingHours
+    ? { approvalReason: workStatus.reason }
+    : {};
+
   // A manual Stripe link can stand alone (the booking is not in the system) or
   // be attached to a booking sale. Stripe is the authority for its facts.
   const manualLink = linkInput ? await resolveStripeSaleLink(linkInput) : null;
@@ -542,6 +561,7 @@ exports.createSale = catchAsync(async (req, res) => {
       bookingCurrency: 'USD',
       participants,
       approvalStatus: 'PENDING',
+      ...outsideHoursFields,
       commissionRate: priced ? priced.commissionRate : null,
       commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
       commissionAmount: priced ? priced.commissionAmount : null,
@@ -602,6 +622,8 @@ exports.createSale = catchAsync(async (req, res) => {
       paymentLinkSource,
       paymentLinkSentAt: paymentLink ? new Date() : null,
       ...(manualLink ? stripeSnapshotFields(manualLink) : {}),
+      ...(outsideWorkingHours ? { approvalStatus: 'PENDING' } : {}),
+      ...outsideHoursFields,
       commissionRate: priced ? priced.commissionRate : null,
       commissionBaseUsd: priced ? priced.commissionBaseUsd : null,
       commissionAmount: priced ? priced.commissionAmount : null,
@@ -639,6 +661,7 @@ exports.createSale = catchAsync(async (req, res) => {
       // A Stripe sale waits for manager approval, like a cash sale. The
       // commission becomes payable only once approved.
       approvalStatus: 'PENDING',
+      ...outsideHoursFields,
       paymentLink: manualLink.url,
       paymentLinkSource: 'MANUAL',
       paymentLinkSentAt: manualLink.createdAt ? new Date(manualLink.createdAt) : new Date(),
@@ -684,6 +707,8 @@ exports.createSale = catchAsync(async (req, res) => {
       amountUsd: money(sale.amountUsd),
       agentUid: sale.agentUid,
       source: manualLink && !reference ? 'stripe_link' : 'booking',
+      ...(sale.approvalStatus ? { approvalStatus: sale.approvalStatus } : {}),
+      ...(sale.approvalReason ? { approvalReason: sale.approvalReason } : {}),
     },
     metadata: { source: 'expedition-sales' },
     brand: 'expedition',
@@ -998,7 +1023,79 @@ exports.setAgentCommissionPlan = catchAsync(async (req, res) => {
   });
 });
 
-/** POST /internal/sales/sales/:id/approve — manager approves a cash sale. */
+/**
+ * Working hours — a weekly per-weekday schedule with one or more ranges per
+ * day (split shifts). Managers set it; an agent may read their own so the sale
+ * form can warn when they are outside hours.
+ */
+
+/** GET /internal/sales/agents/:agentUid/work-schedule */
+exports.getAgentWorkSchedule = catchAsync(async (req, res) => {
+  const person = actor(req);
+  const agentUid = String(req.params.agentUid || '');
+  if (!isManager(person.roles) && person.uid !== agentUid) {
+    throw new AppError('Only a manager can view a work schedule', 403);
+  }
+  const row = agentUid
+    ? await prisma.agentWorkSchedule.findUnique({ where: { agentUid } })
+    : null;
+  res.status(200).json({
+    status: 'success',
+    data: { schedule: serializeWorkSchedule(agentUid, row) },
+  });
+});
+
+/** PUT /internal/sales/agents/:agentUid/work-schedule */
+exports.setAgentWorkSchedule = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can change a work schedule', 403);
+  }
+  const agentUid = String(req.params.agentUid || '');
+  if (!agentUid) throw new AppError('Agent is required', 400);
+
+  const { value, errors } = validateScheduleInput(req.body);
+  if (errors.length > 0) throw new AppError(errors[0], 400);
+
+  const previous = await prisma.agentWorkSchedule.findUnique({ where: { agentUid } });
+  const schedule = await prisma.agentWorkSchedule.upsert({
+    where: { agentUid },
+    update: {
+      enabled: value.enabled,
+      timezone: value.timezone || DEFAULT_TIMEZONE,
+      days: value.days,
+      updatedByUid: person.uid,
+    },
+    create: {
+      agentUid,
+      enabled: value.enabled,
+      timezone: value.timezone || DEFAULT_TIMEZONE,
+      days: value.days,
+      updatedByUid: person.uid,
+    },
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'work.schedule_updated',
+    resource: 'AgentWorkSchedule',
+    resourceId: agentUid,
+    oldValues: previous
+      ? { enabled: previous.enabled, timezone: previous.timezone, days: previous.days }
+      : null,
+    newValues: { enabled: schedule.enabled, timezone: schedule.timezone, days: schedule.days },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  res.status(200).json({
+    status: 'success',
+    data: { schedule: serializeWorkSchedule(agentUid, schedule) },
+  });
+});
+
+/** POST /internal/sales/sales/:id/approve — manager approves a pending sale. */
 exports.approveSale = catchAsync(async (req, res) => {
   const person = actor(req);
   if (!isManager(person.roles)) throw new AppError('Only a manager can approve a cash sale', 403);
@@ -1006,7 +1103,7 @@ exports.approveSale = catchAsync(async (req, res) => {
   const existing = await prisma.sale.findUnique({ where: { id: req.params.id } });
   if (!existing) throw new AppError('Sale not found', 404);
   if (!existing.approvalStatus) {
-    throw new AppError('Only cash and Stripe sales need approval', 409);
+    throw new AppError('This sale does not need approval', 409);
   }
   if (existing.status === 'VOIDED') throw new AppError('This sale is voided', 409);
   if (existing.approvalStatus !== 'PENDING') {
