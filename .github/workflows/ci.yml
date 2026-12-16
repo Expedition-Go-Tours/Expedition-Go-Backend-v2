@@ -1025,6 +1025,9 @@ jobs:
             echo "=== Running migrations ==="
             su - deploy -c "cd $APP_DIR && npx prisma migrate resolve --rolled-back 20260916120000_reconcile_schema_drift 2>/dev/null || true"
             su - deploy -c "cd $APP_DIR && npx prisma migrate deploy"
+            # One-time population of the canonical TourPlace relation after the
+            # migration; skips itself once the table has rows.
+            su - deploy -c "cd $APP_DIR && node scripts/backfill-tour-places.js --if-empty"
 
             echo "=== Reloading API (graceful cluster reload, zero-downtime) ==="
             # Restart (not delete+start) when the app is not yet in cluster mode:

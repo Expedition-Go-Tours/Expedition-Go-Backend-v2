@@ -12,6 +12,16 @@ const { syncAllTourPlaces } = require('../src/core/services/tourPlaces');
 
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
+  const ifEmpty = process.argv.includes('--if-empty');
+
+  if (ifEmpty && !dryRun) {
+    const existing = await prisma.tourPlace.count().catch(() => 0);
+    if (existing > 0) {
+      console.log(JSON.stringify({ skipped: true, reason: 'TourPlace already populated', rows: existing }));
+      return;
+    }
+  }
+
   const stats = await syncAllTourPlaces(prisma, { dryRun });
 
   const unresolvedTours = stats.unresolved.length;
