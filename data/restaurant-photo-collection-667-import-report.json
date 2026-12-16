@@ -1,0 +1,27 @@
+{
+  "mode": "apply",
+  "manifest": "/Users/expediton-gotours/Documents/Default Project/Expedition-Go-Backend-v2/data/restaurant-photo-collection-667-2026-12-16.csv",
+  "uploads": "/Users/expediton-gotours/Documents/Default Project/Expedition-Go-Backend-v2/data/restaurant-photo-collection-667-uploads.jsonl",
+  "ranks": "/Users/expediton-gotours/Documents/Default Project/Expedition-Go-Backend-v2/data/restaurant-photo-collection-667-ranks.json",
+  "collection": "667",
+  "brand": "ghana",
+  "venues": 56,
+  "photosInManifest": 667,
+  "photosAdded": 667,
+  "venuesWithZeroBefore": 44,
+  "venuesWithOneBefore": 12,
+  "coversSet": 44,
+  "coversKept": 12,
+  "venuesChanged": 56,
+  "updated": 56,
+  "skipped": 0,
+  "backupFile": "/Users/expediton-gotours/Documents/Default Project/Expedition-Go-Backend-v2/data/backups/restaurant-photo-collection-667-2026-12-16T17-33-52-202Z.json",
+  "verification": {
+    "venues": 56,
+    "totalPhotos": 679,
+    "minPhotos": 1,
+    "maxPhotos": 29,
+    "venuesWithCover": 56,
+    "venuesWithSixPlus": 54
+  }
+}

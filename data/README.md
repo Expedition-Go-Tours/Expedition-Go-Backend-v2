@@ -197,3 +197,38 @@ node --env-file=.env scripts/import-place-photo-collection.js \
   --uploads=data/place-photo-collection-118-uploads.jsonl \
   --collection=118 --apply
 ```
+
+# Restaurant photo-gap collection — 16 December 2026
+
+`restaurant-photo-collection-667-2026-12-16.csv` is the deduplicated merge of
+`TravioGhana-Six-Plus.zip` and `TravioGhana-Additional-Photos.zip`: **667 unique
+JPEGs across 56 restaurants** from the 280-listing photo-gaps report. The ZIPs
+overlap heavily (86 byte-identical duplicate paths); Additional contributes
+only four unique files for Monte Karlo (3) and Ola's Pizza & Shawarma (1).
+All 56 restaurants had 0 live photos (44) or 1 live photo (12).
+
+Photos upload to Cloudinary under `restaurants/ghana/{slug}-{number}.jpg`
+with versionless URLs. Source page, source image URL, dimensions and review
+notes are preserved per file in the manifest.
+
+`utils/rank_restaurant_photos.py` scores the collection with Pillow
+(sharpness, exposure, contrast, saturation, landscape aspect and textiness);
+new photos are appended best-first. Existing live photos stay first and their
+cover is preserved. Restaurants with no existing cover get the top-ranked
+photo as `coverPhoto`.
+
+```bash
+node --env-file=.env scripts/upload-restaurant-photos.js \
+  --photos-dir /path/to/extracted/TravioGhana-photo-gap-collection \
+  --index data/restaurant-photo-collection-667-2026-12-16.csv \
+  --manifest data/restaurant-photo-collection-667-uploads.jsonl \
+  --concurrency 8
+node scripts/import-restaurant-photo-collection.js
+node --env-file=.env scripts/import-restaurant-photo-collection.js --apply
+```
+
+Applied result: 667 photos added across 56 venues (679 total including the 12
+preserved existing photos), 44 covers set and 12 covers kept; view-all
+storefront coverages changed from 280 restaurants with 0–1 photos to 225
+(181 with none, 44 with one). Upload/apply are idempotent; the apply step
+writes a backup under `data/backups/` and clears `rv:*` caches.
