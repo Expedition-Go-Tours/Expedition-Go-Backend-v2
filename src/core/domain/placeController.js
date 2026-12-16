@@ -115,6 +115,32 @@ exports.sitemap = catchAsync(async (req, res) => {
 });
 
 /**
+ * GET /api/places/:slug/tours
+ * Tours canonically linked to this place (TourPlace relation).
+ */
+exports.tours = catchAsync(async (req, res) => {
+  const slug = String(req.params.slug || '').trim();
+  if (!slug) return res.status(400).json({ status: 'error', message: 'slug is required' });
+
+  const place = await prisma.attraction.findFirst({
+    where: {
+      status: 'ACTIVE',
+      OR: [
+        { slug },
+        { slug: { equals: slug, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true, name: true, slug: true },
+  });
+  if (!place) return res.status(404).json({ status: 'error', message: 'Place not found' });
+
+  const limit = Math.min(Math.max(parseInt(req.query.limit) || 12, 1), 20);
+  const ranking = require('../services/homepageRanking');
+  const tours = await ranking.getToursForAttractionId(place.id, limit, true, false);
+  res.json({ status: 'success', data: { place, tours } });
+});
+
+/**
  * GET /api/places/:slug
  *
  * One curated place (city, town or attraction) plus nearby places for the

@@ -1905,84 +1905,63 @@ async function getAttractionsLegacy(limit = DEFAULT_LIMIT, lat = null, lng = nul
  * @param {string} attractionName - The attraction name to filter by
  * @param {number} limit - Max results
  */
-async function getAttractionTours(attractionName, limit = DEFAULT_LIMIT, ghanaOnly = false, expeditionOnly = false) {
-  if (!attractionName) return [];
-
-  const cacheKey = `hp:attrTours:${attractionName}:${limit}${ghanaOnly ? ':ghana' : ''}${expeditionOnly ? ':exp' : ''}`;
+async function getToursForAttractionId(attractionId, limit = DEFAULT_LIMIT, ghanaOnly = false, expeditionOnly = false) {
+  if (!attractionId) return [];
+  const cacheKey = `hp:attrToursId:${attractionId}:${limit}${ghanaOnly ? ':ghana' : ''}${expeditionOnly ? ':exp' : ''}`;
   const ttl = 300;
 
   return cache.getOrSet(cacheKey, async () => {
-    // 1. Find the canonical attraction + its aliases.
-    const attraction = await prisma.attraction.findFirst({
+    const links = await prisma.tourPlace.findMany({
       where: {
-        OR: [
-          { name: { equals: attractionName, mode: 'insensitive' } },
-          { aliases: { contains: attractionName, mode: 'insensitive' } },
-        ],
+        attractionId,
+        role: { in: ['VISITED', 'ITINERARY'] },
+        tour: {
+          status: 'ACTIVE',
+          supplier: { supplierProfile: { status: 'ACTIVE' } },
+          ...ghanaScope(ghanaOnly),
+          ...expeditionScope(expeditionOnly),
+        },
       },
-      select: { name: true, aliases: true },
+      select: { tour: { select: TOUR_SELECT } },
     });
 
-    // 2. Find sibling attractions — duplicates under variant spellings
-    //    (e.g. "Komfo" vs "Okomfo").  Match by the longest non-trivial word
-    //    from the attraction name appearing in the slug.
-    const GENERIC_WORDS = new Set(['museum', 'center', 'centre', 'market', 'garden', 'gardens', 'park', 'village', 'castle', 'river', 'beach', 'island', 'hill', 'waterfall', 'shrine', 'palace', 'tower', 'bridge', 'square', 'monument', 'lighthouse']);
-    const nameTokens = attractionName
-      .toLowerCase().replace(/[^a-z0-9\s]/g, '').split(/\s+/)
-      .filter(t => t.length >= 5 && !GENERIC_WORDS.has(t))          // skip short words and generic nouns
-      .sort((a, b) => b.length - a.length); // longest first
-
-    // Only use the top 1-2 most specific tokens to avoid over-matching
-    const siblingTokens = nameTokens.slice(0, 2);
-    const siblings = siblingTokens.length > 0
-      ? await prisma.attraction.findMany({
-          where: {
-            OR: siblingTokens.map(t => ({ slug: { contains: t, mode: 'insensitive' } })),
-          },
-          select: { name: true, aliases: true },
-        })
-      : [];
-
-    // 3. Build the full variant set: canonical name + all alias tokens + all sibling names/aliases.
-    const addVariants = (set, att) => {
-      if (att.name) set.add(att.name);
-      if (att.aliases) {
-        for (const a of att.aliases.split(/[,;|]/)) {
-          const trimmed = a.trim();
-          if (trimmed) set.add(trimmed);
-        }
-      }
-    };
-
-    const variants = new Set([attractionName]);
-    if (attraction) addVariants(variants, attraction);
-    for (const sib of siblings) addVariants(variants, sib);
-
-    // Also add trimmed versions to handle trailing/leading spaces in tour attractions arrays
-    const trimmedVariants = new Set();
-    for (const v of variants) {
-      const trimmed = v.trim();
-      if (trimmed) trimmedVariants.add(trimmed);
+    const seen = new Set();
+    const tours = [];
+    for (const link of links) {
+      const tour = link && link.tour;
+      if (!tour || seen.has(tour.id)) continue;
+      seen.add(tour.id);
+      tours.push(tour);
     }
-
-    const tours = await prisma.tour.findMany({
-      where: {
-        status: 'ACTIVE',
-        attractions: { hasSome: [...trimmedVariants] },
-        supplier: { supplierProfile: { status: 'ACTIVE' } },
-        ...ghanaScope(ghanaOnly),
-        ...expeditionScope(expeditionOnly),
-      },
-      select: TOUR_SELECT,
-      orderBy: [
-        { totalBookings: 'desc' },
-        { averageRating: 'desc' },
-      ],
-      take: limit,
+    tours.sort((a, b) => {
+      if ((b.totalBookings || 0) !== (a.totalBookings || 0)) return (b.totalBookings || 0) - (a.totalBookings || 0);
+      if ((b.averageRating || 0) !== (a.averageRating || 0)) return (b.averageRating || 0) - (a.averageRating || 0);
+      return (b.reviewCount || 0) - (a.reviewCount || 0);
     });
-
-    return tours.map(mapTourCard);
+    return tours.slice(0, limit).map(mapTourCard);
   }, ttl);
+}
+
+/**
+ * Tours canonically linked to a place. Resolve the attraction by exact name or
+ * slug (never sibling-token expansion) and read the TourPlace relation.
+ */
+async function getAttractionTours(attractionName, limit = DEFAULT_LIMIT, ghanaOnly = false, expeditionOnly = false) {
+  const key = String(attractionName || '').trim();
+  if (!key) return [];
+  if (!prisma.attraction || typeof prisma.attraction.findFirst !== 'function') return [];
+  const attraction = await prisma.attraction.findFirst({
+    where: {
+      status: 'ACTIVE',
+      OR: [
+        { name: { equals: key, mode: 'insensitive' } },
+        { slug: { equals: key, mode: 'insensitive' } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (!attraction) return [];
+  return getToursForAttractionId(attraction.id, limit, ghanaOnly, expeditionOnly);
 }
 
 // ─── 7. MOOD KEYWORDS ────────────────────────────────────────────────
@@ -2676,6 +2655,7 @@ module.exports = {
   getNewExperiences,
   getAttractions,
   getAttractionTours,
+  getToursForAttractionId,
   getMoodKeywords,
   getPopularDestinations,
   getLocationTourIds,

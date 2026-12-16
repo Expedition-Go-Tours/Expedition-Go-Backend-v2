@@ -22,6 +22,7 @@ const cache = require('../services/cacheHelper');
 const { logActivity } = require('../services/auditLogger');
 const { enqueueNotification } = require('../services/queue');
 const { buildTourDiff, computeChangesSummary, mergeDraftContent, buildLiveUpdateData } = require('../services/tourDraft');
+const { syncTourPlaces } = require('../services/tourPlaces');
 const { deleteCloudinaryImage } = require('../services/cloudinaryHelper');
 const { getBrand } = require('../../../config/brands');
 const { computeFunnel } = require('../services/funnelEngine');
@@ -2833,6 +2834,15 @@ exports.reviewTour = catchAsync(async (req, res, next) => {
     },
   });
 
+  if (isApprove) {
+    await syncTourPlaces(
+      updated.id,
+      { productContent: updated.productContent, attractions: updated.attractions },
+      prisma,
+      { source: 'SUPPLIER' },
+    );
+  }
+
   // Invalidate with the slug so the expedition detail key (expedition:detail:${slug})
   // and the curated expedition list caches are cleared — the approval is only
   // visible once every cache layer reflects the new state.
@@ -2949,6 +2959,13 @@ exports.reviewTourDraft = catchAsync(async (req, res, next) => {
         },
         include: { supplier: { select: { id: true, name: true, photoURL: true } } },
       });
+
+      await syncTourPlaces(
+        updated.id,
+        { productContent: updateData.productContent, attractions: updateData.attractions },
+        tx,
+        { source: 'SUPPLIER' },
+      );
 
       return { alreadyProcessed: false, updated, oldSlug: liveRow.slug, newSlug: updated.slug };
     });

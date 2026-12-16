@@ -1431,7 +1431,7 @@ async function handlePlacePage(site, slug) {
   try {
     const endpoint = place.placeType === 'Major City' || place.category === 'City / Town'
       ? `${apiBase()}/api/${site.apiBrand}/tours?place=${encodeURIComponent(place.name)}&limit=6`
-      : `${apiBase()}/api/${site.apiBrand}/homepage/attractions/tours?name=${encodeURIComponent(place.name)}&limit=6`;
+      : `${apiBase()}/api/${site.apiBrand}/places/${encodeURIComponent(place.slug || slug)}/tours?limit=6`;
     const toursBody = await fetchJson(endpoint);
     tours = (toursBody && toursBody.data && toursBody.data.tours) || [];
   } catch {

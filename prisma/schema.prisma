@@ -1020,6 +1020,7 @@ model Tour {
   dailyStats          DailyTourStats[]
   imageAnalyses       TourImageAnalysis[]
   externalReviewStats TourExternalReviewStat[]
+  places              TourPlace[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -3436,6 +3437,29 @@ model Attraction {
   media              PlaceMedia[]
   visitInfo          AttractionVisitInfo?
   reviews            PlaceReview[]
+  tourPlaces         TourPlace[]
+}
+
+/// Canonical tour ↔ place relationship. Written from the supplier's structured
+/// itinerary locations (resolved to an exact Attraction), never inferred from
+/// free-text matching on read. Drives "Tours that include {place}".
+model TourPlace {
+  id           String     @id @default(cuid())
+  tourId       String
+  tour         Tour       @relation(fields: [tourId], references: [id], onDelete: Cascade)
+  attractionId String
+  attraction   Attraction @relation(fields: [attractionId], references: [id], onDelete: Cascade)
+  /// VISITED | ITINERARY (meeting/pickup links are stored separately and do not
+  /// count as inclusion)
+  role         String     @default("VISITED")
+  /// SUPPLIER | BACKFILL | ADMIN_LINK
+  source       String     @default("BACKFILL")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([tourId, attractionId, role])
+  @@index([attractionId, role])
+  @@index([tourId])
 }
 
 // Visit information merged from the Ghana Places Directory: contact details,

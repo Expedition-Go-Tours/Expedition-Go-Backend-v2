@@ -39,6 +39,7 @@ const { rankByPlace, resolvePlace } = require('../services/placeResolver');
 const { placeTourIds } = require('../services/placeListing');
 const { variantsFor } = require('../services/attractionMatch');
 const { destinationCityFromPatch } = require('../services/destinationCities');
+const { syncTourPlaces } = require('../services/tourPlaces');
 const eventEmitter = require('../services/eventEmitter');
 
 const { rankTourIdsBySearch } = require('../services/fullTextSearch');
@@ -1412,6 +1413,13 @@ exports.createTour = catchAsync(async (req, res, next) => {
   });
 
   // â”€â”€â”€ RESPONSE PHASE: Return immediately â”€â”€â”€
+  await syncTourPlaces(
+    tour.id,
+    { productContent: tour.productContent ?? req.body.productContent, attractions: tour.attractions ?? req.body.attractions },
+    prisma,
+    { source: 'SUPPLIER' },
+  );
+
   res.status(201).json({
     status: 'success',
     data: { tour }
@@ -1832,6 +1840,16 @@ exports.updateTour = catchAsync(async (req, res, next) => {
         }
       }
     });
+
+    await syncTourPlaces(
+      tour.id,
+      {
+        productContent: updateData.productContent ?? existingTour.productContent,
+        attractions: updateData.attractions ?? existingTour.attractions,
+      },
+      tx,
+      { source: 'SUPPLIER' },
+    );
 
     // Handle special offers if provided â€” upsert by promoCode, remove stale offers
     const parsedSpecialOffers = typeof specialOffers === 'string' ? JSON.parse(specialOffers) : specialOffers;

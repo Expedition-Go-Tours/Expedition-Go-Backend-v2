@@ -135,6 +135,7 @@ router.patch('/:slug/reviews/:reviewId', protect, reviewWriteLimiter, placeRevie
 router.delete('/:slug/reviews/:reviewId', protect, reviewWriteLimiter, placeReviewController.remove);
 router.post('/:slug/reviews/:reviewId/report', protect, reviewWriteLimiter, placeReviewController.report);
 
+router.get('/:slug/tours', placeController.tours);
 router.get('/:slug', placeController.detail);
 
 module.exports = router;

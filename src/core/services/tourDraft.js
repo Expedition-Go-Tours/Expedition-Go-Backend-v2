@@ -654,6 +654,16 @@ async function buildLiveUpdateData(tx, liveRow, draftContent) {
   const { destinationCityFromPatch } = require('./destinationCities');
   updateData.destinationCity = await destinationCityFromPatch(updateData, liveRow, null, tx);
 
+  // Keep canonical TourPlace links in step with the live itinerary whenever a
+  // new tour is submitted or an approved draft is applied.
+  const { syncTourPlaces } = require('./tourPlaces');
+  await syncTourPlaces(
+    liveRow.id,
+    { productContent: updateData.productContent, attractions: updateData.attractions },
+    tx,
+    { source: 'SUPPLIER' },
+  );
+
   return updateData;
 }
 
