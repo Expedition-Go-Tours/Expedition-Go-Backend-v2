@@ -72,6 +72,6 @@ run_prisma prisma migrate deploy
 # One-time canonical TourPlace backfill after the migration; the script skips
 # itself once rows exist, so this is safe on every deploy.
 log "Backfilling canonical tour places"
-run_node scripts/backfill-tour-places.js --if-empty
+run_node src/core/services/tourPlacesBackfill.js --if-empty
 
 log "Migration run completed"
