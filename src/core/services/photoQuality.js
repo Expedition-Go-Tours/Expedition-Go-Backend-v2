@@ -13,7 +13,7 @@
  */
 
 const { cloudinary, isConfigured } = require('../../../config/cloudinary');
-const { extractPublicIdFromUrl, deleteCloudinaryImage } = require('./cloudinaryHelper');
+const { extractPublicIdFromUrl } = require('./cloudinaryHelper');
 
 const MIN_PHOTO_WIDTH = 1280;
 const IDEAL_PHOTO_WIDTH = 2048;
@@ -28,12 +28,13 @@ function assessDimensions(input) {
   const h = Number(height) || 0;
 
   if (!w || !h) {
-    return { ok: false, width: w, height: h, reason: 'The image size could not be read.' };
+    return { ok: false, problem: 'unreadable', width: w, height: h, reason: 'The image size could not be read.' };
   }
 
   if (h > w) {
     return {
       ok: false,
+      problem: 'portrait',
       width: w,
       height: h,
       reason: `Portrait isn't supported (${w}\u00d7${h}). Use a landscape photo.`,
@@ -43,13 +44,20 @@ function assessDimensions(input) {
   if (w < MIN_PHOTO_WIDTH) {
     return {
       ok: false,
+      problem: 'too-small',
       width: w,
       height: h,
       reason: `Too small (${w}\u00d7${h}). Use a photo at least ${MIN_PHOTO_WIDTH}px wide.`,
     };
   }
 
-  return { ok: true, width: w, height: h, lowRes: w < IDEAL_PHOTO_WIDTH };
+  return {
+    ok: true,
+    problem: w < IDEAL_PHOTO_WIDTH ? 'soft-on-desktop' : null,
+    width: w,
+    height: h,
+    lowRes: w < IDEAL_PHOTO_WIDTH,
+  };
 }
 
 /**
@@ -62,20 +70,18 @@ async function assessUploadedPhoto(url) {
   if (!isConfigured) return { ok: true, width: 0, height: 0, skipped: true };
 
   const publicId = extractPublicIdFromUrl(url);
-  if (!publicId) return { ok: false, width: 0, height: 0, reason: 'Unrecognised image URL.' };
+  if (!publicId) return { ok: false, problem: 'unverified', width: 0, height: 0, reason: 'Unrecognised image URL.' };
 
   let resource;
   try {
     resource = await cloudinary.api.resource(publicId, { resource_type: 'image' });
   } catch {
-    return { ok: false, width: 0, height: 0, reason: 'The uploaded image could not be verified. Please try again.' };
+    return { ok: false, problem: 'unverified', width: 0, height: 0, reason: 'The uploaded image could not be verified.' };
   }
 
-  const verdict = assessDimensions(resource);
-  if (!verdict.ok) {
-    await deleteCloudinaryImage(url).catch(() => {});
-  }
-  return verdict;
+  // Quality checks are advisory: never delete a successful upload because it
+  // is portrait or below the recommended width — the builder badges it instead.
+  return assessDimensions(resource);
 }
 
 module.exports = { assessDimensions, assessUploadedPhoto, MIN_PHOTO_WIDTH, IDEAL_PHOTO_WIDTH };

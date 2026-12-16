@@ -3220,25 +3220,19 @@ exports.uploadPhotos = catchAsync(async (req, res, next) => {
     return next(new AppError('No valid images were uploaded', 400));
   }
 
-  // Reject portrait and thumbnail-sized files before they can reach a tour.
-  // Anything refused is deleted from the media library so the supplier's
-  // account does not accumulate orphans.
+  // Quality rules are advisory: every uploaded image is accepted and flagged
+  // in photoMeta so the supplier builder can badge portrait/soft/small photos
+  // without blocking the upload.
   const accepted = [];
-  const rejected = [];
   for (const file of files) {
     const verdict = await assessUploadedPhoto(file.path);
-    if (verdict.ok) {
-      accepted.push({ url: file.path, width: verdict.width, height: verdict.height });
-    } else {
-      rejected.push({ url: file.path, reason: verdict.reason, width: verdict.width, height: verdict.height });
-    }
-  }
-
-  if (accepted.length === 0) {
-    return res.status(422).json({
-      status: 'fail',
-      message: rejected[0]?.reason || 'No valid images were uploaded',
-      data: { photos: [], rejected },
+    accepted.push({
+      url: file.path,
+      width: verdict.width || 0,
+      height: verdict.height || 0,
+      lowRes: !!verdict.lowRes,
+      problem: verdict.problem || null,
+      reason: verdict.ok ? null : (verdict.reason || null),
     });
   }
 
@@ -3246,10 +3240,10 @@ exports.uploadPhotos = catchAsync(async (req, res, next) => {
     status: 'success',
     data: {
       photos: accepted.map((photo) => photo.url),
-      // Dimensions let the builder label a 1280px photo as soft-on-desktop
-      // without re-reading the file.
+      // Dimensions + advisory flags let the builder badge photos that are
+      // portrait, below 1280px, or soft-on-desktop without re-reading files.
       photoMeta: accepted,
-      rejected,
+      rejected: [],
     },
   });
 });
