@@ -15,7 +15,7 @@ async function runBackfillCli(argv = process.argv.slice(2)) {
   if (ifEmpty && !dryRun) {
     let existing = 0;
     try {
-      existing = await prisma.tourPlace.count();
+      existing = await prisma.tourPlace.count({});
     } catch {
       existing = 0;
     }
