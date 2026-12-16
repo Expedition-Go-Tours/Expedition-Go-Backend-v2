@@ -285,6 +285,19 @@ jobs:
           fi
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Authenticate host to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The host's old read-only PAT expired after 30 days and releases
+          # started failing at migration pull with 403. Refresh its GHCR login
+          # with this run's short-lived token before any host pull.
+          printf '%s' "$GH_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            "root@${{ secrets.HETZNER_HOST }}" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+
       - name: Sync deployment checkout
         shell: bash
         run: |
@@ -379,6 +392,19 @@ jobs:
           fi
           chmod 600 ~/.ssh/known_hosts
 
+      - name: Authenticate host to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The host's old read-only PAT expired after 30 days and releases
+          # started failing at migration pull with 403. Refresh its GHCR login
+          # with this run's short-lived token before any host pull.
+          printf '%s' "$GH_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            "root@${{ secrets.HETZNER_HOST }}" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
+
       - name: Sync deployment checkout
         shell: bash
         run: |
@@ -470,6 +496,19 @@ jobs:
             [ -s ~/.ssh/known_hosts ] || { echo "::error::could not obtain the host key"; exit 1; }
           fi
           chmod 600 ~/.ssh/known_hosts
+
+      - name: Authenticate host to GHCR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The host's old read-only PAT expired after 30 days and releases
+          # started failing at migration pull with 403. Refresh its GHCR login
+          # with this run's short-lived token before any host pull.
+          printf '%s' "$GH_TOKEN" | ssh -i ~/.ssh/deploy_key \
+            "root@${{ secrets.HETZNER_HOST }}" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin >/dev/null"
 
       - name: Sync deployment checkout
         shell: bash
