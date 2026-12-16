@@ -52,6 +52,14 @@ run_prisma() {
   docker compose -f "$COMPOSE_FILE" run --rm -T --no-deps --entrypoint npx platform-api "$@"
 }
 
+run_node() {
+  PLATFORM_IMAGE="$IMAGE" \
+  STAYS_IMAGE="$STAYS_IMAGE" \
+  PLATFORM_ENV_FILE="$PLATFORM_ENV_FILE" \
+  STAYS_ENV_FILE="$STAYS_ENV_FILE" \
+  docker compose -f "$COMPOSE_FILE" run --rm -T --no-deps --entrypoint node platform-api "$@"
+}
+
 if [ "$MODE" = "status" ]; then
   log "Migration status using $IMAGE"
   run_prisma prisma migrate status
@@ -60,5 +68,10 @@ fi
 
 log "Applying migrations once, using $IMAGE"
 run_prisma prisma migrate deploy
+
+# One-time canonical TourPlace backfill after the migration; the script skips
+# itself once rows exist, so this is safe on every deploy.
+log "Backfilling canonical tour places"
+run_node scripts/backfill-tour-places.js --if-empty
 
 log "Migration run completed"
