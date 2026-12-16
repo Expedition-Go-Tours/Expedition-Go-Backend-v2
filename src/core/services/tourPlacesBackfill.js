@@ -13,7 +13,12 @@ async function runBackfillCli(argv = process.argv.slice(2)) {
   const ifEmpty = argv.includes('--if-empty');
 
   if (ifEmpty && !dryRun) {
-    const existing = await prisma.tourPlace.count().catch(() => 0);
+    let existing = 0;
+    try {
+      existing = await prisma.tourPlace.count();
+    } catch {
+      existing = 0;
+    }
     if (existing > 0) {
       const skipped = { skipped: true, reason: 'TourPlace already populated', rows: existing };
       console.log(JSON.stringify(skipped));
