@@ -646,6 +646,9 @@ function mapTourCard(t) {
     // storefront could not scope the homepage to a clicked tour's region the
     // way a search-suggestion click does. Kept nullable to match `city`.
     region: t.region ?? null,
+    // Coordinates feed the Place detail map pins for tours linked to a place.
+    latitude: t.latitude ?? null,
+    longitude: t.longitude ?? null,
     averageRating: t.averageRating ? parseFloat(t.averageRating) : null,
     reviewCount: t.reviewCount || 0,
     totalBookings: t.totalBookings || 0,
