@@ -45,6 +45,13 @@ const paymentLinkService = require('../../core/services/paymentLinkService');
 const { exchangeBookingAccessToken } = require('../../core/services/bookingAccess');
 const { hasTeamPermission, toRoleArray } = require('../../../config/teamPermissions');
 const { tourMatchWhere, isTourIdParam } = require('../../core/services/tourLookup');
+const {
+  findRedeemableSuperSaleReward,
+  applySuperSaleRewardToPricing,
+  claimSuperSaleRewardForBooking,
+  restoreSuperSaleRewardForBooking,
+  revokeSuperSaleRewardIfGroupCancelled,
+} = require('./superSaleReward');
 
 const { getBrand, eventNamespaceForSource } = require('../../../config/brands');
 const BRAND = getBrand('ghana');
@@ -808,12 +815,27 @@ const confirmBooking = catchAsync(async (req, res, next) => {
     return next(new AppError(mixResult.errors[0], 400));
   }
 
-  const pricing = await calculateTourPrice(tour, travelers, travelDate, selectedTime || null, null, customerId, req.body.promoCode || null)
+  let pricing = await calculateTourPrice(tour, travelers, travelDate, selectedTime || null, null, customerId, req.body.promoCode || null)
     .catch(() => ({ success: false, error: 'Unable to calculate pricing' }));
 
   if (!pricing.success) {
     return next(new AppError(pricing.error, 400));
   }
+
+  // Super Sale next-tour reward: only signed-in customers whose account email
+  // AND booking contact email match the email used for the paid Super Sale
+  // group, and only for non-hero tours. Applied on top of any existing offer.
+  if (!guestMode && req.user?.email) {
+    const superSaleReward = await findRedeemableSuperSaleReward({
+      accountEmail: req.user.email,
+      contactEmail: leadEmail,
+      tourId,
+    });
+    if (superSaleReward) {
+      pricing = applySuperSaleRewardToPricing(pricing, superSaleReward);
+    }
+  }
+
   if (!Number.isFinite(pricing.total) || pricing.total <= 0) {
     return next(new AppError('Booking total must be greater than 0', 400));
   }
@@ -1002,6 +1024,15 @@ const confirmBooking = catchAsync(async (req, res, next) => {
       throw new Error(evalResult.reason);
     }
 
+    // Claim the Super Sale reward once atomically for this pay-later booking;
+    // if another checkout already consumed it, refuse rather than discount twice.
+    if (pricing.superSaleRewardId) {
+      const claimed = await claimSuperSaleRewardForBooking(tx, pricing.superSaleRewardId);
+      if (!claimed) {
+        throw new AppError('This Super Sale reward has already been used. Please refresh and try again.', 409);
+      }
+    }
+
     const bookingNumber = await generateBookingNumber(BRAND.bookingPrefix);
     const commission = await calculateCommission(pricing.total);
 
@@ -1057,6 +1088,8 @@ const confirmBooking = catchAsync(async (req, res, next) => {
          offerDiscountType: appliedOffer?.discountType || null,
          offerDiscountPct: appliedOffer?.discountPercentage || null,
          offerDiscountFix: appliedOffer?.fixedDiscountValue || null,
+         superSaleRewardId: pricing.superSaleRewardId || null,
+         superSaleRewardDiscount: pricing.superSaleRewardDiscount || 0,
          paymentTiming,
          paymentStatus: 'PENDING',
          // Lead traveler (the person going on the trip), distinct from the
@@ -1207,6 +1240,9 @@ const confirmBooking = catchAsync(async (req, res, next) => {
         total: pricing.total,
         discount: pricing.discount || 0,
         currency: pricing.currency,
+        superSaleRewardId: pricing.superSaleRewardId || null,
+        superSaleRewardDiscount: pricing.superSaleRewardDiscount || 0,
+        superSaleReward: pricing.superSaleReward || null,
       },
       commission,
       source: 'GHANA',
@@ -1502,6 +1538,12 @@ const getCheckoutDraft = catchAsync(async (req, res, next) => {
           fees: draft.pricing?.fees || 0,
           taxes: draft.pricing?.taxes || 0,
         },
+        superSaleReward: draft.pricing?.superSaleRewardId
+          ? {
+              discountPercent: draft.pricing?.superSaleReward?.discountPercent || 3,
+              discount: Number(draft.pricing?.superSaleRewardDiscount || 0),
+            }
+          : null,
         paymentIntentId,
         clientSecret,
         customerSessionClientSecret,
@@ -2005,6 +2047,12 @@ const cancelBooking = catchAsync(async (req, res, next) => {
     // Finance v3: detach from any unpaid invoice and rebalance it — a
     // cancelled booking must never be paid out through an invoice.
     await detachBookingFromInvoices(tx, id);
+
+    // Super Sale reward accounting: if this booking used the next-tour reward,
+    // return it while still in date; if this booking was part of the Super Sale
+    // group whose bookings are now all cancelled, revoke an unused reward.
+    await restoreSuperSaleRewardForBooking(tx, id);
+    await revokeSuperSaleRewardIfGroupCancelled(tx, booking);
 
     // Recompute the offer's sold seats now this booking is cancelled — see
     // offerSeats.js. Delta arithmetic here released seats for bookings that

@@ -60,6 +60,15 @@ async function expireBooking(booking, reason) {
 
   if (updated.count === 0) return 0;
 
+  // If this unpaid booking had claimed the Super Sale next-tour reward,
+  // release it back to the customer (while still in date).
+  try {
+    const { restoreSuperSaleRewardForBooking } = require('../../brands/ghana/superSaleReward');
+    await restoreSuperSaleRewardForBooking(prisma, booking.id);
+  } catch (err) {
+    console.error('[BookingCleanup] reward restore failed for', booking.id, err?.message);
+  }
+
   // A pending supplier cancellation request dies with the payment window.
   const { supersedePendingRequests } = require('./cancellationRequestService');
   await supersedePendingRequests(booking.id, 'Payment expired (system cancel)');
@@ -390,6 +399,15 @@ async function cancelStalePendingAfterTravelDate() {
           where: { id: booking.id },
           data: updateData,
         });
+
+        // Stale/unpaid booking cancelled: return any Super Sale next-tour
+        // reward it had claimed so the customer can still use it in date.
+        try {
+          const { restoreSuperSaleRewardForBooking } = require('../../brands/ghana/superSaleReward');
+          await restoreSuperSaleRewardForBooking(tx, booking.id);
+        } catch (err) {
+          console.error('[BookingCleanup] reward restore failed for', booking.id, err?.message);
+        }
 
         // Release capacity
         try {

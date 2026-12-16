@@ -19,6 +19,7 @@ const catchAsync = require('../../core/services/catchAsync');
 const { cloudinary, isConfigured: cloudinaryConfigured } = require('../../../config/cloudinary');
 const { serializeStayBooking, stayBookingInclude, withLockedProperty } = require('./staysShared');
 const dashboard = require('./staysDashboard');
+const { normalizePricingData, validatePricingData } = require('./staysPricing');
 
 const STATUS_TO_UI = {
   DRAFT: 'Draft',
@@ -199,7 +200,7 @@ function enumStatus(value) {
 }
 
 function serializeProperty(row) {
-  const data = objectOrEmpty(row.data);
+  const data = normalizePricingData(objectOrEmpty(row.data));
   return {
     ...data,
     id: row.id,
@@ -532,7 +533,7 @@ exports.listProperties = catchAsync(async (req, res) => {
 exports.createProperty = catchAsync(async (req, res) => {
   const supplierId = supplierIdFor(req);
   const payload = sanitizePropertyPayload(req.body);
-  const data = { ...defaultPropertyData(), ...payload };
+  const data = normalizePricingData({ ...defaultPropertyData(), ...payload });
 
   const name = typeof payload.name === 'string' && payload.name.trim()
     ? payload.name.trim()
@@ -584,7 +585,12 @@ exports.updateProperty = catchAsync(async (req, res) => {
 
   const row = await withLockedProperty(req.params.id, supplierId, async (tx, existing) => {
     const currentData = objectOrEmpty(existing.data);
-    const nextData = { ...currentData, ...payload };
+    const mergedData = { ...currentData, ...payload };
+    if (payload.rooms !== undefined || payload.ratePlans !== undefined) {
+      const pricingError = validatePricingData(mergedData);
+      if (pricingError) throw new AppError(pricingError, 400);
+    }
+    const nextData = normalizePricingData(mergedData);
 
     const name = Object.prototype.hasOwnProperty.call(payload, 'name')
       ? (typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : 'Untitled property')
@@ -768,13 +774,51 @@ exports.saveRatePlan = catchAsync(async (req, res) => {
       throw new AppError('Rate plan not found', 404);
     }
 
-    const saved = { ...plan, id: planId, roomId: plan.roomId };
-    if (index >= 0) plans[index] = { ...plans[index], ...saved };
-    else plans.push(saved);
+    if (plan.isBase === true && plans.some((row) => row.id !== planId && row.isBase === true && row.roomId === plan.roomId)) {
+      throw new AppError('A room can only have one base rate plan', 400);
+    }
+    const existingPlan = index >= 0 ? plans[index] : null;
+    let incoming = { ...plan, id: planId, roomId: plan.roomId };
+    if (incoming.isBase === true) {
+      incoming = {
+        ...incoming,
+        pricingModel: 'Derived from room base rate',
+        basePlanId: null,
+        adjustmentPct: 0,
+      };
+    }
+    if (incoming.isBase === false && existingPlan?.isBase === true) {
+      if (!incoming.basePlanId || incoming.basePlanId === planId) {
+        throw new AppError('Choose a base rate plan for this derived plan', 400);
+      }
+    }
+    if (incoming.pricingModel === 'Derived from room base rate' && !incoming.isBase && incoming.basePlanId) {
+      if (incoming.basePlanId === planId) {
+        throw new AppError('A rate plan cannot follow itself', 400);
+      }
+      const parent = plans.find((row) => row.id === incoming.basePlanId && row.id !== planId);
+      if (!parent || parent.roomId !== plan.roomId) {
+        throw new AppError('Base rate plan must belong to the same room', 400);
+      }
+      let cursor = parent;
+      const visited = new Set([planId]);
+      while (cursor && cursor.basePlanId) {
+        if (visited.has(cursor.id)) throw new AppError('Rate plan inheritance cannot form a cycle', 400);
+        visited.add(cursor.id);
+        if (cursor.basePlanId === planId) {
+          throw new AppError('Rate plan inheritance cannot form a cycle', 400);
+        }
+        cursor = plans.find((row) => row.id === cursor.basePlanId && row.id !== planId);
+      }
+    }
+
+    if (index >= 0) plans[index] = { ...plans[index], ...incoming };
+    else plans.push(incoming);
+    const normalized = normalizePricingData({ ...data, ratePlans: plans });
 
     return tx.stayProperty.update({
       where: { id: existing.id },
-      data: { data: { ...data, ratePlans: plans } },
+      data: { data: normalized },
     });
   });
 
@@ -799,10 +843,17 @@ exports.deleteRatePlan = catchAsync(async (req, res) => {
       throw new AppError('Keep at least one rate plan for this room', 400);
     }
 
+    if (plans.some((row) => row.basePlanId === req.params.planId)) {
+      throw new AppError('Reassign rate plans that follow this plan before deleting it', 400);
+    }
+    if (plan.isBase && siblings.length > 1) {
+      throw new AppError('A base rate plan cannot be deleted while other rate plans exist', 400);
+    }
     const nextPlans = plans.filter((row) => row.id !== req.params.planId);
+    const normalized = normalizePricingData({ ...data, ratePlans: nextPlans });
     return tx.stayProperty.update({
       where: { id: existing.id },
-      data: { data: { ...data, ratePlans: nextPlans } },
+      data: { data: normalized },
     });
   });
 

@@ -1356,6 +1356,19 @@ async function refundPaypalBookingSources(booking, refundCents) {
 }
 
 async function refundCancelledBooking(booking, refundCents) {
+  // Super Sale reward accounting (idempotent): returning a redeemed reward on
+  // cancellation / revoking an unused reward if the source group is cancelled.
+  try {
+    const {
+      restoreSuperSaleRewardForBooking,
+      revokeSuperSaleRewardIfGroupCancelled,
+    } = require('../../brands/ghana/superSaleReward');
+    await restoreSuperSaleRewardForBooking(prisma, booking.id);
+    await revokeSuperSaleRewardIfGroupCancelled(prisma, booking);
+  } catch (err) {
+    console.error('[BookingModify] Super Sale reward accounting failed:', err.message);
+  }
+
   if (String(booking?.paymentProvider || 'STRIPE').toUpperCase() === 'PAYPAL') {
     return refundPaypalBookingSources(booking, refundCents);
   }

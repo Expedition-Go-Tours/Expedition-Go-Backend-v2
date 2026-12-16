@@ -302,6 +302,16 @@ async function cancelBySupplier({ booking, payload, supplierId, req, skipValidat
     // traveller keys released a seat that was never taken.
     await syncOfferSeats(booking.appliedOfferId, tx);
 
+    // Super Sale reward accounting (restore a redeemed reward / revoke an
+    // unused reward if the whole Super Sale group is now cancelled).
+    try {
+      const { restoreSuperSaleRewardForBooking, revokeSuperSaleRewardIfGroupCancelled } = require('../../brands/ghana/superSaleReward');
+      await restoreSuperSaleRewardForBooking(tx, booking.id);
+      await revokeSuperSaleRewardIfGroupCancelled(tx, booking);
+    } catch (err) {
+      console.error('[SupplierCancellation] reward accounting failed:', err.message);
+    }
+
     return { updatedBooking };
   });
 

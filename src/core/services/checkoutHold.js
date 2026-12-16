@@ -3,6 +3,11 @@ const { evaluateBookingAvailability, travelerCount, parseBlob } = require('./ava
 const { generateBookingNumber } = require('./bookingHelpers');
 const { resolvePickupSelection, normalizePickupSnapshot } = require('./geoUtils');
 const { canonicalEmail } = require('./bookingEmail');
+const {
+  reserveSuperSaleRewardForDraft,
+  releaseSuperSaleRewardForDraft,
+  finalizeSuperSaleRewardForDraft,
+} = require('../../brands/ghana/superSaleReward');
 
 const HOLD_MINUTES = parseInt(process.env.CHECKOUT_HOLD_MINUTES, 10) || 30;
 
@@ -43,6 +48,8 @@ async function acquireHold({
   clientOrigin,
   optionId,
   optionScope,
+  // Multi-tour combo checkout: the CheckoutGroup this hold belongs to.
+  groupId = null,
 }) {
   const seats = travelerCount(travelers);
   const normalizedContact = canonicalEmail(contactEmail || guest?.email || '');
@@ -165,13 +172,16 @@ async function acquireHold({
         where: { id: existingHold.id },
         data: { status: 'EXPIRED' },
       });
+      // If that superseded hold was using a Super Sale reward, return it to
+      // ACTIVE so this retry can use it again.
+      await releaseSuperSaleRewardForDraft(tx, existingHold.id);
     }
 
     const commissionRate = commission.rate;
     const platformCommission = commission.amount;
     const supplierPayout = commission.supplierPayout;
 
-    return tx.checkoutDraft.create({
+    const draft = await tx.checkoutDraft.create({
       data: {
         customerId,
         // Guest identity: kept on the draft so the recovery sweep and the
@@ -188,6 +198,7 @@ async function acquireHold({
         selectedTime: selectedTime || null,
         seats,
         optionId: optId,
+        ...(groupId ? { groupId } : {}),
         payload: {
           ...(payload ?? {}),
           _source: source || 'EXPEDITION',
@@ -204,6 +215,17 @@ async function acquireHold({
         status: 'HOLDING',
       },
     });
+
+    // Super Sale reward: atomically reserve it for this draft. If another
+    // checkout already claimed it, roll back the draft (and everything above).
+    if (pricing?.superSaleRewardId) {
+      const reserved = await reserveSuperSaleRewardForDraft(tx, pricing.superSaleRewardId, draft.id);
+      if (!reserved) {
+        throw new Error('This Super Sale reward is no longer available. Please refresh and try again.');
+      }
+    }
+
+    return draft;
   });
 
   // ── Analytics: the customer started checkout ──────────────────────────
@@ -237,6 +259,11 @@ async function releaseHold(draftId, reason = 'expired') {
     where: { id: draftId, status: 'HOLDING' },
     data: { status: reason === 'refunded' ? 'REFUNDED' : 'EXPIRED' },
   });
+  if (updated.count > 0) {
+    // Return any Super Sale reward this hold was reserving to ACTIVE (or
+    // EXPIRED if its own validity window has passed).
+    await releaseSuperSaleRewardForDraft(prisma, draftId);
+  }
   return updated.count > 0;
 }
 
@@ -419,6 +446,8 @@ async function materializeHold(draftId, session, paymentIntentId, opts = {}) {
         offerDiscountType: draftRecord.pricing?.appliedOffer?.discountType || null,
         offerDiscountPct: draftRecord.pricing?.appliedOffer?.discountPercentage || null,
         offerDiscountFix: draftRecord.pricing?.appliedOffer?.fixedDiscountValue || null,
+        superSaleRewardId: draftRecord.pricing?.superSaleRewardId || null,
+        superSaleRewardDiscount: draftRecord.pricing?.superSaleRewardDiscount || 0,
       },
       include: {
         tour: { select: { id: true, title: true, slug: true, coverPhoto: true, supplierId: true } },
@@ -431,6 +460,9 @@ async function materializeHold(draftId, session, paymentIntentId, opts = {}) {
       where: { id: draftId },
       data: { status: 'PAID', bookingId: booking.id },
     });
+
+    // Super Sale reward: consume the reservation that this draft held.
+    await finalizeSuperSaleRewardForDraft(tx, draftRecord.pricing?.superSaleRewardId, draftId);
 
     // ── Clean up any cart items ─────────────────────────────────
     if (draftRecord.customerId) {

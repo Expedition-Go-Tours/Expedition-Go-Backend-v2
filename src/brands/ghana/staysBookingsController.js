@@ -18,6 +18,13 @@ const { logActivity } = require('../../core/services/auditLogger');
 const chatService = require('../../core/services/chatService');
 const stayPayments = require('./staysPaymentService');
 const {
+  basePlanForRoom,
+  planPrice,
+  resolveNightlyForDate,
+  selectStayOffers,
+  applyOffersToRate,
+} = require('./staysPricing');
+const {
   BOOKING_TRANSITIONS,
   supplierIdFor,
   objectOrEmpty,
@@ -397,6 +404,113 @@ function booleanFlag(value) {
   return value === true || value === 1 || value === '1' || value === 'Yes' || value === 'true';
 }
 
+function promoCodeFromBody(body) {
+  return typeof body?.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+}
+
+function guestKeyFor({ customerId, guestEmail, guestPhone } = {}) {
+  if (customerId) return String(customerId);
+  const email = typeof guestEmail === 'string' ? guestEmail.trim().toLowerCase() : '';
+  if (email) return email;
+  const phone = typeof guestPhone === 'string' ? guestPhone.replace(/\D/g, '') : '';
+  return phone || null;
+}
+
+async function loadActiveOffers(tx, property) {
+  if (!property?.id || !tx?.stayOffer?.findMany) return [];
+  try {
+    const rows = await tx.stayOffer.findMany({
+      where: {
+        supplierId: property.supplierId,
+        isActive: true,
+        targets: { some: { propertyId: property.id } },
+      },
+      include: { targets: true },
+    });
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadCustomerUsage(tx, offers, guestKey) {
+  const usage = {};
+  if (!guestKey || !Array.isArray(offers) || !offers.length || !tx?.stayOfferRedemption?.groupBy) return usage;
+  try {
+    const rows = await tx.stayOfferRedemption.groupBy({
+      by: ['stayOfferId'],
+      where: { guestKey, active: true, stayOfferId: { in: offers.map((offer) => offer.id) } },
+      _count: { _all: true },
+    });
+    for (const row of rows || []) {
+      usage[row.stayOfferId] = Number(row._count?._all ?? row._count ?? 0) || 0;
+    }
+  } catch {
+    // Pricing still works if the redemption table is unavailable in a test mock.
+  }
+  return usage;
+}
+
+async function reserveAppliedOffers(tx, { appliedOffers = [], guestKey = null }) {
+  if (!appliedOffers.length || !tx?.stayOffer?.findFirst) return;
+  for (const applied of appliedOffers) {
+    const offer = await tx.stayOffer.findFirst({ where: { id: applied.offerId } });
+    if (!offer) throw new AppError('One of the applied offers is no longer available', 400);
+    const maxPerCustomer = Number(offer.maxRedemptionsPerCustomer) || 0;
+    if (maxPerCustomer > 0 && guestKey && tx?.stayOfferRedemption?.count) {
+      const used = await tx.stayOfferRedemption.count({
+        where: { stayOfferId: offer.id, guestKey, active: true },
+      });
+      if (used >= maxPerCustomer) {
+        throw new AppError('This offer has already been used the maximum number of times', 400);
+      }
+    }
+    if (String(offer.capacityType || 'UNLIMITED').toUpperCase() === 'CAPPED') {
+      const max = Number(offer.maxSpots) || 0;
+      if (max > 0) {
+        if (tx.stayOffer.updateMany) {
+          const updated = await tx.stayOffer.updateMany({
+            where: { id: offer.id, spotsSold: { lt: max } },
+            data: { spotsSold: { increment: 1 } },
+          });
+          if (!updated || Number(updated.count) === 0) {
+            throw new AppError('This offer is no longer available', 400);
+          }
+        } else if ((Number(offer.spotsSold) || 0) >= max) {
+          throw new AppError('This offer is no longer available', 400);
+        }
+      }
+    }
+  }
+}
+
+async function releaseOfferRedemptions(tx, bookingId) {
+  if (!tx?.stayOfferRedemption?.findMany) return;
+  try {
+    const redemptionRows = await tx.stayOfferRedemption.findMany({
+      where: { bookingId, active: true },
+    });
+    const redemptions = Array.isArray(redemptionRows) ? redemptionRows : [];
+    for (const redemption of redemptions) {
+      await tx.stayOfferRedemption.update({
+        where: { id: redemption.id },
+        data: { active: false, releasedAt: new Date() },
+      });
+      if (tx.stayOffer?.findFirst && tx.stayOffer?.updateMany) {
+        const offer = await tx.stayOffer.findFirst({ where: { id: redemption.stayOfferId } });
+        if (offer && String(offer.capacityType || '').toUpperCase() === 'CAPPED') {
+          await tx.stayOffer.updateMany({
+            where: { id: offer.id, spotsSold: { gt: 0 } },
+            data: { spotsSold: { decrement: 1 } },
+          });
+        }
+      }
+    }
+  } catch {
+    // Releasing capacity must never block a cancellation.
+  }
+}
+
 /**
  * Validate one reservation night by night against the room's base inventory,
  * its per-date overrides, the chosen rate plan's stay restrictions and any
@@ -423,10 +537,18 @@ async function priceStayNights({
   nights,
   travellers,
   valueAddIds,
+  promoCode = '',
+  guestKey = null,
+  audience = 'everyone',
+  now = new Date(),
 }) {
   const data = objectOrEmpty(property.data);
+  const plans = Array.isArray(data.ratePlans) ? data.ratePlans : [];
+  const resolvedPlan = plan || basePlanForRoom(room, plans) || null;
   const baseCapacity = Math.max(1, Number(room.count) || 1);
-  const baseNightly = Number(plan?.price ?? room.price) || 0;
+  const baseNightly = resolvedPlan
+    ? planPrice(resolvedPlan, room, plans)
+    : Number(room.price) || 0;
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
@@ -440,12 +562,12 @@ async function priceStayNights({
   const hasGap = Object.keys(gapRule).length > 0;
   const unsoldScope = hasUnsold
     && dynamicRuleActive(unsoldRule, today)
-    && dynamicScopeApplies(unsoldRule.scope, room.id, plan?.id);
+    && dynamicScopeApplies(unsoldRule.scope, room.id, resolvedPlan?.id);
   const gapScope = hasGap
     && dynamicRuleActive(gapRule, today)
-    && dynamicScopeApplies(gapRule.scope, room.id, plan?.id);
+    && dynamicScopeApplies(gapRule.scope, room.id, resolvedPlan?.id);
 
-  const [overrides, overlapping, ruleRows, neighbourBefore, neighbourAfter] = await Promise.all([
+  const [overrides, overlapping, ruleRows, neighbourBefore, neighbourAfter, offers] = await Promise.all([
     tx.stayAvailabilityOverride.findMany({
       where: {
         propertyId: property.id,
@@ -515,23 +637,25 @@ async function priceStayNights({
       orderBy: { checkIn: 'asc' },
       select: { checkIn: true },
     }),
+    loadActiveOffers(tx, property),
   ]);
 
+  const customerUsage = await loadCustomerUsage(tx, offers, guestKey);
   const roomOverrideByDate = new Map();
   const planOverrideByDate = new Map();
   for (const row of overrides) {
     if (!row.ratePlanId) roomOverrideByDate.set(dateKey(row.date), row);
-    else if (plan && row.ratePlanId === plan.id) planOverrideByDate.set(dateKey(row.date), row);
+    else if (resolvedPlan && row.ratePlanId === resolvedPlan.id) planOverrideByDate.set(dateKey(row.date), row);
   }
 
   const rules = ruleRows.filter((rule) => ruleAppliesToRoom(rule, room.id));
 
-  if (booleanFlag(plan?.closedArrival)
+  if (booleanFlag(resolvedPlan?.closedArrival)
     || roomOverrideByDate.get(checkInKey)?.closedArrival
     || planOverrideByDate.get(checkInKey)?.closedArrival) {
     throw new AppError(`Those dates are closed to arrival (${checkInKey})`, 400);
   }
-  if (booleanFlag(plan?.closedDeparture)
+  if (booleanFlag(resolvedPlan?.closedDeparture)
     || roomOverrideByDate.get(checkOutKey)?.closedDeparture
     || planOverrideByDate.get(checkOutKey)?.closedDeparture) {
     throw new AppError(`Those dates are closed to departure (${checkOutKey})`, 400);
@@ -544,17 +668,17 @@ async function priceStayNights({
     throw new AppError(`Those dates are closed to departure (${checkOutKey})`, 400);
   }
 
-  let requiredMin = positiveInt(plan?.minStay);
-  let requiredMax = positiveInt(plan?.maxStay);
+  let requiredMin = positiveInt(resolvedPlan?.minStay);
+  let requiredMax = positiveInt(resolvedPlan?.maxStay);
   let minStaySource = checkInKey;
   let maxStaySource = checkInKey;
 
   const occupied = occupiedNights(overlapping);
   const occupiedPlan = occupiedNights(
-    overlapping.filter((booking) => plan && booking.ratePlanId === plan.id),
+    overlapping.filter((booking) => resolvedPlan && booking.ratePlanId === resolvedPlan.id),
   );
 
-  const gapBaseMin = positiveInt(plan?.minStay) || 1;
+  const gapBaseMin = positiveInt(resolvedPlan?.minStay) || 1;
   let gapLength = 0;
   if (neighbourBefore || neighbourAfter) {
     const gapStart = neighbourBefore?.checkOut || checkIn;
@@ -570,15 +694,9 @@ async function priceStayNights({
     && gapDaysAhead >= 0
     && gapDaysAhead <= gapPeriod;
 
-  const childStay = childRateCharges(data, plan, travellers.childAges, baseNightly);
-  const adds = valueAddCharges(data, plan, valueAddIds, travellers.totalGuests);
-
-  let total = 0;
-  let baseSubtotal = 0;
-  let dynamicSubtotal = 0;
-  let occupancySubtotal = 0;
-  let childSubtotal = 0;
-  const nightly = [];
+  const childStay = childRateCharges(data, resolvedPlan, travellers.childAges, baseNightly);
+  const adds = valueAddCharges(data, resolvedPlan, valueAddIds, travellers.totalGuests);
+  const intermediate = [];
 
   for (let index = 0; index < nights; index += 1) {
     const night = addDays(checkIn, index);
@@ -635,19 +753,25 @@ async function priceStayNights({
     if (alreadyBooked + 1 > roomCapacity) {
       throw new AppError(`No rooms are available for ${key}`, 400);
     }
-    if (plan && (occupiedPlan.get(key) || 0) + 1 > planCapacity) {
-      throw new AppError(`No rooms are available on ${plan.name || 'this rate plan'} for ${key}`, 400);
+    if (resolvedPlan && (occupiedPlan.get(key) || 0) + 1 > planCapacity) {
+      throw new AppError(`No rooms are available on ${resolvedPlan.name || 'this rate plan'} for ${key}`, 400);
     }
 
-    const nightPrice = planOverride?.price != null
-      ? Number(planOverride.price)
+    const nightPrice = resolvedPlan
+      ? resolveNightlyForDate({
+          plan: resolvedPlan,
+          room,
+          plans,
+          dateKey: key,
+          roomOverride,
+          planOverride,
+        })
       : roomOverride?.price != null
         ? Number(roomOverride.price)
         : baseNightly;
     if (!Number.isFinite(nightPrice) || nightPrice < 0) {
       throw new AppError(`A valid nightly price is required before taking a booking (${key})`, 400);
     }
-    baseSubtotal += nightPrice;
 
     let unsoldApplies = false;
     if (unsoldScope && alreadyBooked < roomCapacity) {
@@ -672,31 +796,23 @@ async function priceStayNights({
     let priceAfterDynamic = nightPrice;
     if (unsoldApplies) priceAfterDynamic = applyPriceChange(priceAfterDynamic, unsoldRule.priceChange);
     if (gapApplies) priceAfterDynamic = applyPriceChange(priceAfterDynamic, gapRule.priceChange);
-    dynamicSubtotal += priceAfterDynamic - nightPrice;
 
     const occupancy = occupancyPricing({
       base: priceAfterDynamic,
-      plan,
+      plan: resolvedPlan,
       room,
       property,
       travellers,
       childGroups,
     });
-    occupancySubtotal += occupancy.adjustment;
-
-    const child = childRateCharges(data, plan, travellers.childAges, priceAfterDynamic);
-    childSubtotal += child.perNight;
-
-    const nightlyTotal = occupancy.price + child.perNight + adds.perNight;
-    total += nightlyTotal;
-    nightly.push({
-      date: key,
-      base: roundMoney(nightPrice),
-      dynamic: roundMoney(priceAfterDynamic - nightPrice),
-      occupancy: roundMoney(occupancy.adjustment),
-      children: roundMoney(child.perNight),
-      valueAdds: roundMoney(adds.perNight),
-      total: roundMoney(nightlyTotal),
+    const child = childRateCharges(data, resolvedPlan, travellers.childAges, priceAfterDynamic);
+    intermediate.push({
+      key,
+      nightPrice,
+      dynamicDelta: priceAfterDynamic - nightPrice,
+      occupancy,
+      accommodationRate: roundMoney(Math.max(0, occupancy.price)),
+      child,
     });
   }
 
@@ -713,20 +829,122 @@ async function priceStayNights({
     );
   }
 
+  const nightsKeys = intermediate.map((row) => row.key);
+  const ratesBeforeOffers = intermediate.map((row) => row.accommodationRate);
+  const { selected, nightEligibility } = selectStayOffers({
+    property,
+    room,
+    plan: resolvedPlan,
+    checkIn: checkInKey,
+    checkOut: checkOutKey,
+    nights: nightsKeys,
+    ratesBeforeOffers,
+    offers,
+    context: {
+      promoCode,
+      audience,
+      customerUsage,
+      now,
+    },
+  });
+
+  const appliedByOffer = {};
+  let total = 0;
+  let baseSubtotal = 0;
+  let dynamicSubtotal = 0;
+  let occupancySubtotal = 0;
+  let childSubtotal = 0;
+  let addPerNightSubtotal = 0;
+  const nightly = [];
+
+  intermediate.forEach((row, index) => {
+    const activeOffers = selected.filter((offer) => nightEligibility[String(offer.id)]?.[index]);
+    const accommodationRate = row.accommodationRate;
+    const afterOffers = activeOffers.length
+      ? applyOffersToRate(accommodationRate, activeOffers)
+      : accommodationRate;
+    const offerDiscount = roundMoney(Math.max(0, accommodationRate - afterOffers));
+    if (offerDiscount > 0) {
+      const weights = activeOffers.map((offer) => {
+        if (String(offer.discountType).toUpperCase() === 'FIXED_AMOUNT') {
+          return Math.max(0, Number(offer.fixedDiscountValue) || 0);
+        }
+        return accommodationRate * (Math.min(100, Number(offer.discountPercentage) || 0) / 100);
+      });
+      const weightTotal = weights.reduce((sum, value) => sum + value, 0);
+      let allocated = 0;
+      activeOffers.forEach((offer, offerIndex) => {
+        const isLast = offerIndex === activeOffers.length - 1;
+        const rawShare = weightTotal > 0 ? offerDiscount * (weights[offerIndex] / weightTotal) : 0;
+        const share = isLast ? roundMoney(offerDiscount - allocated) : roundMoney(rawShare);
+        allocated = roundMoney(allocated + share);
+        const entry = appliedByOffer[offer.id] || { discount: 0, nights: 0 };
+        entry.discount = roundMoney(entry.discount + share);
+        entry.nights += 1;
+        appliedByOffer[offer.id] = entry;
+      });
+    }
+
+    const nightlyTotal = roundMoney(afterOffers + row.child.perNight + adds.perNight);
+    total += nightlyTotal;
+    baseSubtotal += row.nightPrice;
+    dynamicSubtotal += row.dynamicDelta;
+    occupancySubtotal += row.occupancy.adjustment;
+    childSubtotal += row.child.perNight;
+    addPerNightSubtotal += adds.perNight;
+    nightly.push({
+      date: row.key,
+      base: roundMoney(row.nightPrice),
+      dynamic: roundMoney(row.dynamicDelta),
+      occupancy: roundMoney(row.occupancy.adjustment),
+      offerDiscount,
+      offers: activeOffers.map((offer) => String(offer.id)),
+      children: roundMoney(row.child.perNight),
+      valueAdds: roundMoney(adds.perNight),
+      total: nightlyTotal,
+    });
+  });
+
+  const appliedOffers = selected
+    .map((offer) => {
+      const usage = appliedByOffer[offer.id];
+      if (!usage || usage.nights === 0) return null;
+      return {
+        offerId: String(offer.id),
+        name: offer.name || 'Special offer',
+        promotionKind: offer.promotionKind || null,
+        discountType: String(offer.discountType).toUpperCase() === 'FIXED_AMOUNT' ? 'FIXED_AMOUNT' : 'PERCENTAGE',
+        discountPercentage: Number(offer.discountPercentage) || 0,
+        fixedDiscountValue: offer.fixedDiscountValue != null ? Number(offer.fixedDiscountValue) : null,
+        discount: roundMoney(usage.discount),
+        nights: usage.nights,
+        stackable: Boolean(offer.stackable),
+      };
+    })
+    .filter(Boolean);
+  const offerDiscountTotal = roundMoney(
+    nightly.reduce((sum, row) => sum + row.offerDiscount, 0),
+  );
+
   total += childStay.perStay + adds.once;
   childSubtotal += childStay.perStay;
-  const valueAddSubtotal = adds.perNight * nights + adds.once;
+  const valueAddSubtotal = roundMoney(addPerNightSubtotal + adds.once);
   const roundedTotal = roundMoney(total);
+  const originalTotal = roundMoney(roundedTotal + offerDiscountTotal);
 
   return {
     total: roundedTotal,
+    originalTotal,
+    offerDiscount: offerDiscountTotal,
+    appliedOffers,
     currency: typeof data.currency === 'string' && data.currency ? data.currency : 'GHS',
     breakdown: {
       base: roundMoney(baseSubtotal),
       dynamic: roundMoney(dynamicSubtotal),
       occupancy: roundMoney(occupancySubtotal),
+      offers: roundMoney(-offerDiscountTotal),
       children: roundMoney(childSubtotal),
-      valueAdds: roundMoney(valueAddSubtotal),
+      valueAdds: valueAddSubtotal,
       total: roundedTotal,
     },
     nightly,
@@ -764,7 +982,7 @@ exports.quoteBooking = catchAsync(async (req, res) => {
   const plans = Array.isArray(data.ratePlans) ? data.ratePlans : [];
   const plan = body.ratePlanId
     ? plans.find((row) => row.id === body.ratePlanId && row.roomId === room.id)
-    : plans.find((row) => row.roomId === room.id) || null;
+    : basePlanForRoom(room, plans);
   if (body.ratePlanId && !plan) throw new AppError('Rate plan not found for this room', 400);
 
   const travellers = parseTravellers(body);
@@ -779,6 +997,9 @@ exports.quoteBooking = catchAsync(async (req, res) => {
     nights,
     travellers,
     valueAddIds,
+    promoCode: promoCodeFromBody(body),
+    guestKey: guestKeyFor({ guestEmail: body.guestEmail, guestPhone: body.guestPhone }),
+    audience: req.user?.isMember ? 'members' : 'everyone',
   });
 
   res.status(200).json({
@@ -896,9 +1117,14 @@ exports.createBooking = catchAsync(async (req, res) => {
         const plans = Array.isArray(data.ratePlans) ? data.ratePlans : [];
         const plan = body.ratePlanId
           ? plans.find((row) => row.id === body.ratePlanId && row.roomId === room.id)
-          : plans.find((row) => row.roomId === room.id) || null;
+          : basePlanForRoom(room, plans);
         if (body.ratePlanId && !plan) throw new AppError('Rate plan not found for this room', 400);
 
+        const guestKey = guestKeyFor({
+          customerId: customer?.id,
+          guestEmail: body.guestEmail,
+          guestPhone: body.guestPhone,
+        });
         const pricing = await priceStayNights({
           tx,
           property,
@@ -909,12 +1135,17 @@ exports.createBooking = catchAsync(async (req, res) => {
           nights,
           travellers,
           valueAddIds,
+          promoCode: promoCodeFromBody(body),
+          guestKey,
+          audience: req.user?.isMember ? 'members' : 'everyone',
+        });
+        await reserveAppliedOffers(tx, {
+          appliedOffers: pricing.appliedOffers || [],
+          guestKey,
+          propertyId: property.id,
         });
 
-        const requestedAmount = Number(body.amount);
-        const amount = Number.isFinite(requestedAmount) && requestedAmount > 0
-          ? Math.round(requestedAmount * 100) / 100
-          : pricing.total;
+        const amount = pricing.total;
 
         if (!(amount > 0)) {
           throw new AppError('A nightly price is required before taking a booking', 400);
@@ -922,7 +1153,7 @@ exports.createBooking = catchAsync(async (req, res) => {
 
         const commission = await calculateCommission(amount);
 
-        return tx.stayBooking.create({
+        const created = await tx.stayBooking.create({
           data: {
             bookingNumber,
             supplierId,
@@ -944,6 +1175,7 @@ exports.createBooking = catchAsync(async (req, res) => {
             status: 'NEW',
             paymentStatus: 'PENDING',
             origin: 'SUPPLIER_CREATED',
+            appliedOffers: pricing.appliedOffers || [],
             specialRequests: typeof body.specialRequests === 'string' ? body.specialRequests.trim() || null : null,
             commissionRate: commission.rate,
             platformCommission: commission.amount,
@@ -951,6 +1183,20 @@ exports.createBooking = catchAsync(async (req, res) => {
           },
           include: stayBookingInclude,
         });
+        if ((pricing.appliedOffers || []).length && tx.stayOfferRedemption?.createMany) {
+          await tx.stayOfferRedemption.createMany({
+            data: pricing.appliedOffers.map((applied) => ({
+              stayOfferId: applied.offerId,
+              bookingId: created.id,
+              propertyId: property.id,
+              guestKey,
+              discountAmount: applied.discount,
+              active: true,
+            })),
+            skipDuplicates: true,
+          });
+        }
+        return created;
       },
       { isolationLevel: 'ReadCommitted', timeout: 15000, maxWait: 10000 },
     ),
@@ -1042,6 +1288,9 @@ exports.updateBookingStatus = catchAsync(async (req, res) => {
     data,
     include: stayBookingInclude,
   });
+  if (nextStatus === 'CANCELLED') {
+    await releaseOfferRedemptions(prisma, booking.id);
+  }
 
   if (nextStatus === 'CANCELLED') {
     const cancelledAtIso = cancelledAt.toISOString();
@@ -1219,4 +1468,6 @@ exports._private = {
   valueAddCharges,
   applyPriceChange,
   priceStayNights,
+  reserveAppliedOffers,
+  releaseOfferRedemptions,
 };

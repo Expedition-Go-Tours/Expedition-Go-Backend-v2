@@ -11,6 +11,7 @@
 
 const catchAsync = require('../../core/services/catchAsync');
 const AppError = require('../../core/services/appError');
+const { normalizePricingData } = require('./staysPricing');
 const {
   supplierIdFor,
   findOwnedProperty,
@@ -19,7 +20,7 @@ const {
 } = require('./staysShared');
 
 function propertyRooms(property) {
-  const data = objectOrEmpty(property.data);
+  const data = normalizePricingData(objectOrEmpty(property.data));
   return {
     rooms: Array.isArray(data.rooms) ? data.rooms : [],
     ratePlans: Array.isArray(data.ratePlans) ? data.ratePlans : [],
@@ -60,14 +61,16 @@ async function mutatePlan({ req, mutate }) {
     const current = plans[index];
     const next = { ...current, ...mutate(current) };
     plans[index] = next;
+    const normalized = normalizePricingData({ ...data, ratePlans: plans });
+    const normalizedPlan = normalized.ratePlans.find((plan) => plan.id === current.id) || next;
 
     await tx.stayProperty.update({
       where: { id: property.id },
-      data: { data: { ...data, ratePlans: plans } },
+      data: { data: normalized },
     });
 
     return {
-      ratePlan: next,
+      ratePlan: normalizedPlan,
       currency: typeof data.currency === 'string' && data.currency ? data.currency : 'GHS',
     };
   });

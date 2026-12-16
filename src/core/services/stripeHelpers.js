@@ -189,6 +189,7 @@ async function createCustomCheckoutPaymentIntent({
   draftId,
   source = 'expedition',
   user = null,
+  comboGroupId = null,
 }) {
   if (!draftId) throw new Error('draftId is required to create the checkout PaymentIntent');
   if (!amount || amount <= 0) throw new Error('amount must be a positive value in minor units');
@@ -202,7 +203,12 @@ async function createCustomCheckoutPaymentIntent({
     // Save the card to the customer on success so it shows as a saved card on
     // the next checkout. Only valid alongside a customer.
     ...(isValidStripeCustomerId(cust) ? { customer: cust, setup_future_usage: 'off_session' } : {}),
-    metadata: { bookingIds: draftId, source, paymentTiming: 'now' },
+    metadata: {
+      bookingIds: draftId,
+      source,
+      paymentTiming: 'now',
+      ...(comboGroupId ? { comboGroupId } : {}),
+    },
   });
 
   const customerMissing = (err) =>
@@ -962,6 +968,10 @@ async function processStripeWebhook(event) {
   // Set when a booking-topup PaymentIntent is settled (parked change applied);
   // its side-effect emails run after the transaction like every other branch.
   let modifyApplied = null;
+  // Multi-tour combo group oversold at settlement: the transaction marked the
+  // group/drafts EXPIRED|REFUNDED; after commit the whole PaymentIntent is
+  // refunded and ops is alerted.
+  let comboOversold = null;
   // Provider refunds that failed asynchronously (refund.failed). Reversed after
   // commit, because the reversal itself is a separate, idempotent transaction.
   const failedSupplierRefunds = [];
@@ -1034,6 +1044,31 @@ async function processStripeWebhook(event) {
                 : ` booking-topup ${intent.id} → no actionable parked change (ignored/duplicate)`
           );
           break;
+        }
+        // ── Multi-tour combo checkout (December Deals) ──────────────
+        // One PaymentIntent covers every per-tour hold in a CheckoutGroup.
+        // Materialize all drafts atomically; if any tour is oversold, no
+        // booking is created and the whole payment is refunded after commit.
+        const comboGroupId = intent.metadata?.comboGroupId;
+        if (comboGroupId && tx.checkoutGroup) {
+          const { materializeComboGroupInTx } = require('./comboCheckout');
+          const combo = await materializeComboGroupInTx(tx, comboGroupId, intent);
+          if (combo) {
+            if (combo.oversold) {
+              comboOversold = {
+                groupId: combo.groupId,
+                paymentIntentId: intent.id,
+                total: combo.total,
+                currency: combo.currency,
+              };
+            } else if (combo.ok) {
+              bookings = combo.bookings;
+            }
+            reconciledPaymentIntentId = intent.id;
+            break;
+          }
+          // null → group missing or already settled; fall through to the
+          // single-draft / legacy reconciliation below.
         }
         // ── Custom Payment Element flow (pay-now) ───────────────────
         // The frontend confirms a server-created PaymentIntent whose
@@ -1545,6 +1580,30 @@ async function processStripeWebhook(event) {
     } catch (err) {
       console.error('[Stripe] Hosted payment-attempt reconciliation failed:', err.message);
     }
+  }
+
+  // ── Multi-tour combo oversold: refund the whole PaymentIntent ───────
+  if (comboOversold) {
+    notifyAdmin({
+      type: 'REFUND_NEEDS_ATTENTION',
+      title: 'December Combo Oversold — Refunding',
+      message: `Combo group ${comboOversold.groupId} could not be fulfilled at payment settlement; refunding ${comboOversold.total} ${comboOversold.currency}.`,
+      data: { groupId: comboOversold.groupId, paymentIntentId: comboOversold.paymentIntentId },
+    }).catch(() => {});
+
+    createRefund(comboOversold.paymentIntentId)
+      .then((refund) => {
+        console.log(` Refunded oversold combo group ${comboOversold.groupId}: ${refund.id}`);
+      })
+      .catch((err) => {
+        console.error(`[Oversold] Combo group ${comboOversold.groupId} could not be refunded: ${err.message}`);
+        notifyAdmin({
+          type: 'REFUND_NEEDS_ATTENTION',
+          title: 'Oversold Combo Refund Pending',
+          message: `Combo group ${comboOversold.groupId} was oversold but the Stripe refund failed: ${err.message}`,
+          data: { groupId: comboOversold.groupId, paymentIntentId: comboOversold.paymentIntentId },
+        }).catch(() => {});
+      });
   }
 
   // ── Oversold offer capacity: refund immediately ─────────────────────

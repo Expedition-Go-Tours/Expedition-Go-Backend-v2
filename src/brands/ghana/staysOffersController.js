@@ -9,6 +9,7 @@
 const prisma = require('../../core/services/prismaClient');
 const AppError = require('../../core/services/appError');
 const catchAsync = require('../../core/services/catchAsync');
+const { normalizeOfferDataInput } = require('./staysPricing');
 const {
   supplierIdFor,
   objectOrEmpty,
@@ -130,7 +131,7 @@ function buildOfferData(body, existing = null) {
   }
 
   const promoCode = typeof body.promoCode === 'string' && body.promoCode.trim()
-    ? body.promoCode.trim()
+    ? body.promoCode.trim().toUpperCase()
     : null;
 
   const promotionKind = body.promotionKind === undefined
@@ -145,10 +146,29 @@ function buildOfferData(body, existing = null) {
     : body.promotionConfig;
   const promotionConfig =
     rawPromotionConfig && typeof rawPromotionConfig === 'object' && !Array.isArray(rawPromotionConfig)
-      ? rawPromotionConfig
+      ? { ...rawPromotionConfig }
       : {};
+  if (promotionConfig.audience !== undefined) {
+    const audience = String(promotionConfig.audience).toUpperCase();
+    if (!new Set(['EVERYONE', 'MEMBERS']).has(audience)) throw new AppError('Invalid promotion audience', 400);
+    promotionConfig.audience = audience;
+  }
+  if (promotionConfig.minimumNights !== undefined) {
+    const minNights = optionalInt(promotionConfig.minimumNights, 1);
+    promotionConfig.minimumNights = minNights;
+  }
+  if (promotionConfig.bookStartAt) {
+    const parsed = dateOrNull(promotionConfig.bookStartAt);
+    if (!parsed) throw new AppError('Invalid promotion book start date', 400);
+    promotionConfig.bookStartAt = parsed.toISOString();
+  }
+  if (promotionConfig.bookEndAt) {
+    const parsed = dateOrNull(promotionConfig.bookEndAt);
+    if (!parsed) throw new AppError('Invalid promotion book end date', 400);
+    promotionConfig.bookEndAt = parsed.toISOString();
+  }
 
-  return {
+  return normalizeOfferDataInput({
     name,
     offerType,
     discountType,
@@ -172,7 +192,7 @@ function buildOfferData(body, existing = null) {
     stackable: Boolean(body.stackable),
     promotionKind,
     promotionConfig,
-  };
+  });
 }
 
 async function assertPromoCodeFree(promoCode, supplierId, selfId = null) {

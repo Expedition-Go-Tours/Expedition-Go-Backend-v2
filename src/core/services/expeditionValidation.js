@@ -171,6 +171,73 @@ const confirmBookingSchema = z.object({
   params: z.object({}).optional(),
 });
 
+// Single object (not a union) so a confirmed out-of-zone address keeps its
+// `address`/`areaName` fields when `skipValidation` is true. The controller
+// rejects a pickup-later-only selection for every pickup-enabled tour.
+const comboPickupSchema = z.object({
+  mode: z.enum(['area', 'address']).optional(),
+  areaName: z.string().max(200).optional(),
+  locationName: z.string().max(200).optional(),
+  address: z.object({
+    name: z.string().max(500).optional(),
+    address: z.string().max(500).optional(),
+    lat: z.number().nullable().optional(),
+    lng: z.number().nullable().optional(),
+  }).optional(),
+  skipValidation: z.boolean().optional(),
+});
+
+const comboItemBase = {
+  tourId: z.string().min(1).max(100),
+  travelDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD format').optional(),
+  selectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be YYYY-MM-DD format').optional(),
+  selectedTime: z.string().max(50).optional(),
+  optionId: z.string().max(100).optional(),
+};
+
+const normalizeComboItemDate = (val, ctx) => {
+  if (!val.travelDate && val.selectedDate) val.travelDate = val.selectedDate;
+  if (!val.travelDate) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['travelDate'], message: 'travelDate is required (YYYY-MM-DD)' });
+  }
+};
+
+const calculateComboCheckoutSchema = z.object({
+  body: z.object({
+    items: z.array(
+      z.object({
+        ...comboItemBase,
+        travelers: travelerSchema,
+      }).passthrough().superRefine(normalizeComboItemDate),
+    ).min(2).max(4),
+  }).passthrough(),
+  query: z.any().optional(),
+  params: z.object({}).optional(),
+});
+
+const confirmComboBookingSchema = z.object({
+  body: z.object({
+    items: z.array(
+      z.object({
+        ...comboItemBase,
+        travelers: travelerWithDetailsSchema,
+      }).passthrough().superRefine(normalizeComboItemDate),
+    ).min(2).max(4),
+    pickup: comboPickupSchema.optional(),
+    leadTraveler: z.object({
+      name: z.string().max(200).optional(),
+      email: z.string().email().max(255).optional(),
+      phone: z.string().max(50).optional(),
+    }).optional(),
+    specialRequests: z.string().max(1000).optional(),
+    gaClientId: z.string().max(128).optional(),
+    gaSessionId: z.string().max(32).optional(),
+    analyticsConsent: z.boolean().optional(),
+  }).passthrough(),
+  query: z.any().optional(),
+  params: z.object({}).optional(),
+});
+
 const tourIdParamSchema = z.object({
   body: z.any().optional(),
   query: z.any().optional(),
@@ -565,6 +632,8 @@ module.exports = {
   trackClickSchema,
   calculateCheckoutSchema,
   confirmBookingSchema,
+  calculateComboCheckoutSchema,
+  confirmComboBookingSchema,
   tourIdParamSchema,
   searchToursSchema,
   getAdminToursSchema,

@@ -253,6 +253,16 @@ async function decideCustomerCancellation({ booking, supplierId, approve, note =
     // Recount rather than decrement: this request may have been approved for a
     // booking that never paid, which must not release a seat.
     await syncOfferSeats(booking.appliedOfferId, tx);
+
+    // Super Sale reward accounting (restore a redeemed reward / revoke an
+    // unused reward if the whole Super Sale group is now cancelled).
+    try {
+      const { restoreSuperSaleRewardForBooking, revokeSuperSaleRewardIfGroupCancelled } = require('../../brands/ghana/superSaleReward');
+      await restoreSuperSaleRewardForBooking(tx, booking.id);
+      await revokeSuperSaleRewardIfGroupCancelled(tx, booking);
+    } catch (err) {
+      console.error('[CustomerCancellation] reward accounting failed:', err.message);
+    }
   });
 
   notifyCustomerApproved(booking);

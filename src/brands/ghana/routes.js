@@ -15,6 +15,11 @@ const guestCapable = [optionalAuth, attachGuestAccess];
 const { resolveSupplier, requireTeamPermission } = require('../../../middleware/teamRoleMiddleware');
 const { restrictTo } = require('../../../middleware/authMiddleware');
 const travioGhanaController = require('./controller');
+const comboCheckoutController = require('./comboCheckoutController');
+const {
+  calculateComboCheckoutSchema,
+  confirmComboBookingSchema,
+} = require('../../core/services/expeditionValidation');
 const bookingSearchController = require('./bookingSearchController');
 const payLaterPaymentController = require('../../core/domain/payLaterPaymentController');
 const reviewController = require('../../core/domain/reviewController');
@@ -697,7 +702,7 @@ const confirmLimiter = createLimiter({
   message: { status: 'fail', message: 'Too many booking attempts, please try again later.' },
 });
 
-router.post('/checkout/calculate', calculateLimiter, validate(calculateCheckoutSchema), travioGhanaController.calculateCheckout);
+router.post('/checkout/calculate', calculateLimiter, optionalAuth, validate(calculateCheckoutSchema), travioGhanaController.calculateCheckout);
 
 /**
  * @swagger
@@ -767,6 +772,16 @@ router.post('/checkout/calculate', calculateLimiter, validate(calculateCheckoutS
  *         description: Tour not found
  */
 router.post('/checkout/confirm', confirmLimiter, optionalAuth, validate(confirmBookingSchema), travioGhanaController.confirmBooking);
+
+/**
+ * Massive December Deals — combo campaign config and multi-tour checkout.
+ * One shared pickup, per-tour dates/travelers, one PaymentIntent for 2–4 tours.
+ */
+router.get('/deals/december', comboCheckoutController.getDecemberDeals);
+router.post('/checkout/combo/calculate', calculateLimiter, validate(calculateComboCheckoutSchema), comboCheckoutController.calculateComboCheckout);
+router.post('/checkout/combo/confirm', confirmLimiter, optionalAuth, validate(confirmComboBookingSchema), comboCheckoutController.confirmComboBooking);
+router.get('/checkout/combo/:groupId', ...guestCapable, comboCheckoutController.getComboCheckoutGroup);
+router.post('/checkout/combo/:groupId/release', ...guestCapable, comboCheckoutController.releaseComboCheckoutGroup);
 
 /**
  * GET /api/travioghana/checkout/draft/:id

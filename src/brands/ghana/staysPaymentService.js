@@ -475,6 +475,27 @@ async function cancelStayBooking({ bookingId, userId, cancelledBy = 'customer', 
       },
     });
     if (cancelled.count === 0) throw new AppError('This booking can no longer be cancelled', 400);
+    if (tx.stayOfferRedemption?.findMany) {
+      const redemptionRows = await tx.stayOfferRedemption.findMany({
+        where: { bookingId: booking.id, active: true },
+      });
+      const redemptions = Array.isArray(redemptionRows) ? redemptionRows : [];
+      for (const redemption of redemptions) {
+        await tx.stayOfferRedemption.update({
+          where: { id: redemption.id },
+          data: { active: false, releasedAt: new Date() },
+        });
+        if (tx.stayOffer?.findFirst && tx.stayOffer?.updateMany) {
+          const offer = await tx.stayOffer.findFirst({ where: { id: redemption.stayOfferId } });
+          if (offer && String(offer.capacityType || '').toUpperCase() === 'CAPPED') {
+            await tx.stayOffer.updateMany({
+              where: { id: offer.id, spotsSold: { gt: 0 } },
+              data: { spotsSold: { decrement: 1 } },
+            });
+          }
+        }
+      }
+    }
 
     const row = await tx.stayBooking.findUnique({
       where: { id: booking.id },

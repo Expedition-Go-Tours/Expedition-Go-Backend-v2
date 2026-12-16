@@ -1894,6 +1894,13 @@ function handleStaticPage(site, path) {
       description: 'Terms and conditions for suppliers listing tours and experiences on {brand}.',
       keywords: '{brand} supplier terms, list tours Ghana',
     },
+    '/december-deals': {
+      title: 'TravioGhana Massive December Deals | Save on Ghana\'s Signature Tours',
+      description:
+        'Massive December Deals from {brand}: save on Cape Coast & Kakum, Accra City, Shai Hills and Boti Falls tours — plus combo deals with extra savings when you book 3 or all 4 hero tours.',
+      keywords:
+        '{brand} December deals, Ghana tour deals, Cape Coast tour discount, Accra city tour offer, Shai Hills tour, Boti Falls tour, Ghana combo tour deals',
+    },
   };
 
   const page = pages[path];

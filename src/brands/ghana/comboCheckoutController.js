@@ -1,0 +1,678 @@
+/**
+ * Travio Ghana Massive December Deals — combo checkout endpoints.
+ *
+ * Mirrors the single-tour Ghana checkout (calculate → hold + PaymentIntent →
+ * webhook materialization) for 2–4 tours settled by one PaymentIntent:
+ *
+ *   GET  /travioghana/deals/december
+ *   POST /travioghana/checkout/combo/calculate
+ *   POST /travioghana/checkout/combo/confirm
+ *   GET  /travioghana/checkout/combo/:groupId
+ *   POST /travioghana/checkout/combo/:groupId/release
+ */
+
+const prisma = require('../../core/services/prismaClient');
+const catchAsync = require('../../core/services/catchAsync');
+const AppError = require('../../core/services/appError');
+const { validateTravelerInfo, isValidEmail } = require('../../core/services/bookingHelpers');
+const { checkTourAvailability, calculateTourPrice } = require('../../core/services/tourHelpers');
+const {
+  resolveSlotCutoffHours,
+  cutoffLabel,
+  getTourTimezone,
+  zonedDateKey,
+  zonedTimeToUtc,
+  toDateKey,
+  travelerCount,
+  parseBlob,
+  cutoffAnchorUtc,
+} = require('../../core/services/availabilityCore');
+const { resolvePickupSelection } = require('../../core/services/geoUtils');
+const { validatePassengerMix } = require('../../core/services/passengerMix');
+const { createCustomCheckoutPaymentIntent, calculateCommission, getStripe, ensureStripeCustomer } = require('../../core/services/stripeHelpers');
+const { acquireHold, releaseHold, HOLD_MINUTES } = require('../../core/services/checkoutHold');
+const { findConflictingBooking, resolveCheckoutConflict } = require('../../core/services/bookingConflict');
+const { validateEmailDomain } = require('../../core/services/bookingEmail');
+const { guestCheckoutEnabled, issueGuestAccess, ownsGuest } = require('../../core/services/guestAccess');
+const { resolveAllowedClientUrl } = require('../../core/services/clientOrigin');
+const getConfig = require('../../core/services/getConfig');
+const { getBrand } = require('../../../config/brands');
+const {
+  getDecemberDealsConfig,
+  campaignState,
+  classifyCombo,
+  computeComboDiscount,
+  tourRequiresPickup,
+  CAMPAIGN_START,
+  CAMPAIGN_END,
+} = require('./decemberDeals');
+
+const CAMPAIGN_START_DATE_KEY = CAMPAIGN_START.slice(0, 10);
+const CAMPAIGN_END_DATE_KEY = CAMPAIGN_END.slice(0, 10);
+const formatCampaignDate = (iso) => new Date(iso).toLocaleDateString('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+const BRAND = getBrand('ghana');
+
+function round2(value) {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+function assertCheckoutOpen() {
+  if (process.env.DECEMBER_COMBO_CHECKOUT === 'off' || !campaignState().active) {
+    throw new AppError('The December combo sale has ended or is not available right now.', 400);
+  }
+}
+
+function requestOwnsGroup(req, group) {
+  if (!group) return false;
+  if (ownsGuest(req, { groupId: group.id })) return true;
+  if (req.user) return group.customerId === req.user.id;
+  return false;
+}
+
+function isPickupLaterOnly(pickup) {
+  if (!pickup || typeof pickup !== 'object') return true;
+  const hasConfirmed = !!(
+    (pickup.address && (pickup.address.address || pickup.address.name))
+    || pickup.areaName
+    || pickup.locationName
+  );
+  return !hasConfirmed;
+}
+
+async function loadAndPriceItem(item, { customerId, forConfirm }) {
+  const tourId = String(item.tourId);
+  const travelDate = item.travelDate;
+  const travelDateKey = typeof travelDate === 'string' ? travelDate.slice(0, 10) : '';
+  if (!travelDateKey || travelDateKey < CAMPAIGN_START_DATE_KEY || travelDateKey > CAMPAIGN_END_DATE_KEY) {
+    throw new AppError(
+      `December Deals travel dates must be between ${formatCampaignDate(CAMPAIGN_START)} and ${formatCampaignDate(CAMPAIGN_END)}.`,
+      400,
+    );
+  }
+
+  let tour = await prisma.tour.findFirst({
+    where: {
+      id: tourId,
+      status: 'ACTIVE',
+      supplier: { supplierProfile: { status: 'ACTIVE' } },
+    },
+    include: { supplier: { include: { supplierProfile: true } } },
+  });
+  if (!tour) throw new AppError('One of the selected tours is not available for booking.', 404);
+
+  const listing = await prisma.travioGhanaTour.findUnique({ where: { tourId }, select: { isActive: true } });
+  if (!listing?.isActive) throw new AppError(`"${tour.title}" is not available on Travio Ghana.`, 400);
+
+  // Multi-option: price and check availability against the chosen option's
+  // projection (single-option hero tours keep optionRef null).
+  let optionRef = null;
+  if (item.optionId) {
+    const tourOptions = require('../../core/services/tourOptions');
+    const applied = tourOptions.applyOption(tour, String(item.optionId));
+    if (applied.optionScope) {
+      optionRef = {
+        optionId: applied.optionId,
+        optionTitle: applied.optionTitle,
+        optionScope: applied.optionScope,
+      };
+      tour = { ...applied.tour, supplier: tour.supplier };
+    }
+  }
+
+  const mixResult = validatePassengerMix(parseBlob(tour.schedulesAndPricing), item.travelers);
+  if (!mixResult.ok) throw new AppError(`"${tour.title}": ${mixResult.errors[0]}`, 400);
+
+  const availabilityOptions = {
+    ...(optionRef ? { optionScope: optionRef.optionScope } : {}),
+    ...(!forConfirm && !item.selectedTime ? { skipTimeRequirement: true } : {}),
+  };
+  const availability = await checkTourAvailability(
+    tourId,
+    travelDate,
+    { selectedTime: item.selectedTime, travelers: item.travelers },
+    availabilityOptions,
+  );
+  if (!availability.available) {
+    throw new AppError(`"${tour.title}": ${availability.reason || 'not available on the selected date'}`, 400);
+  }
+
+  const totalTravelers = travelerCount(item.travelers);
+  if (totalTravelers > availability.availableSpots) {
+    throw new AppError(
+      `"${tour.title}": only ${availability.availableSpots} spot${availability.availableSpots === 1 ? '' : 's'} available for the requested travelers.`,
+      400,
+    );
+  }
+
+  if (forConfirm) {
+    const [minAdvanceHours, maxAdvanceDays] = await Promise.all([
+      getConfig('booking.min_advance_hours', '24').then((v) => parseInt(v)),
+      getConfig('booking.max_advance_days', '365').then((v) => parseInt(v)),
+    ]);
+    const parsedBt = parseBlob(tour.bookingAndTickets);
+    const parsedSchedule = parseBlob(tour.schedulesAndPricing);
+    const perSlotCutoff = !!parsedBt?.perSlotCutoff;
+    const effectiveCutoff = resolveSlotCutoffHours(parsedBt, item.selectedTime, minAdvanceHours);
+    const tourTz = getTourTimezone(parsedBt);
+    const dateAt = new Date(travelDate);
+    let startAt;
+    if (item.selectedTime && perSlotCutoff) {
+      const localDate = zonedDateKey(toDateKey(dateAt), tourTz);
+      startAt = zonedTimeToUtc(`${localDate} ${item.selectedTime}`, tourTz);
+    } else {
+      startAt = new Date(Date.UTC(dateAt.getUTCFullYear(), dateAt.getUTCMonth(), dateAt.getUTCDate()));
+    }
+    const cutoffAnchorAt = cutoffAnchorUtc(parsedSchedule, parsedBt, dateAt, item.selectedTime || null);
+    const hoursUntilTour = (startAt - new Date()) / (1000 * 60 * 60);
+    const hoursUntilCutoff = (cutoffAnchorAt - new Date()) / (1000 * 60 * 60);
+    if (hoursUntilCutoff < effectiveCutoff) {
+      throw new AppError(`"${tour.title}": bookings must be made at least ${cutoffLabel(effectiveCutoff)} before the tour.`, 400);
+    }
+    if (hoursUntilTour / 24 > maxAdvanceDays) {
+      throw new AppError(`"${tour.title}": bookings can only be made up to ${maxAdvanceDays} days in advance.`, 400);
+    }
+  }
+
+  const pricing = await calculateTourPrice(
+    tour,
+    item.travelers,
+    travelDate,
+    item.selectedTime || null,
+    optionRef ? optionRef.optionId : null,
+    customerId,
+    null,
+  ).catch(() => ({ success: false, error: 'Unable to calculate pricing' }));
+
+  if (!pricing.success) throw new AppError(`"${tour.title}": ${pricing.error}`, 400);
+  if (!Number.isFinite(pricing.total) || pricing.total <= 0) {
+    throw new AppError(`"${tour.title}" has invalid pricing.`, 400);
+  }
+  if (String(pricing.currency || 'USD').toUpperCase() !== 'USD') {
+    throw new AppError(`"${tour.title}" uses an unsupported currency for combo checkout.`, 400);
+  }
+
+  return {
+    tourId: tour.id,
+    title: tour.title,
+    slug: tour.slug || null,
+    coverPhoto: tour.coverPhoto || (Array.isArray(tour.photos) ? tour.photos[0] : null) || null,
+    location: [tour.city, tour.country].filter(Boolean).join(', '),
+    travelDate,
+    selectedTime: item.selectedTime || null,
+    optionId: optionRef?.optionId || null,
+    optionTitle: optionRef?.optionTitle || null,
+    travelers: item.travelers,
+    requiresPickup: tourRequiresPickup(tour),
+    pricing: {
+      currency: 'USD',
+      subtotal: round2(pricing.subtotal),
+      saleDiscount: round2(pricing.discount || 0),
+      discount: round2(pricing.discount || 0),
+      afterOffer: round2(pricing.total),
+      comboDiscount: 0,
+      total: round2(pricing.total),
+      appliedOffer: pricing.appliedOffer || null,
+    },
+    // internals for confirm
+    _tour: tour,
+    _optionRef: optionRef,
+  };
+}
+
+async function priceComboItems(items, { customerId, forConfirm }) {
+  const classification = classifyCombo(items);
+  if (!classification.ok) throw new AppError(classification.reason, 400);
+
+  const priced = [];
+  for (const item of items) {
+    priced.push(await loadAndPriceItem(item, { customerId, forConfirm }));
+  }
+
+  const { discount: comboDiscount, shares } = computeComboDiscount(
+    classification,
+    priced.map((entry) => ({ tourId: entry.tourId, afterOfferTotal: entry.pricing.afterOffer })),
+  );
+
+  let subtotal = 0;
+  let saleDiscount = 0;
+  let comboTotal = 0;
+  let total = 0;
+  for (const entry of priced) {
+    const share = round2(shares[entry.tourId] || 0);
+    entry.pricing.comboDiscount = share;
+    entry.pricing.discount = round2(entry.pricing.saleDiscount + share);
+    entry.pricing.total = round2(entry.pricing.afterOffer - share);
+    subtotal = round2(subtotal + entry.pricing.subtotal);
+    saleDiscount = round2(saleDiscount + entry.pricing.saleDiscount);
+    comboTotal = round2(comboTotal + share);
+    total = round2(total + entry.pricing.total);
+  }
+
+  return {
+    classification,
+    items: priced,
+    totals: {
+      currency: 'USD',
+      subtotal,
+      saleDiscount,
+      discount: round2(saleDiscount + comboTotal),
+      comboDiscount: comboTotal,
+      total,
+    },
+  };
+}
+
+function publicItem(entry) {
+  const { _tour, _optionRef, ...rest } = entry;
+  return rest;
+}
+
+function publicResponse(result) {
+  return {
+    tier: result.classification.tier,
+    items: result.items.map(publicItem),
+    totals: result.totals,
+  };
+}
+
+/** GET /travioghana/deals/december */
+const getDecemberDeals = catchAsync(async (req, res) => {
+  res.status(200).json({ status: 'success', data: getDecemberDealsConfig() });
+});
+
+/** POST /travioghana/checkout/combo/calculate */
+const calculateComboCheckout = catchAsync(async (req, res) => {
+  assertCheckoutOpen();
+  const result = await priceComboItems(req.body.items, {
+    customerId: req.user?.id || null,
+    forConfirm: false,
+  });
+  res.status(200).json({ status: 'success', data: publicResponse(result) });
+});
+
+/** POST /travioghana/checkout/combo/confirm */
+const confirmComboBooking = catchAsync(async (req, res, next) => {
+  assertCheckoutOpen();
+
+  const guestMode = !req.user;
+  if (guestMode && !guestCheckoutEnabled()) {
+    return next(new AppError('Please sign in to book this experience', 401));
+  }
+  const customerId = req.user ? req.user.id : null;
+
+  const {
+    items,
+    pickup,
+    specialRequests = '',
+    leadTraveler,
+    gaClientId,
+    gaSessionId,
+    analyticsConsent,
+  } = req.body;
+
+  if (leadTraveler != null && typeof leadTraveler !== 'object') {
+    return next(new AppError('leadTraveler must be an object', 400));
+  }
+  const leadName = typeof leadTraveler?.name === 'string' ? leadTraveler.name.trim() : '';
+  const leadEmail = typeof leadTraveler?.email === 'string' ? leadTraveler.email.trim() : '';
+  const leadPhone = typeof leadTraveler?.phone === 'string' ? leadTraveler.phone.trim() : '';
+
+  if (leadName && !isValidEmail(leadEmail)) {
+    return next(new AppError('A valid leadTraveler.email is required when a lead traveler name is provided', 400));
+  }
+  if (guestMode && (!leadName || !isValidEmail(leadEmail) || !leadPhone)) {
+    return next(new AppError('Your name, email and phone are required to book without an account', 400));
+  }
+  if (leadEmail) {
+    const deliverability = await validateEmailDomain(leadEmail);
+    if (!deliverability.ok) {
+      return next(new AppError(deliverability.message, 400, {
+        code: 'EMAIL_UNDELIVERABLE',
+        reasonCode: 'EMAIL_UNDELIVERABLE',
+      }));
+    }
+  }
+
+  // Travelers are per item (counts + shared contact details). The storefront
+  // sends the same phoneNumber/details on every item, but each is validated.
+  for (const item of items) {
+    const validation = validateTravelerInfo(item.travelers, { requireLocation: false });
+    if (!validation.isValid) {
+      return next(new AppError(`Traveler information: ${validation.errors.join(', ')}`, 400));
+    }
+  }
+
+  const priced = await priceComboItems(items, { customerId, forConfirm: true });
+
+  // Pickup is ONE shared selection for the whole combo. Every pickup-enabled
+  // tour must accept it; "pickup later" is not allowed on combo orders. The
+  // shared input is normalised per tour (an in-zone tour gets a clean
+  // selection even when another tour needed the out-of-zone skipValidation flag).
+  const pickupItems = priced.items.filter((entry) => entry.requiresPickup);
+  const payloadPickup = pickupItems.length > 0 ? pickup : undefined;
+  const pickupForTour = new Map();
+  if (pickupItems.length > 0) {
+    if (isPickupLaterOnly(pickup)) {
+      return next(new AppError('Confirm your pickup location before booking.', 400));
+    }
+    for (const entry of pickupItems) {
+      const config = parseBlob(entry._tour.bookingAndTickets) || {};
+      const resolved = resolvePickupSelection(pickup, config);
+      if (!resolved.ok) {
+        return next(new AppError(`"${entry.title}": ${resolved.error || 'Choose a valid pickup location.'}`, 400));
+      }
+      const snap = resolved.pickup;
+      const confirmed = snap && !!(snap.address || snap.areaName || snap.locationName);
+      if (!snap || !confirmed) {
+        return next(new AppError(`"${entry.title}": confirm your pickup location before booking.`, 400));
+      }
+      // Prefer a clean (non-skipValidation) resolution when the address is in
+      // this tour's zone; otherwise keep skipValidation for the confirmed
+      // out-of-zone address (same as the single-tour checkout).
+      const clean = resolvePickupSelection({ ...pickup, skipValidation: false }, config);
+      const cleanConfirmed = clean.ok && clean.pickup && !!(clean.pickup.address || clean.pickup.areaName || clean.pickup.locationName);
+      pickupForTour.set(entry.tourId, cleanConfirmed ? { ...pickup, skipValidation: false } : { ...pickup, skipValidation: true });
+    }
+  }
+
+  // Duplicate-booking guard per item, same rule as single-tour checkout.
+  const contactEmails = [req.user?.email, leadEmail].filter(Boolean);
+  for (const entry of priced.items) {
+    const existingBooking = await findConflictingBooking({
+      customerId,
+      emails: contactEmails,
+      tourId: entry.tourId,
+      travelDate: entry.travelDate,
+      selectedTime: entry.selectedTime,
+    });
+    if (existingBooking) {
+      const conflict = await resolveCheckoutConflict({
+        existing: existingBooking,
+        user: req.user,
+        emails: contactEmails,
+      });
+      return next(new AppError(conflict.message, 409, {
+        code: 'BOOKING_ALREADY_EXISTS',
+        reasonCode: 'BOOKING_ALREADY_EXISTS',
+        details: {
+          bookingId: existingBooking.id,
+          bookingNumber: existingBooking.bookingNumber,
+          claimed: Boolean(conflict.claimed),
+        },
+      }));
+    }
+  }
+
+  const totals = priced.totals;
+  const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
+
+  const group = await prisma.checkoutGroup.create({
+    data: {
+      source: 'GHANA',
+      customerId,
+      ...(customerId
+        ? {}
+        : {
+            guestName: leadName || null,
+            guestEmail: leadEmail || null,
+            guestPhone: leadPhone || null,
+          }),
+      tier: priced.classification.tier.key,
+      pickup: payloadPickup || null,
+      currency: totals.currency,
+      subtotal: totals.subtotal,
+      discounts: totals.discount,
+      comboDiscount: totals.comboDiscount,
+      total: totals.total,
+      status: 'HOLDING',
+      leadTraveler: { name: leadName || null, email: leadEmail || null, phone: leadPhone || null },
+      expiresAt,
+      paymentProvider: 'STRIPE',
+    },
+  });
+
+  const draftIds = [];
+  let holdFailure = null;
+  for (const entry of priced.items) {
+    try {
+      const commission = await calculateCommission(entry.pricing.total);
+      const hold = await acquireHold({
+        customerId,
+        contactEmail: req.user?.email || leadEmail || null,
+        guest: customerId
+          ? null
+          : { name: leadName || 'Guest', email: leadEmail || null, phone: leadPhone || null },
+        tourId: entry.tourId,
+        tour: entry._tour,
+        travelDate: new Date(entry.travelDate),
+        selectedTime: entry.selectedTime || null,
+        travelers: entry.travelers,
+        payload: {
+          travelers: entry.travelers,
+          selectedTime: entry.selectedTime || null,
+          ...(pickupForTour.has(entry.tourId) ? { pickup: pickupForTour.get(entry.tourId) } : {}),
+          specialRequests,
+          leadTraveler: { name: leadName || null, email: leadEmail || null, phone: leadPhone || null },
+          gaClientId: typeof gaClientId === 'string' ? gaClientId.slice(0, 128) : null,
+          gaSessionId: typeof gaSessionId === 'string' && /^[0-9]{1,32}$/.test(gaSessionId) ? gaSessionId : null,
+          analyticsConsent: typeof analyticsConsent === 'boolean' ? analyticsConsent : null,
+          comboGroupId: group.id,
+          comboTier: priced.classification.tier.key,
+        },
+        pricing: {
+          currency: entry.pricing.currency,
+          subtotal: entry.pricing.subtotal,
+          discount: entry.pricing.discount,
+          total: entry.pricing.total,
+          appliedOffer: entry.pricing.appliedOffer,
+          afterOffer: entry.pricing.afterOffer,
+          saleDiscount: entry.pricing.saleDiscount,
+          comboDiscountShare: entry.pricing.comboDiscount,
+        },
+        commission,
+        source: 'GHANA',
+        bookingPrefix: BRAND.bookingPrefix,
+        clientOrigin: resolveAllowedClientUrl(req),
+        optionId: entry._optionRef?.optionId || null,
+        optionScope: entry._optionRef?.optionScope || null,
+        groupId: group.id,
+      });
+      draftIds.push(hold.draftId);
+    } catch (err) {
+      holdFailure = { entry, message: err.message || 'No longer available' };
+      break;
+    }
+  }
+
+  if (holdFailure) {
+    for (const id of draftIds) await releaseHold(id, 'expired').catch(() => {});
+    await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } }).catch(() => {});
+    return next(new AppError(`"${holdFailure.entry.title}": ${holdFailure.message || 'No longer available'}`, 409));
+  }
+
+  let paymentIntent;
+  try {
+    const stripeCustomerId = await ensureStripeCustomer(req.user || null).catch(() => null);
+    paymentIntent = await createCustomCheckoutPaymentIntent({
+      amount: Math.round(totals.total * 100),
+      currency: totals.currency,
+      customerId: stripeCustomerId,
+      draftId: draftIds.join(','),
+      source: 'ghana',
+      user: req.user,
+      comboGroupId: group.id,
+    });
+  } catch (err) {
+    console.error('[Travio Ghana] Failed to create combo PaymentIntent:', err.message);
+    for (const id of draftIds) await releaseHold(id, 'expired').catch(() => {});
+    await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } }).catch(() => {});
+    return next(new AppError('Payment could not be started. Please try again.', 500));
+  }
+
+  await prisma.checkoutGroup.update({
+    where: { id: group.id },
+    data: { stripePaymentIntentId: paymentIntent.id },
+  });
+
+  const guestToken = customerId ? null : (await issueGuestAccess({ groupId: group.id })).token;
+
+  res.status(201).json({
+    status: 'success',
+    data: {
+      tier: priced.classification.tier,
+      totals,
+      payment: {
+        provider: 'stripe',
+        groupId: group.id,
+        draftIds,
+        paymentIntentId: paymentIntent.id,
+        clientSecret: paymentIntent.client_secret,
+        amount: totals.total,
+        currency: totals.currency,
+        expiresAt,
+        ...(guestToken ? { guestToken } : {}),
+      },
+      message: 'Redirecting to secure payment…',
+    },
+  });
+});
+
+/** GET /travioghana/checkout/combo/:groupId */
+const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
+  const { groupId } = req.params;
+  const group = await prisma.checkoutGroup.findUnique({
+    where: { id: groupId },
+    include: {
+      drafts: {
+        include: {
+          tour: { select: { id: true, title: true, slug: true, coverPhoto: true, city: true, country: true } },
+        },
+      },
+      bookings: {
+        include: {
+          tour: { select: { id: true, title: true, slug: true, coverPhoto: true } },
+        },
+      },
+    },
+  });
+  if (!requestOwnsGroup(req, group)) {
+    return res.status(404).json({ status: 'error', message: 'Checkout session not found' });
+  }
+
+  let status = group.status;
+  let payment = null;
+
+  if (status === 'HOLDING' && group.expiresAt <= new Date()) {
+    if (group.stripePaymentIntentId && group.stripePaymentIntentId.startsWith('pi_')) {
+      await getStripe().paymentIntents.cancel(group.stripePaymentIntentId).catch(() => {});
+    }
+    await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
+    await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
+    status = 'EXPIRED';
+  } else if (status === 'HOLDING' && group.stripePaymentIntentId) {
+    try {
+      const pi = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
+      if (pi.status === 'canceled') {
+        await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
+        await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
+        status = 'EXPIRED';
+      } else if (pi.client_secret) {
+        payment = { provider: 'stripe', paymentIntentId: pi.id, clientSecret: pi.client_secret };
+      }
+    } catch (err) {
+      console.error('[Travio Ghana] Could not retrieve combo PaymentIntent:', err.message);
+    }
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      group: {
+        id: group.id,
+        status,
+        tier: group.tier,
+        pickup: group.pickup,
+        currency: group.currency,
+        pricing: {
+          subtotal: Number(group.subtotal),
+          discounts: Number(group.discounts),
+          comboDiscount: Number(group.comboDiscount),
+          total: Number(group.total),
+        },
+        leadTraveler: group.leadTraveler,
+        expiresAt: group.expiresAt,
+        createdAt: group.createdAt,
+        items: group.drafts.map((draft) => ({
+          tourId: draft.tourId,
+          title: draft.tour?.title || null,
+          slug: draft.tour?.slug || null,
+          coverPhoto: draft.tour?.coverPhoto || null,
+          location: [draft.tour?.city, draft.tour?.country].filter(Boolean).join(', '),
+          travelDate: draft.travelDate,
+          selectedTime: draft.selectedTime || null,
+          optionId: draft.optionId || null,
+          optionTitle: draft.payload?._optionTitle || null,
+          travelers: draft.payload?.travelers || {},
+          pricing: {
+            currency: draft.pricing?.currency || group.currency,
+            subtotal: draft.pricing?.subtotal ?? null,
+            saleDiscount: draft.pricing?.saleDiscount ?? draft.pricing?.discount ?? 0,
+            comboDiscount: draft.pricing?.comboDiscountShare || 0,
+            total: draft.pricing?.total ?? null,
+          },
+        })),
+        bookings: status === 'PAID'
+          ? group.bookings.map((booking) => ({
+              id: booking.id,
+              bookingNumber: booking.bookingNumber,
+              tourId: booking.tourId,
+              title: booking.tour?.title || null,
+              slug: booking.tour?.slug || null,
+              coverPhoto: booking.tour?.coverPhoto || null,
+              travelDate: booking.travelDate,
+              selectedTime: booking.selectedTime || null,
+              status: booking.status,
+              total: Number(booking.grossAmount),
+              currency: booking.currency,
+              travelers: booking.travelers,
+            }))
+          : [],
+        payment,
+      },
+    },
+  });
+});
+
+/** POST /travioghana/checkout/combo/:groupId/release */
+const releaseComboCheckoutGroup = catchAsync(async (req, res) => {
+  const { groupId } = req.params;
+  const group = await prisma.checkoutGroup.findUnique({
+    where: { id: groupId },
+    select: { id: true, customerId: true, status: true, stripePaymentIntentId: true },
+  });
+  if (!requestOwnsGroup(req, group) || group.status !== 'HOLDING') {
+    return res.status(200).json({ status: 'success', data: { released: false } });
+  }
+
+  if (group.stripePaymentIntentId && group.stripePaymentIntentId.startsWith('pi_')) {
+    await getStripe().paymentIntents.cancel(group.stripePaymentIntentId).catch(() => {});
+  }
+  await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
+  await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
+
+  res.status(200).json({ status: 'success', data: { released: true } });
+});
+
+module.exports = {
+  getDecemberDeals,
+  calculateComboCheckout,
+  confirmComboBooking,
+  getComboCheckoutGroup,
+  releaseComboCheckoutGroup,
+};

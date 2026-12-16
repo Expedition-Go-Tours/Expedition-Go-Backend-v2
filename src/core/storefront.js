@@ -1602,7 +1602,7 @@ controller.calculateCheckout = catchAsync(async (req, res, next) => {
 
   const cacheKey = `${CACHE_PREFIX}checkout:${crypto.createHash('md5').update(JSON.stringify({ tourId, travelDate, selectedTime: selectedTime || null, travelers, promoCode: promoCode || null, optionId: optionId || null })).digest('hex')}`;
 
-  const result = await cache.getOrSet(cacheKey, async () => {
+  const computeCheckout = async () => {
     let tour = await prisma.tour.findFirst({
       where: { id: tourId, status: 'ACTIVE', supplier: { supplierProfile: { status: 'ACTIVE' } } },
       include: { supplier: { include: { supplierProfile: true } } },
@@ -1664,17 +1664,32 @@ controller.calculateCheckout = catchAsync(async (req, res, next) => {
       throw new AppError(pricing.error, 400);
     }
 
+    // TravioGhana Super Sale next-tour reward (3%) for a signed-in customer
+    // whose account email matches the reward. Contact-email matching is
+    // re-checked authoritatively at confirm; the quote previews the benefit.
+    let priced = pricing;
+    if (BRAND.key === 'ghana' && req.user?.email) {
+      const { findRedeemableSuperSaleReward, applySuperSaleRewardToPricing } = require('../brands/ghana/superSaleReward');
+      const reward = await findRedeemableSuperSaleReward({
+        accountEmail: req.user.email,
+        contactEmail: req.user.email,
+        tourId,
+      });
+      if (reward) priced = applySuperSaleRewardToPricing(pricing, reward);
+    }
+
     return {
       status: 'success',
       data: {
         available: true,
         availableSpots: availability.availableSpots,
         pricing: {
-          currency: pricing.currency,
-          subtotal: pricing.subtotal,
-          fees: pricing.fees || 0,
-          discounts: pricing.discount || 0,
-          total: pricing.total,
+          currency: priced.currency,
+          subtotal: priced.subtotal,
+          fees: priced.fees || 0,
+          discounts: priced.discount || 0,
+          total: priced.total,
+          superSaleReward: priced.superSaleReward || null,
         },
         travelerSummary: {
           adults: summaryCounts.adults || 0,
@@ -1686,7 +1701,13 @@ controller.calculateCheckout = catchAsync(async (req, res, next) => {
         },
       },
     };
-  }, CHECKOUT_CACHE_TTL);
+  };
+
+  // Signed-in quotes bypass the shared cache so a newly earned/spent Super
+  // Sale reward (or customer-specific offer) is never served stale.
+  const result = req.user
+    ? await computeCheckout()
+    : await cache.getOrSet(cacheKey, computeCheckout, CHECKOUT_CACHE_TTL);
 
   res.status(200).json(result);
 });

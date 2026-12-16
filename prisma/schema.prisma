@@ -555,6 +555,8 @@ model User {
   waitlistEntries               WaitlistEntry[]
   supplierRefundRequests        SupplierRefundRequest[]
   checkoutDrafts                CheckoutDraft[]
+  checkoutGroups                CheckoutGroup[]
+  superSaleRewards              SuperSaleReward[]
   stayProperties                StayProperty[]
   stayOffers                    StayOffer[]
   stayBookings                  StayBooking[]                   @relation("StaySupplierBookings")
@@ -685,11 +687,13 @@ model GuestAccess {
   tokenHash String   @unique
   draftId   String?
   bookingId String?
+  groupId   String?
   createdAt DateTime @default(now())
   expiresAt DateTime
 
   @@index([draftId])
   @@index([bookingId])
+  @@index([groupId])
   @@index([expiresAt])
 }
 
@@ -1424,6 +1428,20 @@ model Booking {
   appliedOfferId String?
   appliedOffer   SpecialOffer? @relation(fields: [appliedOfferId], references: [id], onDelete: SetNull)
 
+  // Multi-tour combo checkout (December Deals): every booking in one group
+  // shares the group-level combo discount allocation and is settled by one
+  // PaymentIntent. Null on ordinary single-tour bookings.
+  comboGroupId   String?
+  comboGroup     CheckoutGroup? @relation(fields: [comboGroupId], references: [id], onDelete: SetNull)
+  comboDiscount  Decimal        @default(0) @db.Decimal(10, 2)
+
+  // Super Sale next-tour reward applied to this booking (3% off a non-hero
+  // tour for a customer who previously booked all four hero tours). Null on
+  // ordinary bookings and on the Super Sale bookings that EARN the reward.
+  superSaleRewardId       String?
+  superSaleReward         SuperSaleReward? @relation("SuperSaleRewardRedemptions", fields: [superSaleRewardId], references: [id], onDelete: SetNull)
+  superSaleRewardDiscount Decimal          @default(0) @db.Decimal(10, 2)
+
   // Offer snapshot fields (denormalized for historical accuracy — preserved even if the offer is edited/deleted)
   offerName         String?
   offerPromoCode    String?
@@ -1469,6 +1487,8 @@ model Booking {
   @@index([cancelledAt]) // Admin activity feed
   @@index([refundedAt]) // Admin activity feed
   @@index([appliedOfferId]) // Offer seat recounts (offerSeats.js) + nightly reconcile
+  @@index([comboGroupId]) // Combo group lookups (confirmation, admin, refunds)
+  @@index([superSaleRewardId]) // Super Sale reward redemption lookups
 }
 
 // A single hosted Stripe Checkout Session created to collect an outstanding
@@ -1703,6 +1723,11 @@ model CheckoutDraft {
   paymentProvider PaymentProvider @default(STRIPE)
   paypalOrderId   String?         @unique
 
+  // Multi-tour combo checkout (December Deals): the group this held item
+  // belongs to. Null on ordinary single-tour holds.
+  groupId         String?
+  group           CheckoutGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+
   stripeSessionId String?  @unique
   // HOLDING  — seats reserved, awaiting payment
   // PAID     — converted to a Booking by the completed webhook
@@ -1726,6 +1751,79 @@ model CheckoutDraft {
   @@index([guestEmail]) // Guest retry/dedup guard
   @@index([abandonedNotifiedAt]) // Recovery sweep
   @@index([optionId]) // Per-option hold lookups
+  @@index([groupId]) // Combo group lookups
+}
+
+// One multi-tour combo checkout (December Deals): a single PaymentIntent
+// covering several per-tour CheckoutDraft holds, materialized into one Booking
+// per item by the same webhook that settles single-tour holds.
+model CheckoutGroup {
+  id                    String          @id @default(cuid())
+  source                String          @default("GHANA")
+  customerId            String?
+  customer              User?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  guestName             String?
+  guestEmail            String?
+  guestPhone            String?
+  // COMBO | SPECIAL | SUPER_SALE (December Deals tiers); null for other groups
+  tier                  String?
+  // The one shared pickup selection for the whole combo (validated per tour)
+  pickup                Json?
+  currency              String          @default("USD")
+  subtotal              Decimal         @default(0) @db.Decimal(10, 2)
+  discounts             Decimal         @default(0) @db.Decimal(10, 2)
+  comboDiscount         Decimal         @default(0) @db.Decimal(10, 2)
+  total                 Decimal         @default(0) @db.Decimal(10, 2)
+  // HOLDING | PAID | EXPIRED | REFUNDED
+  status                String          @default("HOLDING")
+  paymentProvider       PaymentProvider @default(STRIPE)
+  stripePaymentIntentId String?         @unique
+  leadTraveler          Json?
+  expiresAt             DateTime
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  drafts   CheckoutDraft[]
+  bookings Booking[]
+
+  // Earned by a paid SUPER_SALE group: one 3% redirect reward for the next
+  // non-hero tour booked with the same customer email.
+  superSaleReward SuperSaleReward?
+
+  @@index([customerId])
+  @@index([status, expiresAt])
+  @@index([guestEmail])
+}
+
+/// Super Sale next-tour reward: issued once when all four hero tours are paid
+/// as one SUPER_SALE CheckoutGroup. Customer-specific (normalised email) and
+/// one-time: reserved by a checkout draft, consumed by the settled booking, or
+/// restored if that booking is cancelled/fully refunded before expiry.
+model SuperSaleReward {
+  id              String        @id @default(cuid())
+  // Canonical lowercase contact/account email of the Super Sale buyer.
+  email           String
+  customerId      String?
+  customer        User?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  sourceGroupId   String        @unique
+  sourceGroup     CheckoutGroup @relation(fields: [sourceGroupId], references: [id], onDelete: Cascade)
+  discountPercent Int           @default(3)
+  // ACTIVE | RESERVED | USED | EXPIRED | REVOKED
+  status          String        @default("ACTIVE")
+  // Draft currently holding this reward while its payment is pending.
+  reservedDraftId String?
+  expiresAt       DateTime
+  issuedAt        DateTime      @default(now())
+  usedAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  bookings Booking[] @relation("SuperSaleRewardRedemptions")
+
+  @@index([email, status])
+  @@index([status, expiresAt])
+  @@index([reservedDraftId])
+  @@index([customerId])
 }
 
 model Payout {
@@ -3960,6 +4058,8 @@ model StayBooking {
   holdExpiresAt DateTime?
   // Immutable snapshot of the rate plan's cancellation terms at booking time.
   cancellationPolicy Json?
+  // Special offers applied at booking time (id, name, discount, nights).
+  appliedOffers Json?
 
   specialRequests    String?
   cancellationReason String?
@@ -3988,6 +4088,7 @@ model StayBooking {
   refundClaims      StayRefundClaim[]
   supplierCharges   StaySupplierCharge[]
   conversations     Conversation[]
+  offerRedemptions  StayOfferRedemption[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4116,7 +4217,8 @@ model StayOffer {
   promotionKind   StayPromotionKind?
   promotionConfig Json               @default("{}")
 
-  targets StayOfferTarget[]
+  targets     StayOfferTarget[]
+  redemptions StayOfferRedemption[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -4145,6 +4247,25 @@ model StayOfferTarget {
 /// A review of a stay. Reviews are collected by the customer storefront (a
 /// separate project); this table lets the supplier workspace list and reply to
 /// them as soon as that flow exists.
+model StayOfferRedemption {
+  id             String      @id @default(cuid())
+  stayOfferId    String
+  stayOffer      StayOffer   @relation(fields: [stayOfferId], references: [id], onDelete: Cascade)
+  bookingId      String
+  booking        StayBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  propertyId     String
+  guestKey       String?
+  discountAmount Decimal     @default(0) @db.Decimal(10, 2)
+  active         Boolean     @default(true)
+  releasedAt     DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@unique([stayOfferId, bookingId])
+  @@index([stayOfferId, active])
+  @@index([guestKey, active])
+  @@index([bookingId])
+}
+
 model StayReview {
   id         String @id @default(cuid())
   supplierId String

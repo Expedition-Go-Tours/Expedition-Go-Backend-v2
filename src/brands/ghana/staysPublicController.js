@@ -24,6 +24,11 @@ const {
 } = require('./staysShared');
 const bookingPrivate = require('./staysBookingsController')._private;
 const {
+  normalizePricingData,
+  planPrice,
+  basePlanForRoom,
+} = require('./staysPricing');
+const {
   ACTIVE_BOOKING_STATUSES,
   buildAvailabilityCalendar,
 } = require('./staysAvailabilityEngine');
@@ -79,9 +84,11 @@ function propertyRatePlans(data) {
 }
 
 function planForRoom(data, roomId, planId) {
-  const plans = propertyRatePlans(data).filter((plan) => plan.roomId === roomId);
+  const allPlans = propertyRatePlans(data);
+  const plans = allPlans.filter((plan) => plan.roomId === roomId);
   if (planId) return plans.find((plan) => plan.id === planId) || null;
-  return plans[0] || null;
+  const room = propertyRooms(data).find((row) => row.id === roomId);
+  return room ? basePlanForRoom(room, allPlans) : plans[0] || null;
 }
 
 function sourceCurrency(data) {
@@ -90,9 +97,10 @@ function sourceCurrency(data) {
 
 function priceSnapshot(data, plan, room) {
   const currency = sourceCurrency(data);
-  // Prefer the room/rate-plan price; `data.pricePerNight` is only the
-  // property-level "from" fallback for older builder payloads.
-  const amount = Number(plan?.price ?? room?.price ?? data.pricePerNight ?? 0);
+  const plans = propertyRatePlans(data);
+  const amount = plan
+    ? planPrice(plan, room, plans)
+    : Number(room?.price ?? data.pricePerNight ?? 0);
   const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
   // `priceGhs` is the storefront's GHS price band field. A USD-priced builder
   // payload keeps the correct USD amount in `priceUsd` while this is converted
@@ -110,8 +118,56 @@ function publicCancellationPolicy(data, plan) {
   return paymentService.policyForPlan(plan, data);
 }
 
-function serializePublicStay(row, { detail = false } = {}) {
-  const data = objectOrEmpty(row.data);
+function serializePublicOffer(offer) {
+  const config = objectOrEmpty(offer.promotionConfig);
+  const audience = String(config.audience || 'EVERYONE').toUpperCase();
+  if (audience === 'MEMBERS' || audience === 'MEMBER' || audience === 'SECRET') return null;
+  if (offer.isActive === false) return null;
+  const now = new Date();
+  const todayKey = now.toISOString().slice(0, 10);
+  const kind = String(offer.promotionKind || '').toUpperCase();
+  if (String(offer.capacityType || '').toUpperCase() === 'CAPPED') {
+    const max = Number(offer.maxSpots) || 0;
+    if (max > 0 && (Number(offer.spotsSold) || 0) >= max) return null;
+  }
+  if (kind === 'PROPERTY_DEAL') {
+    const start = offer.startDate ? new Date(offer.startDate) : null;
+    const end = offer.endDate ? new Date(offer.endDate) : null;
+    if (start && now < start) return null;
+    if (end && now.getTime() > end.getTime() + 86400000) return null;
+  } else {
+    const endKey = offer.endDate ? new Date(offer.endDate).toISOString().slice(0, 10) : null;
+    if (endKey && todayKey > endKey) return null;
+    if (config.bookStartAt && now < new Date(config.bookStartAt)) return null;
+    if (config.bookEndAt && now.getTime() > new Date(config.bookEndAt).getTime() + 86400000) return null;
+  }
+  return {
+    id: offer.id,
+    name: offer.name,
+    promotionKind: offer.promotionKind || null,
+    offerType: offer.offerType,
+    discountType: offer.discountType,
+    discountPercentage: Number(offer.discountPercentage) || 0,
+    fixedDiscountValue: offer.fixedDiscountValue != null ? Number(offer.fixedDiscountValue) : null,
+    requiresPromoCode: Boolean(offer.promoCode),
+    stackable: Boolean(offer.stackable),
+    specificWeekdays: Array.isArray(offer.specificWeekdays) ? offer.specificWeekdays : [],
+    timeSlotMode: offer.timeSlotMode,
+    startDate: offer.startDate,
+    endDate: offer.endDate,
+    promotionConfig: {
+      bookWindow: config.bookWindow || null,
+      lengthOfStay: config.lengthOfStay || null,
+      minimumNights: config.minimumNights ?? null,
+      availableMonths: config.availableMonths || [],
+      bookStartAt: config.bookStartAt || null,
+      bookEndAt: config.bookEndAt || null,
+    },
+  };
+}
+
+function serializePublicStay(row, { detail = false, offers = [] } = {}) {
+  const data = normalizePricingData(objectOrEmpty(row.data));
   const rooms = propertyRooms(data);
   const plans = propertyRatePlans(data);
   const primaryRoom = rooms[0] || null;
@@ -170,6 +226,7 @@ function serializePublicStay(row, { detail = false } = {}) {
     revision: row.revision || 0,
     createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
     updatedAt: row.updatedAt ? new Date(row.updatedAt).toISOString() : null,
+    offers: (offers || []).map(serializePublicOffer).filter(Boolean),
     ...(detail
       ? {
         rooms: rooms.map((room) => {
@@ -267,7 +324,23 @@ function valueAddIdsFrom(body) {
     : [];
 }
 
-async function quoteFor({ property, room, plan, checkIn, checkOut, nights, travellers, valueAddIds }) {
+function promoCodeFrom(body) {
+  return typeof body?.promoCode === 'string' ? body.promoCode.trim().toUpperCase() : '';
+}
+
+async function quoteFor({
+  property,
+  room,
+  plan,
+  checkIn,
+  checkOut,
+  nights,
+  travellers,
+  valueAddIds,
+  promoCode = '',
+  guestKey = null,
+  audience = 'everyone',
+}) {
   const pricing = await bookingPrivate.priceStayNights({
     tx: prisma,
     property,
@@ -278,6 +351,9 @@ async function quoteFor({ property, room, plan, checkIn, checkOut, nights, trave
     nights,
     travellers,
     valueAddIds,
+    promoCode,
+    guestKey,
+    audience,
   });
   const data = objectOrEmpty(property.data);
   const currency = sourceCurrency(data);
@@ -288,6 +364,8 @@ async function quoteFor({ property, room, plan, checkIn, checkOut, nights, trave
     sourceCurrency: currency,
     sourceAmount: round(pricing.total),
     amount: paymentService.toUsd(pricing.total, currency, fxRate),
+    originalAmount: paymentService.toUsd(pricing.originalTotal ?? pricing.total, currency, fxRate),
+    appliedOffers: pricing.appliedOffers || [],
     fxRate,
     cancellationPolicy: publicCancellationPolicy(data, plan),
   };
@@ -307,7 +385,25 @@ exports.listStays = catchAsync(async (req, res) => {
     take: 200,
   });
 
-  let stays = rows.map((row) => serializePublicStay(row));
+  let offersByProperty = new Map();
+  try {
+    if (prisma.stayOffer?.findMany && rows.length) {
+      const offerRows = await prisma.stayOffer.findMany({
+        where: { isActive: true, supplierId: { in: [...new Set(rows.map((row) => row.supplierId))] } },
+        include: { targets: true },
+      });
+      for (const offer of offerRows) {
+        for (const target of offer.targets || []) {
+          const list = offersByProperty.get(target.propertyId) || [];
+          list.push(offer);
+          offersByProperty.set(target.propertyId, list);
+        }
+      }
+    }
+  } catch {
+    offersByProperty = new Map();
+  }
+  let stays = rows.map((row) => serializePublicStay(row, { offers: offersByProperty.get(row.id) || [] }));
   if (q) {
     stays = stays.filter((stay) => {
       const haystack = [stay.name, stay.city, stay.area, stay.region, stay.type, ...(stay.features || []), ...(stay.categories || [])]
@@ -336,7 +432,18 @@ exports.listStays = catchAsync(async (req, res) => {
 
 exports.getStay = catchAsync(async (req, res) => {
   const row = await findPublicProperty(req.params.slug);
-  res.status(200).json({ status: 'success', data: { stay: serializePublicStay(row, { detail: true }) } });
+  let offers = [];
+  try {
+    if (prisma.stayOffer?.findMany) {
+      offers = await prisma.stayOffer.findMany({
+        where: { isActive: true, supplierId: row.supplierId, targets: { some: { propertyId: row.id } } },
+        include: { targets: true },
+      });
+    }
+  } catch {
+    offers = [];
+  }
+  res.status(200).json({ status: 'success', data: { stay: serializePublicStay(row, { detail: true, offers }) } });
 });
 
 /**
@@ -485,12 +592,17 @@ exports.getAvailability = catchAsync(async (req, res) => {
           nights,
           travellers,
           valueAddIds: valueAddIdsFrom({ valueAddIds: req.query.valueAddIds }),
+          promoCode: promoCodeFrom(req.query),
+          guestKey: req.user?.id || null,
+          audience: 'everyone',
         });
         checked.push({
           ratePlanId: plan?.id || null,
           ratePlanName: plan?.name || null,
           available: true,
           amount: quote.amount,
+          originalAmount: quote.originalAmount,
+          appliedOffers: quote.appliedOffers,
           sourceAmount: quote.sourceAmount,
           sourceCurrency: quote.sourceCurrency,
           fxRate: quote.fxRate,
@@ -557,6 +669,9 @@ exports.quote = catchAsync(async (req, res) => {
     nights,
     travellers,
     valueAddIds: valueAddIdsFrom(body),
+    promoCode: promoCodeFrom(body),
+    guestKey: req.user?.id || body.guestEmail || null,
+    audience: req.user?.isMember ? 'members' : 'everyone',
   });
 
   res.status(200).json({
@@ -636,6 +751,7 @@ exports.createBooking = catchAsync(async (req, res) => {
     if (!room) throw new AppError('Room not found', 404);
     const plan = planForRoom(data, room.id, body.ratePlanId || null);
     if (body.ratePlanId && !plan) throw new AppError('Rate plan not found for this room', 404);
+    const guestKey = req.user?.id || null;
     const pricing = await bookingPrivate.priceStayNights({
       tx,
       property,
@@ -646,6 +762,14 @@ exports.createBooking = catchAsync(async (req, res) => {
       nights,
       travellers,
       valueAddIds,
+      promoCode: promoCodeFrom(body),
+      guestKey,
+      audience: req.user?.isMember ? 'members' : 'everyone',
+    });
+    await bookingPrivate.reserveAppliedOffers(tx, {
+      appliedOffers: pricing.appliedOffers || [],
+      guestKey,
+      propertyId: property.id,
     });
     const currency = sourceCurrency(data);
     const fxRate = currency === 'USD' ? 1 : paymentService.STAYS_GHS_PER_USD();
@@ -683,6 +807,7 @@ exports.createBooking = catchAsync(async (req, res) => {
         status: 'NEW',
         paymentStatus: 'PENDING',
         origin: 'MARKETPLACE',
+        appliedOffers: pricing.appliedOffers || [],
         paymentTiming,
         paymentDueAt: paymentTiming === 'later' ? due : null,
         holdExpiresAt,
@@ -724,6 +849,19 @@ exports.createBooking = catchAsync(async (req, res) => {
         refunds: true,
       },
     });
+    if ((pricing.appliedOffers || []).length && tx.stayOfferRedemption?.createMany) {
+      await tx.stayOfferRedemption.createMany({
+        data: pricing.appliedOffers.map((applied) => ({
+          stayOfferId: applied.offerId,
+          bookingId: created.id,
+          propertyId: property.id,
+          guestKey,
+          discountAmount: applied.discount,
+          active: true,
+        })),
+        skipDuplicates: true,
+      });
+    }
     return created;
   }, { isolationLevel: 'ReadCommitted', timeout: 15000, maxWait: 10000 });
 

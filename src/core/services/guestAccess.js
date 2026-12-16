@@ -40,15 +40,17 @@ function hashToken(token) {
  * Mint a token bound to a draft (pay-now, before settlement) or a booking
  * (pay-later, or a draft that has already materialized).
  */
-async function issueGuestAccess({ draftId = null, bookingId = null } = {}) {
-  if (!draftId && !bookingId) throw new Error('issueGuestAccess needs a draftId or bookingId');
+async function issueGuestAccess({ draftId = null, bookingId = null, groupId = null } = {}) {
+  if (!draftId && !bookingId && !groupId) {
+    throw new Error('issueGuestAccess needs a draftId or bookingId');
+  }
 
   const prisma = require('./prismaClient');
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + ttlDays() * 24 * 3600 * 1000);
 
   await prisma.guestAccess.create({
-    data: { tokenHash: hashToken(token), draftId, bookingId, expiresAt },
+    data: { tokenHash: hashToken(token), draftId, bookingId, groupId, expiresAt },
   });
 
   return { token, expiresAt };
@@ -86,6 +88,7 @@ function ownsGuest(req, resource = {}) {
   if (!access) return false;
   if (resource.draftId && access.draftId === resource.draftId) return true;
   if (resource.bookingId && access.bookingId === resource.bookingId) return true;
+  if (resource.groupId && access.groupId === resource.groupId) return true;
   // A pay-now token still points at the draft until the webhook re-points it;
   // after settlement the caller may only know the booking id.
   return false;
@@ -106,7 +109,7 @@ async function bindGuestAccessToBooking(draftId, bookingId) {
 }
 
 /** Kill every token issued for a draft/booking (cancelled, refunded, claimed). */
-async function revokeGuestAccess({ draftId = null, bookingId = null } = {}) {
+async function revokeGuestAccess({ draftId = null, bookingId = null, groupId = null } = {}) {
   try {
     const prisma = require('./prismaClient');
     await prisma.guestAccess.deleteMany({
@@ -114,6 +117,7 @@ async function revokeGuestAccess({ draftId = null, bookingId = null } = {}) {
         OR: [
           ...(draftId ? [{ draftId }] : []),
           ...(bookingId ? [{ bookingId }] : []),
+          ...(groupId ? [{ groupId }] : []),
         ],
       },
     });

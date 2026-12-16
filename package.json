@@ -38,6 +38,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "backfill:stays-slugs": "node scripts/backfill-stays-slugs.js",
+    "backfill:stays-pricing": "node scripts/backfill-stays-pricing.js",
     "backfill:tour-places": "node scripts/backfill-tour-places.js"
   },
   "keywords": [],
