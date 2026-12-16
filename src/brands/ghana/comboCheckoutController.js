@@ -350,34 +350,43 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
 
   const priced = await priceComboItems(items, { customerId, forConfirm: true });
 
-  // Pickup is ONE shared selection for the whole combo. Every pickup-enabled
-  // tour must accept it; "pickup later" is not allowed on combo orders. The
-  // shared input is normalised per tour (an in-zone tour gets a clean
-  // selection even when another tour needed the out-of-zone skipValidation flag).
+  // Pickup is ONE shared selection for the whole combo. Customers can either
+  // confirm it now (validated per pickup-enabled tour) or choose "pickup
+  // later", which stores a deferred snapshot on every pickup-enabled tour so
+  // they can add the location after booking (same as single-tour "arrange
+  // later"). Confirmed out-of-zone addresses keep skipValidation.
   const pickupItems = priced.items.filter((entry) => entry.requiresPickup);
-  const payloadPickup = pickupItems.length > 0 ? pickup : undefined;
+  const pickupDeferred = pickupItems.length > 0 && pickup && pickup.pickupLater === true;
+  const payloadPickup = pickupItems.length > 0
+    ? (pickupDeferred ? { pickupLater: true } : pickup)
+    : undefined;
   const pickupForTour = new Map();
   if (pickupItems.length > 0) {
-    if (isPickupLaterOnly(pickup)) {
-      return next(new AppError('Confirm your pickup location before booking.', 400));
-    }
-    for (const entry of pickupItems) {
-      const config = parseBlob(entry._tour.bookingAndTickets) || {};
-      const resolved = resolvePickupSelection(pickup, config);
-      if (!resolved.ok) {
-        return next(new AppError(`"${entry.title}": ${resolved.error || 'Choose a valid pickup location.'}`, 400));
+    if (pickupDeferred) {
+      for (const entry of pickupItems) {
+        pickupForTour.set(entry.tourId, { pickupLater: true, skipValidation: true });
       }
-      const snap = resolved.pickup;
-      const confirmed = snap && !!(snap.address || snap.areaName || snap.locationName);
-      if (!snap || !confirmed) {
-        return next(new AppError(`"${entry.title}": confirm your pickup location before booking.`, 400));
+    } else if (isPickupLaterOnly(pickup)) {
+      return next(new AppError('Choose a pickup location now or choose to add it later.', 400));
+    } else {
+      for (const entry of pickupItems) {
+        const config = parseBlob(entry._tour.bookingAndTickets) || {};
+        const resolved = resolvePickupSelection(pickup, config);
+        if (!resolved.ok) {
+          return next(new AppError(`"${entry.title}": ${resolved.error || 'Choose a valid pickup location.'}`, 400));
+        }
+        const snap = resolved.pickup;
+        const confirmed = snap && !!(snap.address || snap.areaName || snap.locationName);
+        if (!snap || !confirmed) {
+          return next(new AppError(`"${entry.title}": confirm your pickup location before booking.`, 400));
+        }
+        // Prefer a clean (non-skipValidation) resolution when the address is in
+        // this tour's zone; otherwise keep skipValidation for the confirmed
+        // out-of-zone address (same as the single-tour checkout).
+        const clean = resolvePickupSelection({ ...pickup, skipValidation: false }, config);
+        const cleanConfirmed = clean.ok && clean.pickup && !!(clean.pickup.address || clean.pickup.areaName || clean.pickup.locationName);
+        pickupForTour.set(entry.tourId, cleanConfirmed ? { ...pickup, skipValidation: false } : { ...pickup, skipValidation: true });
       }
-      // Prefer a clean (non-skipValidation) resolution when the address is in
-      // this tour's zone; otherwise keep skipValidation for the confirmed
-      // out-of-zone address (same as the single-tour checkout).
-      const clean = resolvePickupSelection({ ...pickup, skipValidation: false }, config);
-      const cleanConfirmed = clean.ok && clean.pickup && !!(clean.pickup.address || clean.pickup.areaName || clean.pickup.locationName);
-      pickupForTour.set(entry.tourId, cleanConfirmed ? { ...pickup, skipValidation: false } : { ...pickup, skipValidation: true });
     }
   }
 

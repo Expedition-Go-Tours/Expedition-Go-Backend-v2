@@ -6,7 +6,7 @@ const EXTRA = 'extra-tour-id';
 const mockPrisma = {
   tour: { findFirst: jest.fn() },
   travioGhanaTour: { findUnique: jest.fn() },
-  checkoutGroup: { findUnique: jest.fn(), update: jest.fn() },
+  checkoutGroup: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
   checkoutDraft: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
 
@@ -57,11 +57,15 @@ jest.mock('../../src/core/services/stripeHelpers', () => ({
   ensureStripeCustomer: jest.fn(async () => null),
 }));
 
+const stripeHelpers = require('../../src/core/services/stripeHelpers');
+
 jest.mock('../../src/core/services/checkoutHold', () => ({
   acquireHold: jest.fn(),
   releaseHold: jest.fn(async () => true),
   HOLD_MINUTES: 30,
 }));
+
+const checkoutHold = require('../../src/core/services/checkoutHold');
 
 jest.mock('../../src/core/services/bookingConflict', () => ({
   findConflictingBooking: jest.fn(async () => null),
@@ -125,14 +129,29 @@ async function callCalculate(body) {
   return { res, next };
 }
 
+async function callConfirm(body) {
+  const req = { body, user: null };
+  const res = makeRes();
+  const next = jest.fn();
+  await controller.confirmComboBooking(req, res, next);
+  return { res, next };
+}
+
 beforeEach(() => {
   jest.useFakeTimers().setSystemTime(new Date('2026-12-16T12:00:00Z'));
   jest.clearAllMocks();
   mockPrisma.tour.findFirst.mockImplementation(async ({ where }) => tourFor(where.id));
   mockPrisma.travioGhanaTour.findUnique.mockResolvedValue({ isActive: true });
+  mockPrisma.checkoutGroup.create.mockImplementation(async ({ data }) => ({ id: 'group-1', ...data }));
+  mockPrisma.checkoutGroup.update.mockResolvedValue({});
   tourHelpers.checkTourAvailability.mockResolvedValue({ available: true, availableSpots: 20 });
   tourHelpers.calculateTourPrice.mockImplementation(async (tour) => priceFor(tour));
   availabilityCore.evaluateBookingAvailability.mockResolvedValue({ ok: true });
+  stripeHelpers.createCustomCheckoutPaymentIntent.mockResolvedValue({
+    id: 'pi_123',
+    client_secret: 'cs_123',
+  });
+  checkoutHold.acquireHold.mockImplementation(async ({ tourId }) => ({ draftId: `draft-${tourId}` }));
 });
 
 afterEach(() => {
@@ -227,6 +246,74 @@ describe('POST /checkout/combo/calculate', () => {
     const { next } = await callCalculate({ items: [item(capeCoast), item(accraCity)] });
     expect(next).toHaveBeenCalled();
     expect(next.mock.calls[0][0].statusCode).toBe(400);
+  });
+});
+
+describe('POST /checkout/combo/confirm — shared pickup choice', () => {
+  const item = (tourId) => ({
+    tourId,
+    travelDate: '2026-12-20',
+    travelers: { adults: 2, children: 0, infants: 0 },
+  });
+  const body = (pickup) => ({
+    items: [item(capeCoast), item(accraCity)],
+    ...(pickup !== undefined ? { pickup } : {}),
+    leadTraveler: { name: 'Test User', email: 'test@example.com', phone: '+233241234567' },
+  });
+
+  it('accepts "pickup later" and stores a deferred pickup on every pickup-enabled tour', async () => {
+    const { res, next } = await callConfirm(body({ pickupLater: true }));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockPrisma.checkoutGroup.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ pickup: { pickupLater: true } }),
+      }),
+    );
+    expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(2);
+    for (const call of checkoutHold.acquireHold.mock.calls) {
+      expect(call[0].payload.pickup).toEqual({ pickupLater: true, skipValidation: true });
+    }
+  });
+
+  it('rejects a missing pickup when the customer did not choose "pickup later"', async () => {
+    const { next } = await callConfirm(body(undefined));
+
+    expect(next).toHaveBeenCalled();
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toMatch(/choose a pickup location now or choose to add it later/i);
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
+  });
+
+  it('keeps validating a confirmed in-area pickup as before', async () => {
+    const pickup = {
+      address: { name: 'Accra', address: 'Accra, Ghana', lat: 5.6, lng: -0.2 },
+    };
+    const { res, next } = await callConfirm(body(pickup));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockPrisma.checkoutGroup.create.mock.calls[0][0].data.pickup).toEqual(pickup);
+    for (const call of checkoutHold.acquireHold.mock.calls) {
+      expect(call[0].payload.pickup).toEqual({ ...pickup, skipValidation: false });
+    }
+  });
+
+  it('keeps skipValidation for a confirmed out-of-zone pickup', async () => {
+    const pickup = {
+      address: { name: 'Kumasi', address: 'Kumasi, Ghana', lat: 6.6885, lng: -1.6244 },
+      skipValidation: true,
+    };
+    const { res, next } = await callConfirm(body(pickup));
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    for (const call of checkoutHold.acquireHold.mock.calls) {
+      expect(call[0].payload.pickup).toEqual({ ...pickup, skipValidation: true });
+    }
   });
 });
 
