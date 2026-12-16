@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1.7
+# syntax=mirror.gcr.io/docker/dockerfile:1.7
 #
 # Two applications, one build definition.
 #
@@ -14,7 +14,7 @@
 # are applied once, by a separate coordinated job (`prisma migrate deploy`), and
 # never by an API container racing another API container.
 
-ARG NODE_IMAGE=node:22-slim
+ARG NODE_IMAGE=mirror.gcr.io/library/node:22-slim
 
 # ─────────────────────────────────────────────────────────────────────────────
 # base — OS packages needed by Prisma's query engine and by signal handling
