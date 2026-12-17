@@ -358,6 +358,40 @@ describe('processStripeWebhook', () => {
     );
   });
 
+  it('expires the matching combo group and drafts on payment_intent.canceled', async () => {
+    const cancelTx = {
+      stripeEvent: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      checkoutGroup: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      checkoutDraft: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'draft-1' }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      booking: { updateMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    };
+    tx = cancelTx;
+    prisma.$transaction.mockImplementation(async (cb) => { await cb(cancelTx); });
+
+    await processStripeWebhook({
+      id: 'evt_cancel',
+      type: 'payment_intent.canceled',
+      data: { object: { id: 'pi_combo', metadata: { comboGroupId: 'group-1' } } },
+    });
+
+    expect(cancelTx.checkoutGroup.updateMany).toHaveBeenCalledWith({
+      where: { id: 'group-1', status: 'HOLDING' },
+      data: { status: 'EXPIRED' },
+    });
+    expect(cancelTx.checkoutDraft.updateMany).toHaveBeenCalledWith({
+      where: { groupId: 'group-1', status: 'HOLDING' },
+      data: { status: 'EXPIRED' },
+    });
+    expect(cancelTx.booking.updateMany).not.toHaveBeenCalled();
+  });
+
   it('handles unhandled event types gracefully', async () => {
     const stripeEvent = mockStripeEvent('charge.updated');
     await processStripeWebhook(stripeEvent);

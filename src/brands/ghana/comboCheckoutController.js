@@ -36,6 +36,7 @@ const { findConflictingBooking, resolveCheckoutConflict } = require('../../core/
 const { validateEmailDomain } = require('../../core/services/bookingEmail');
 const { guestCheckoutEnabled, issueGuestAccess, ownsGuest } = require('../../core/services/guestAccess');
 const { resolveAllowedClientUrl } = require('../../core/services/clientOrigin');
+const { settleOrExpireStripeComboGroup } = require('../../core/services/comboGroupLifecycle');
 const getConfig = require('../../core/services/getConfig');
 const { getBrand } = require('../../../config/brands');
 const {
@@ -300,6 +301,118 @@ const calculateComboCheckout = catchAsync(async (req, res) => {
   res.status(200).json({ status: 'success', data: publicResponse(result) });
 });
 
+function travelersSignature(travelers) {
+  const t = travelers && typeof travelers === 'object' ? travelers : {};
+  const details = Array.isArray(t.details) ? t.details.length : 0;
+  return `${Number(t.adults) || 0}:${Number(t.children) || 0}:${Number(t.infants) || 0}:${details}`;
+}
+
+function comboSubmissionSignature(items) {
+  return items
+    .map((item) => {
+      const date = typeof item.travelDate === 'string'
+        ? item.travelDate.slice(0, 10)
+        : new Date(item.travelDate).toISOString().slice(0, 10);
+      return [
+        item.tourId,
+        date,
+        item.selectedTime || '',
+        item.optionId || '',
+        travelersSignature(item.travelers),
+      ].join('|');
+    })
+    .sort()
+    .join(';');
+}
+
+function draftSubmissionSignature(drafts) {
+  return drafts
+    .filter((draft) => draft.status === 'HOLDING')
+    .map((draft) => {
+      const date = new Date(draft.travelDate).toISOString().slice(0, 10);
+      const payload = draft.payload && typeof draft.payload === 'object' ? draft.payload : {};
+      return [
+        draft.tourId,
+        date,
+        draft.selectedTime || '',
+        draft.optionId || payload._optionId || '',
+        travelersSignature(payload.travelers),
+      ].join('|');
+    })
+    .sort()
+    .join(';');
+}
+
+/**
+ * Reuse an identical unexpired HOLDING Stripe combo group for this signed-in
+ * customer instead of creating another PaymentIntent on a double-click or
+ * retry. Only returns a group whose Stripe intent is still confirmable.
+ */
+async function findReusableStripeComboGroup({ customerId, priced, pickup, now }) {
+  if (!customerId || typeof prisma.checkoutGroup.findMany !== 'function') return null;
+  const targetSig = comboSubmissionSignature(
+    priced.items.map((entry) => ({
+      tourId: entry.tourId,
+      travelDate: entry.travelDate,
+      selectedTime: entry.selectedTime || null,
+      optionId: entry.optionId || null,
+      travelers: entry.travelers,
+    })),
+  );
+
+  const candidates = await prisma.checkoutGroup.findMany({
+    where: {
+      customerId,
+      status: 'HOLDING',
+      paymentProvider: 'STRIPE',
+      expiresAt: { gt: now },
+      stripePaymentIntentId: { not: null },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 10,
+    include: {
+      drafts: {
+        select: {
+          id: true,
+          tourId: true,
+          travelDate: true,
+          selectedTime: true,
+          optionId: true,
+          payload: true,
+          status: true,
+        },
+      },
+    },
+  }).catch(() => []);
+
+  for (const group of candidates) {
+    if (!Array.isArray(group.drafts) || group.drafts.length !== priced.items.length) continue;
+    if (group.drafts.some((draft) => draft.status !== 'HOLDING')) continue;
+    if (draftSubmissionSignature(group.drafts) !== targetSig) continue;
+    if (JSON.stringify(group.pickup || null) !== JSON.stringify(pickup || null)) continue;
+
+    try {
+      const pi = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
+      const reusableStatuses = new Set([
+        'requires_payment_method',
+        'requires_confirmation',
+        'requires_action',
+        'processing',
+      ]);
+      if (reusableStatuses.has(pi.status) && pi.client_secret) {
+        return {
+          group,
+          paymentIntent: pi,
+          draftIds: group.drafts.map((draft) => draft.id).filter(Boolean),
+        };
+      }
+    } catch (err) {
+      console.warn(`[Travio Ghana] Could not inspect existing combo intent ${group.stripePaymentIntentId}:`, err.message);
+    }
+  }
+  return null;
+}
+
 /** POST /travioghana/checkout/combo/confirm */
 const confirmComboBooking = catchAsync(async (req, res, next) => {
   assertCheckoutOpen();
@@ -447,6 +560,36 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
     }
   }
   const provider = requestedProvider;
+
+  if (provider === 'stripe' && customerId) {
+    const reusable = await findReusableStripeComboGroup({
+      customerId,
+      priced,
+      pickup: payloadPickup || null,
+      now: new Date(),
+    });
+    if (reusable) {
+      const { group: existingGroup, paymentIntent, draftIds } = reusable;
+      return res.status(201).json({
+        status: 'success',
+        data: {
+          tier: priced.classification.tier,
+          totals,
+          payment: {
+            provider: 'stripe',
+            groupId: existingGroup.id,
+            draftIds,
+            paymentIntentId: paymentIntent.id,
+            clientSecret: paymentIntent.client_secret,
+            amount: Number(existingGroup.total),
+            currency: existingGroup.currency,
+            expiresAt: existingGroup.expiresAt,
+          },
+          message: 'Continuing your existing secure payment…',
+        },
+      });
+    }
+  }
 
   const group = await prisma.checkoutGroup.create({
     data: {
@@ -650,18 +793,29 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
   let payment = null;
 
   if (status === 'HOLDING' && group.expiresAt <= new Date()) {
-    if (group.stripePaymentIntentId && group.stripePaymentIntentId.startsWith('pi_')) {
-      await getStripe().paymentIntents.cancel(group.stripePaymentIntentId).catch(() => {});
+    if (group.paymentProvider === 'STRIPE') {
+      const outcome = await settleOrExpireStripeComboGroup(group.id);
+      if (outcome.outcome === 'materialized') status = 'PAID';
+      else if (outcome.outcome === 'refunded' || outcome.outcome === 'refund_failed') status = 'REFUNDED';
+      else if (outcome.outcome === 'expired') status = 'EXPIRED';
+    } else {
+      if (group.stripePaymentIntentId && group.stripePaymentIntentId.startsWith('pi_')) {
+        await getStripe().paymentIntents.cancel(group.stripePaymentIntentId).catch(() => {});
+      }
+      await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
+      await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
+      status = 'EXPIRED';
     }
-    await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
-    await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
-    status = 'EXPIRED';
   } else if (status === 'HOLDING' && group.paymentProvider === 'PAYPAL') {
     payment = { provider: 'paypal', paypalOrderId: group.paypalOrderId || null };
   } else if (status === 'HOLDING' && group.stripePaymentIntentId) {
     try {
       const pi = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
-      if (pi.status === 'canceled') {
+      if (pi.status === 'succeeded') {
+        const outcome = await settleOrExpireStripeComboGroup(group.id);
+        if (outcome.outcome === 'materialized') status = 'PAID';
+        else if (outcome.outcome === 'refunded' || outcome.outcome === 'refund_failed') status = 'REFUNDED';
+      } else if (pi.status === 'canceled') {
         await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
         await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
         status = 'EXPIRED';
@@ -864,10 +1018,29 @@ const releaseComboCheckoutGroup = catchAsync(async (req, res) => {
   const { groupId } = req.params;
   const group = await prisma.checkoutGroup.findUnique({
     where: { id: groupId },
-    select: { id: true, customerId: true, status: true, stripePaymentIntentId: true },
+    select: {
+      id: true,
+      customerId: true,
+      status: true,
+      paymentProvider: true,
+      stripePaymentIntentId: true,
+    },
   });
   if (!requestOwnsGroup(req, group) || group.status !== 'HOLDING') {
-    return res.status(200).json({ status: 'success', data: { released: false } });
+    return res.status(200).json({ status: 'success', data: { released: false, status: group?.status || null } });
+  }
+
+  if (group.paymentProvider === 'STRIPE') {
+    const outcome = await settleOrExpireStripeComboGroup(group.id);
+    const released = outcome.outcome === 'expired';
+    const status = outcome.outcome === 'materialized'
+      ? 'PAID'
+      : outcome.outcome === 'refunded' || outcome.outcome === 'refund_failed'
+        ? 'REFUNDED'
+        : outcome.outcome === 'expired'
+          ? 'EXPIRED'
+          : 'HOLDING';
+    return res.status(200).json({ status: 'success', data: { released, status } });
   }
 
   if (group.stripePaymentIntentId && group.stripePaymentIntentId.startsWith('pi_')) {
@@ -876,7 +1049,7 @@ const releaseComboCheckoutGroup = catchAsync(async (req, res) => {
   await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
   await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
 
-  res.status(200).json({ status: 'success', data: { released: true } });
+  res.status(200).json({ status: 'success', data: { released: true, status: 'EXPIRED' } });
 });
 
 module.exports = {

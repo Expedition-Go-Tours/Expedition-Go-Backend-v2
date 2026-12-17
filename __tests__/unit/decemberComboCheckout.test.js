@@ -16,7 +16,7 @@ const ITEM_DATES = {
 const mockPrisma = {
   tour: { findFirst: jest.fn() },
   travioGhanaTour: { findUnique: jest.fn() },
-  checkoutGroup: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
+  checkoutGroup: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
   checkoutDraft: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
 
@@ -148,8 +148,8 @@ async function callCalculate(body) {
   return { res, next };
 }
 
-async function callConfirm(body) {
-  const req = { body, user: null };
+async function callConfirm(body, user = null) {
+  const req = { body, user };
   const res = makeRes();
   const next = jest.fn();
   await controller.confirmComboBooking(req, res, next);
@@ -161,6 +161,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPrisma.tour.findFirst.mockImplementation(async ({ where }) => tourFor(where.id));
   mockPrisma.travioGhanaTour.findUnique.mockResolvedValue({ isActive: true });
+  mockPrisma.checkoutGroup.findMany.mockResolvedValue([]);
   mockPrisma.checkoutGroup.create.mockImplementation(async ({ data }) => ({ id: 'group-1', ...data }));
   mockPrisma.checkoutGroup.update.mockResolvedValue({});
   tourHelpers.checkTourAvailability.mockResolvedValue({ available: true, availableSpots: 20 });
@@ -389,6 +390,72 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
       );
     },
   );
+
+  it('reuses an identical unexpired HOLDING Stripe group instead of creating another PaymentIntent', async () => {
+    const items = [item(capeCoast), item(accraCity)];
+    stripeHelpers.getStripe.mockReturnValue({
+      paymentIntents: {
+        retrieve: jest.fn(async () => ({
+          id: 'pi_existing',
+          status: 'requires_payment_method',
+          client_secret: 'cs_existing',
+        })),
+        cancel: jest.fn(),
+      },
+    });
+    mockPrisma.checkoutGroup.findMany.mockResolvedValue([
+      {
+        id: 'group-existing',
+        status: 'HOLDING',
+        paymentProvider: 'STRIPE',
+        picks: undefined,
+        pickup: { pickupLater: true },
+        total: 160,
+        currency: 'USD',
+        expiresAt: new Date('2026-12-16T12:30:00Z'),
+        stripePaymentIntentId: 'pi_existing',
+        drafts: [
+          {
+            id: 'draft-a',
+            tourId: capeCoast,
+            travelDate: new Date(`${ITEM_DATES[capeCoast]}T00:00:00Z`),
+            selectedTime: null,
+            optionId: null,
+            status: 'HOLDING',
+            payload: { travelers: { adults: 2 } },
+          },
+          {
+            id: 'draft-b',
+            tourId: accraCity,
+            travelDate: new Date(`${ITEM_DATES[accraCity]}T00:00:00Z`),
+            selectedTime: null,
+            optionId: null,
+            status: 'HOLDING',
+            payload: { travelers: { adults: 2 } },
+          },
+        ],
+      },
+    ]);
+
+    const { res, next } = await callConfirm(
+      body({ pickupLater: true }, items),
+      { id: 'cust-1' },
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    const payment = res.json.mock.calls[0][0].data.payment;
+    expect(payment).toMatchObject({
+      provider: 'stripe',
+      groupId: 'group-existing',
+      paymentIntentId: 'pi_existing',
+      clientSecret: 'cs_existing',
+      amount: 160,
+    });
+    expect(payment.draftIds).toEqual(['draft-a', 'draft-b']);
+  });
 
   it('rejects duplicate travel dates before creating holds or payment', async () => {
     const items = [

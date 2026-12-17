@@ -24,6 +24,7 @@
  */
 
 const { getStripe, handlePaymentSucceeded, createRefund } = require('./stripeHelpers');
+const { expireStaleStripeComboGroups, settleOrExpireStripeComboGroup } = require('./comboGroupLifecycle');
 // Refunds must follow the provider that took the money. This path used to call
 // Stripe directly, which would have failed for a PayPal-settled booking.
 const { refundBookingPayment } = require('./payments');
@@ -489,11 +490,16 @@ async function cancelStalePendingAfterTravelDate() {
  * Runs every 5 minutes from the CLEANUP worker (same cadence as stale
  * PENDING bookings).
  */
-const HOLD_GRACE_MINUTES = 10;
+const HOLD_GRACE_MINUTES = 2;
 
 async function expireCheckoutHolds() {
   const prisma = require('./prismaClient');
   const { materializeHold, releaseHold } = require('./checkoutHold');
+
+  // Multi-tour Stripe combos own one PaymentIntent per group. Settle/expire
+  // them as a whole first so an abandoned group can never leave a dangling
+  // PaymentIntent behind or depend on the browser polling its status endpoint.
+  const comboSummary = await expireStaleStripeComboGroups();
 
   const graceCutoff = new Date(Date.now() - (DEFAULT_GRACE_MINUTES + HOLD_GRACE_MINUTES) * 60 * 1000);
 
@@ -506,16 +512,25 @@ async function expireCheckoutHolds() {
     take: SWEEP_LIMIT,
   });
 
-  if (stale.length === 0) return { stale: 0, materialized: 0, released: 0 };
+  if (stale.length === 0) {
+    return {
+      stale: comboSummary.stale,
+      materialized: comboSummary.materialized,
+      released: comboSummary.expired,
+      combos: comboSummary,
+    };
+  }
 
-  let materialized = 0;
-  let released = 0;
+  let materialized = comboSummary.materialized;
+  let released = comboSummary.expired;
   const handledPaypalGroups = new Set();
+  const handledStripeGroups = new Set();
 
   for (const draft of stale) {
-    // December combo PayPal holds belong to a CheckoutGroup with ONE shared
-    // PayPal order: resolve the whole group once instead of expiring its
-    // drafts independently (which could drop a paid combo).
+    // Combo holds belong to a CheckoutGroup with ONE shared payment
+    // (Stripe PaymentIntent or PayPal order): resolve the whole group once
+    // instead of expiring its drafts independently (which could drop a paid
+    // combo or leave its provider intent dangling).
     if (draft.groupId && prisma.checkoutGroup) {
       const group = await prisma.checkoutGroup
         .findUnique({
@@ -523,6 +538,18 @@ async function expireCheckoutHolds() {
           select: { id: true, status: true, paymentProvider: true, paypalOrderId: true },
         })
         .catch(() => null);
+
+      if (group && group.status !== 'HOLDING') continue;
+
+      if (group?.paymentProvider === 'STRIPE') {
+        if (handledStripeGroups.has(group.id)) continue;
+        handledStripeGroups.add(group.id);
+        const outcome = await settleOrExpireStripeComboGroup(group.id);
+        if (outcome.outcome === 'materialized') materialized += 1;
+        else if (outcome.outcome === 'expired') released += 1;
+        continue;
+      }
+
       if (group?.paymentProvider === 'PAYPAL') {
         if (handledPaypalGroups.has(group.id)) continue;
         handledPaypalGroups.add(group.id);
@@ -707,7 +734,12 @@ async function expireCheckoutHolds() {
   }
 
   console.log(`[BookingCleanup] Hold sweep: ${stale.length} stale → ${materialized} materialized, ${released} released`);
-  return { stale: stale.length, materialized, released };
+  return {
+    stale: stale.length + comboSummary.stale,
+    materialized,
+    released,
+    combos: comboSummary,
+  };
 }
 
 module.exports = { cancelStalePendingBookings, expireBooking, autoCompleteBookings, cancelStalePendingAfterTravelDate, expireCheckoutHolds };

@@ -1164,6 +1164,49 @@ async function processStripeWebhook(event) {
         break;
       }
 
+      case 'payment_intent.canceled': {
+        const intent = event.data.object;
+        const comboGroupId = intent.metadata?.comboGroupId;
+        if (comboGroupId && tx.checkoutGroup) {
+          const drafts = tx.checkoutDraft?.findMany
+            ? await tx.checkoutDraft.findMany({
+                where: { groupId: comboGroupId, status: 'HOLDING' },
+                select: { id: true },
+              }).catch(() => [])
+            : [];
+          if (tx.checkoutDraft?.updateMany) {
+            await tx.checkoutDraft.updateMany({
+              where: { groupId: comboGroupId, status: 'HOLDING' },
+              data: { status: 'EXPIRED' },
+            });
+          }
+          if (tx.checkoutGroup.updateMany) {
+            await tx.checkoutGroup.updateMany({
+              where: { id: comboGroupId, status: 'HOLDING' },
+              data: { status: 'EXPIRED' },
+            });
+          } else if (tx.checkoutGroup.update) {
+            await tx.checkoutGroup.update({
+              where: { id: comboGroupId },
+              data: { status: 'EXPIRED' },
+            }).catch(() => {});
+          }
+          if (tx.superSaleReward && drafts.length > 0) {
+            const { releaseSuperSaleRewardForDraft } = require('../../brands/ghana/superSaleReward');
+            for (const draft of drafts) {
+              await releaseSuperSaleRewardForDraft(tx, draft.id).catch(() => {});
+            }
+          }
+        }
+        if (tx.checkoutDraft?.updateMany) {
+          await tx.checkoutDraft.updateMany({
+            where: { stripeSessionId: intent.id, status: 'HOLDING' },
+            data: { status: 'EXPIRED' },
+          });
+        }
+        break;
+      }
+
       case 'charge.refunded': {
         const charge = event.data.object;
         const paymentIntentId = await resolvePaymentIntentForCharge(charge);

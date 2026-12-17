@@ -116,7 +116,7 @@ const SCHEDULES = [
   { jobName: 'auto-complete-bookings',      queue: 'cleanup',      everyMs: 15 * 60 * 1000 },
   { jobName: 'cancel-stale-pending-bookings', queue: 'cleanup',    everyMs: 15 * 60 * 1000 },
   { jobName: 'cleanup-stale-bookings',      queue: 'cleanup',      everyMs: 5 * 60 * 1000 },
-  { jobName: 'expire-checkout-holds',       queue: 'cleanup',      everyMs: 5 * 60 * 1000 },
+  { jobName: 'expire-checkout-holds',       queue: 'cleanup',      everyMs: 2 * 60 * 1000 },
   { jobName: 'send-checkout-recovery',      queue: 'cleanup',      everyMs: 15 * 60 * 1000 },
   { jobName: 'check-wishlist-price-drops',  queue: 'cleanup',      everyMs: 24 * 3600 * 1000 },
   { jobName: 'notify-waitlist-open-dates',  queue: 'cleanup',      everyMs: 15 * 60 * 1000 },
