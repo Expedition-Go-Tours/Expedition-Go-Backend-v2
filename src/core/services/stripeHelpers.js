@@ -180,6 +180,7 @@ async function createPaymentIntent({
  * @param {string} [opts.customerId] - Stripe Customer id (optional)
  * @param {string} [opts.draftId] - CheckoutDraft id → metadata.bookingIds
  * @param {string} [opts.source] - 'expedition' | 'ghana' (metadata)
+ * @param {string} [opts.idempotencyKey] - Optional Stripe idempotency key
  * @returns {Promise<object>} the unconfirmed PaymentIntent
  */
 async function createCustomCheckoutPaymentIntent({
@@ -190,26 +191,35 @@ async function createCustomCheckoutPaymentIntent({
   source = 'expedition',
   user = null,
   comboGroupId = null,
+  idempotencyKey = null,
 }) {
   if (!draftId) throw new Error('draftId is required to create the checkout PaymentIntent');
   if (!amount || amount <= 0) throw new Error('amount must be a positive value in minor units');
 
-  const create = (cust) => getStripe().paymentIntents.create({
-    amount: Math.round(amount),
-    currency: currency.toLowerCase(),
-    // Payment Element + confirmPayment requires automatic payment methods
-    // enabled; Stripe keeps card data inside its iframe — never our server.
-    automatic_payment_methods: { enabled: true },
-    // Save the card to the customer on success so it shows as a saved card on
-    // the next checkout. Only valid alongside a customer.
-    ...(isValidStripeCustomerId(cust) ? { customer: cust, setup_future_usage: 'off_session' } : {}),
-    metadata: {
-      bookingIds: draftId,
-      source,
-      paymentTiming: 'now',
-      ...(comboGroupId ? { comboGroupId } : {}),
-    },
-  });
+  const create = (cust, retry = false) => {
+    const options = idempotencyKey
+      ? { idempotencyKey: retry ? `${idempotencyKey}:no-customer` : idempotencyKey }
+      : undefined;
+    const payload = {
+      amount: Math.round(amount),
+      currency: currency.toLowerCase(),
+      // Payment Element + confirmPayment requires automatic payment methods
+      // enabled; Stripe keeps card data inside its iframe — never our server.
+      automatic_payment_methods: { enabled: true },
+      // Save the card to the customer on success so it shows as a saved card on
+      // the next checkout. Only valid alongside a customer.
+      ...(isValidStripeCustomerId(cust) ? { customer: cust, setup_future_usage: 'off_session' } : {}),
+      metadata: {
+        bookingIds: draftId,
+        source,
+        paymentTiming: 'now',
+        ...(comboGroupId ? { comboGroupId } : {}),
+      },
+    };
+    return options
+      ? getStripe().paymentIntents.create(payload, options)
+      : getStripe().paymentIntents.create(payload);
+  };
 
   const customerMissing = (err) =>
     err && (err.raw?.code === 'resource_missing' || /No such customer/i.test(String(err.message || '')));
@@ -223,7 +233,7 @@ async function createCustomCheckoutPaymentIntent({
     // customer so the next checkout works first try.
     if (customerId && customerMissing(err)) {
       console.warn(`[Stripe] Stored customer ${customerId} not found on this account; repairing for user ${user?.id || 'unknown'}.`);
-      const intent = await create(null);
+      const intent = await create(null, true);
 
       if (user && user.id) {
         try {

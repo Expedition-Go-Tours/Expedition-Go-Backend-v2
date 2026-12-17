@@ -1,12 +1,14 @@
 /**
  * Travio Ghana Massive December Deals — combo checkout endpoints.
  *
- * Mirrors the single-tour Ghana checkout (calculate → hold + PaymentIntent →
- * webhook materialization) for 2–4 tours settled by one PaymentIntent:
+ * Mirrors the single-tour Ghana checkout (calculate → hold → webhook
+ * materialization) for 2–4 tours settled by one PaymentIntent. The Stripe
+ * PaymentIntent is created lazily from the payment step's Pay button:
  *
  *   GET  /travioghana/deals/december
  *   POST /travioghana/checkout/combo/calculate
- *   POST /travioghana/checkout/combo/confirm
+ *   POST /travioghana/checkout/combo/confirm            (hold only for Stripe)
+ *   POST /travioghana/checkout/combo/:groupId/payment-intent
  *   GET  /travioghana/checkout/combo/:groupId
  *   POST /travioghana/checkout/combo/:groupId/release
  */
@@ -345,8 +347,9 @@ function draftSubmissionSignature(drafts) {
 
 /**
  * Reuse an identical unexpired HOLDING Stripe combo group for this signed-in
- * customer instead of creating another PaymentIntent on a double-click or
- * retry. Only returns a group whose Stripe intent is still confirmable.
+ * customer instead of creating another set of holds on a double-click or
+ * retry. Stripe holds may not have a PaymentIntent yet (created lazily on the
+ * payment step); if one exists it must still be confirmable before reuse.
  */
 async function findReusableStripeComboGroup({ customerId, priced, pickup, now }) {
   if (!customerId || typeof prisma.checkoutGroup.findMany !== 'function') return null;
@@ -366,7 +369,6 @@ async function findReusableStripeComboGroup({ customerId, priced, pickup, now })
       status: 'HOLDING',
       paymentProvider: 'STRIPE',
       expiresAt: { gt: now },
-      stripePaymentIntentId: { not: null },
     },
     orderBy: { createdAt: 'desc' },
     take: 10,
@@ -391,6 +393,11 @@ async function findReusableStripeComboGroup({ customerId, priced, pickup, now })
     if (draftSubmissionSignature(group.drafts) !== targetSig) continue;
     if (JSON.stringify(group.pickup || null) !== JSON.stringify(pickup || null)) continue;
 
+    const draftIds = group.drafts.map((draft) => draft.id).filter(Boolean);
+    if (!group.stripePaymentIntentId) {
+      return { group, draftIds };
+    }
+
     try {
       const pi = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
       const reusableStatuses = new Set([
@@ -400,11 +407,7 @@ async function findReusableStripeComboGroup({ customerId, priced, pickup, now })
         'processing',
       ]);
       if (reusableStatuses.has(pi.status) && pi.client_secret) {
-        return {
-          group,
-          paymentIntent: pi,
-          draftIds: group.drafts.map((draft) => draft.id).filter(Boolean),
-        };
+        return { group, draftIds };
       }
     } catch (err) {
       console.warn(`[Travio Ghana] Could not inspect existing combo intent ${group.stripePaymentIntentId}:`, err.message);
@@ -569,7 +572,7 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
       now: new Date(),
     });
     if (reusable) {
-      const { group: existingGroup, paymentIntent, draftIds } = reusable;
+      const { group: existingGroup, draftIds } = reusable;
       return res.status(201).json({
         status: 'success',
         data: {
@@ -579,8 +582,6 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
             provider: 'stripe',
             groupId: existingGroup.id,
             draftIds,
-            paymentIntentId: paymentIntent.id,
-            clientSecret: paymentIntent.client_secret,
             amount: Number(existingGroup.total),
             currency: existingGroup.currency,
             expiresAt: existingGroup.expiresAt,
@@ -720,30 +721,11 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
     });
   }
 
-  let paymentIntent;
-  try {
-    const stripeCustomerId = await ensureStripeCustomer(req.user || null).catch(() => null);
-    paymentIntent = await createCustomCheckoutPaymentIntent({
-      amount: Math.round(totals.total * 100),
-      currency: totals.currency,
-      customerId: stripeCustomerId,
-      draftId: draftIds.join(','),
-      source: 'ghana',
-      user: req.user,
-      comboGroupId: group.id,
-    });
-  } catch (err) {
-    console.error('[Travio Ghana] Failed to create combo PaymentIntent:', err.message);
-    for (const id of draftIds) await releaseHold(id, 'expired').catch(() => {});
-    await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } }).catch(() => {});
-    return next(new AppError('Payment could not be started. Please try again.', 500));
-  }
-
-  await prisma.checkoutGroup.update({
-    where: { id: group.id },
-    data: { stripePaymentIntentId: paymentIntent.id },
-  });
-
+  // Stripe holds are created WITHOUT a PaymentIntent. The card step mounts
+  // Stripe's deferred Payment Element using the frozen group total; the
+  // PaymentIntent is minted lazily only when the customer clicks Pay (see
+  // createComboPaymentIntent) so continuing to the payment step never creates
+  // an abandoned intent.
   const guestToken = customerId ? null : (await issueGuestAccess({ groupId: group.id })).token;
 
   res.status(201).json({
@@ -755,16 +737,149 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
         provider: 'stripe',
         groupId: group.id,
         draftIds,
-        paymentIntentId: paymentIntent.id,
-        clientSecret: paymentIntent.client_secret,
         amount: totals.total,
         currency: totals.currency,
         expiresAt,
         ...(guestToken ? { guestToken } : {}),
       },
-      message: 'Redirecting to secure payment…',
+      message: 'Continue to secure payment…',
     },
   });
+});
+
+/**
+ * POST /travioghana/checkout/combo/:groupId/payment-intent
+ *
+ * Lazily create (or reuse) the one Stripe PaymentIntent covering a HOLDING
+ * combo group. Called ONLY from the payment step's final Pay button — the
+ * confirm/hold step and the group read never create PaymentIntents.
+ *
+ * Idempotent: concurrent double-clicks share a deterministic Stripe
+ * idempotency key, and retries return the client secret of the already-stored
+ * intent instead of minting another one.
+ */
+const createComboPaymentIntent = catchAsync(async (req, res, next) => {
+  const groupId = String(req.params.groupId || '');
+  if (!groupId) return next(new AppError('groupId is required', 400));
+
+  const group = await prisma.checkoutGroup.findUnique({
+    where: { id: groupId },
+    include: { drafts: { select: { id: true, status: true } } },
+  });
+  if (!requestOwnsGroup(req, group)) {
+    return next(new AppError('Payment not found', 404));
+  }
+  if (group.paymentProvider !== 'STRIPE') {
+    return next(new AppError('This payment cannot be processed here', 409));
+  }
+  if (group.status !== 'HOLDING') {
+    return next(new AppError('This payment hold is no longer active. Please build your combo again.', 409));
+  }
+
+  const drafts = Array.isArray(group.drafts) ? group.drafts : [];
+  const allHolding = drafts.length > 0 && drafts.every((draft) => draft.status === 'HOLDING');
+  if (!allHolding || group.expiresAt <= new Date()) {
+    // An expired combo may already have a paid PaymentIntent if the browser
+    // dropped the response after confirmation. Resolve through the lifecycle
+    // helper so a success is materialized/refunded instead of expiring paid seats.
+    const outcome = await settleOrExpireStripeComboGroup(group.id);
+    if (outcome.outcome === 'materialized') {
+      return res.status(200).json({
+        status: 'success',
+        data: {
+          provider: 'stripe',
+          groupId: group.id,
+          status: 'PAID',
+          amount: Number(group.total),
+          currency: group.currency,
+        },
+      });
+    }
+    if (outcome.outcome === 'refunded' || outcome.outcome === 'refund_failed') {
+      return next(new AppError('This combo can no longer be completed. Please build your combo again or contact support.', 409));
+    }
+    if (outcome.outcome === 'retry') {
+      return next(new AppError('We could not verify this payment hold. Please try again.', 502));
+    }
+    return next(new AppError('Your hold has expired. Please build your combo again.', 409));
+  }
+
+  const respondWithIntent = (intent) => res.status(200).json({
+    status: 'success',
+    data: {
+      provider: 'stripe',
+      groupId: group.id,
+      paymentIntentId: intent.id,
+      clientSecret: intent.client_secret,
+      amount: Number(group.total),
+      currency: group.currency,
+    },
+  });
+
+  if (group.stripePaymentIntentId) {
+    let existing;
+    try {
+      existing = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
+    } catch (err) {
+      console.error('[Travio Ghana] Could not retrieve combo PaymentIntent:', err.message);
+      return next(new AppError('Payment could not be started. Please try again.', 502));
+    }
+    if (existing && existing.status !== 'canceled' && existing.client_secret) {
+      return respondWithIntent(existing);
+    }
+    if (existing && existing.status !== 'canceled') {
+      return next(new AppError('Payment could not be started. Please try again.', 502));
+    }
+  }
+
+  let stripeCustomerId = null;
+  if (group.customerId) {
+    stripeCustomerId = await ensureStripeCustomer(req.user || null).catch(() => null);
+    if (!stripeCustomerId) {
+      // The deferred Payment Element is mounted with setupFutureUsage when
+      // this hold belongs to a customer; fail instead of creating an intent
+      // whose setup_future_usage would disagree with the mounted Element.
+      console.error('[Travio Ghana] Could not resolve Stripe customer for combo PaymentIntent');
+      return next(new AppError('Payment could not be started. Please try again.', 500));
+    }
+  }
+
+  let paymentIntent;
+  try {
+    const draftIds = drafts.map((draft) => draft.id).sort();
+    const idempotencyKey = group.stripePaymentIntentId
+      ? `combo-payment-intent:${group.id}:recover:${group.stripePaymentIntentId}`
+      : `combo-payment-intent:${group.id}`;
+    paymentIntent = await createCustomCheckoutPaymentIntent({
+      amount: Math.round(Number(group.total) * 100),
+      currency: group.currency || 'USD',
+      customerId: stripeCustomerId,
+      draftId: draftIds.join(','),
+      source: 'ghana',
+      user: req.user,
+      comboGroupId: group.id,
+      idempotencyKey,
+    });
+  } catch (err) {
+    console.error('[Travio Ghana] Failed to create combo PaymentIntent:', err.message);
+    return next(new AppError('Payment could not be started. Please try again.', 500));
+  }
+
+  try {
+    const stored = await prisma.checkoutGroup.updateMany({
+      where: { id: group.id, status: 'HOLDING' },
+      data: { stripePaymentIntentId: paymentIntent.id },
+    });
+    if (!stored || stored.count === 0) {
+      await getStripe().paymentIntents.cancel(paymentIntent.id).catch(() => {});
+      return next(new AppError('This payment hold is no longer active. Please build your combo again.', 409));
+    }
+  } catch (err) {
+    console.error('[Travio Ghana] Failed to store combo PaymentIntent id:', err.message);
+    return next(new AppError('Payment could not be started. Please try again.', 500));
+  }
+
+  return respondWithIntent(paymentIntent);
 });
 
 /** GET /travioghana/checkout/combo/:groupId */
@@ -775,12 +890,12 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
     include: {
       drafts: {
         include: {
-          tour: { select: { id: true, title: true, slug: true, coverPhoto: true, city: true, country: true } },
+          tour: { select: { id: true, title: true, slug: true, coverPhoto: true, photos: true, city: true, country: true } },
         },
       },
       bookings: {
         include: {
-          tour: { select: { id: true, title: true, slug: true, coverPhoto: true } },
+          tour: { select: { id: true, title: true, slug: true, coverPhoto: true, photos: true } },
         },
       },
     },
@@ -835,6 +950,7 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
         status,
         tier: group.tier,
         paymentProvider: group.paymentProvider,
+        savePaymentMethod: group.paymentProvider !== 'PAYPAL' && Boolean(group.customerId),
         pickup: group.pickup,
         currency: group.currency,
         pricing: {
@@ -850,7 +966,7 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
           tourId: draft.tourId,
           title: draft.tour?.title || null,
           slug: draft.tour?.slug || null,
-          coverPhoto: draft.tour?.coverPhoto || null,
+          coverPhoto: draft.tour?.coverPhoto || (Array.isArray(draft.tour?.photos) ? draft.tour.photos[0] : null) || null,
           location: [draft.tour?.city, draft.tour?.country].filter(Boolean).join(', '),
           travelDate: draft.travelDate,
           selectedTime: draft.selectedTime || null,
@@ -872,7 +988,7 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
               tourId: booking.tourId,
               title: booking.tour?.title || null,
               slug: booking.tour?.slug || null,
-              coverPhoto: booking.tour?.coverPhoto || null,
+              coverPhoto: booking.tour?.coverPhoto || (Array.isArray(booking.tour?.photos) ? booking.tour.photos[0] : null) || null,
               travelDate: booking.travelDate,
               selectedTime: booking.selectedTime || null,
               status: booking.status,
@@ -1057,6 +1173,7 @@ module.exports = {
   calculateComboCheckout,
   confirmComboBooking,
   getComboCheckoutGroup,
+  createComboPaymentIntent,
   releaseComboCheckoutGroup,
   getComboPaypalApproval,
   captureComboPaypalPayment,

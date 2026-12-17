@@ -1207,6 +1207,23 @@ describe('createCustomCheckoutPaymentIntent', () => {
     expect(data).not.toHaveProperty('customer');
     expect(data).not.toHaveProperty('setup_future_usage');
   });
+
+  it('forwards an explicit idempotency key alongside the combo metadata', async () => {
+    await createCustomCheckoutPaymentIntent({
+      amount: 16000,
+      draftId: 'draft-1,draft-2',
+      comboGroupId: 'group-1',
+      source: 'ghana',
+      idempotencyKey: 'combo-payment-intent:group-1',
+    });
+    const [data, options] = mockStripeInstance.paymentIntents.create.mock.calls[0];
+    expect(data.metadata).toMatchObject({
+      bookingIds: 'draft-1,draft-2',
+      comboGroupId: 'group-1',
+      source: 'ghana',
+    });
+    expect(options).toEqual({ idempotencyKey: 'combo-payment-intent:group-1' });
+  });
 });
 
 describe('createPaymentIntent derived idempotency key', () => {

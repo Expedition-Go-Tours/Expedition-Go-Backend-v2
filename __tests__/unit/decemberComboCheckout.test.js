@@ -13,10 +13,18 @@ const ITEM_DATES = {
   [EXTRA]: '2026-12-24',
 };
 
+const mockStripePaymentIntents = { retrieve: jest.fn(), cancel: jest.fn() };
+
 const mockPrisma = {
   tour: { findFirst: jest.fn() },
   travioGhanaTour: { findUnique: jest.fn() },
-  checkoutGroup: { findUnique: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+  checkoutGroup: {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    updateMany: jest.fn(),
+  },
   checkoutDraft: { findUnique: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
 
@@ -63,8 +71,8 @@ jest.mock('../../src/core/services/tourOptions', () => ({
 jest.mock('../../src/core/services/stripeHelpers', () => ({
   createCustomCheckoutPaymentIntent: jest.fn(),
   calculateCommission: jest.fn(async () => ({ rate: 0.15, amount: 1, supplierPayout: 9 })),
-  getStripe: jest.fn(() => ({ paymentIntents: { retrieve: jest.fn(), cancel: jest.fn() } })),
-  ensureStripeCustomer: jest.fn(async () => null),
+  getStripe: jest.fn(() => ({ paymentIntents: mockStripePaymentIntents })),
+  ensureStripeCustomer: jest.fn(async () => 'cus_test'),
 }));
 
 const stripeHelpers = require('../../src/core/services/stripeHelpers');
@@ -111,6 +119,12 @@ jest.mock('../../src/core/services/cacheHelper', () => ({
   invalidateKeys: jest.fn(async () => {}),
   getOrSet: jest.fn(async (_k, fn) => fn()),
 }));
+
+jest.mock('../../src/core/services/comboGroupLifecycle', () => ({
+  settleOrExpireStripeComboGroup: jest.fn(),
+}));
+
+const comboGroupLifecycle = require('../../src/core/services/comboGroupLifecycle');
 
 const controller = require('../../src/brands/ghana/comboCheckoutController');
 const { materializeComboGroupInTx } = require('../../src/core/services/comboCheckout');
@@ -164,6 +178,19 @@ beforeEach(() => {
   mockPrisma.checkoutGroup.findMany.mockResolvedValue([]);
   mockPrisma.checkoutGroup.create.mockImplementation(async ({ data }) => ({ id: 'group-1', ...data }));
   mockPrisma.checkoutGroup.update.mockResolvedValue({});
+  mockPrisma.checkoutGroup.updateMany.mockResolvedValue({ count: 1 });
+  mockStripePaymentIntents.retrieve.mockResolvedValue({
+    id: 'pi_123',
+    client_secret: 'cs_123',
+    status: 'requires_payment_method',
+  });
+  mockStripePaymentIntents.cancel.mockResolvedValue({});
+  stripeHelpers.getStripe.mockReturnValue({ paymentIntents: mockStripePaymentIntents });
+  comboGroupLifecycle.settleOrExpireStripeComboGroup.mockResolvedValue({
+    outcome: 'expired',
+    groupId: 'group-1',
+    released: 2,
+  });
   tourHelpers.checkTourAvailability.mockResolvedValue({ available: true, availableSpots: 20 });
   tourHelpers.calculateTourPrice.mockImplementation(async (tour) => priceFor(tour));
   availabilityCore.evaluateBookingAvailability.mockResolvedValue({ ok: true });
@@ -360,9 +387,11 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
       }),
     );
     expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(3);
-    expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 24000 }),
-    );
+    // The hold step never mints a Stripe PaymentIntent.
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.payment).toMatchObject({ provider: 'stripe', groupId: 'group-1', amount: 240 });
+    expect(data.payment).not.toHaveProperty('clientSecret');
   });
 
   it.each([
@@ -385,13 +414,81 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
       for (const call of checkoutHold.acquireHold.mock.calls) {
         expect(call[0].payload.pickup).toEqual({ pickupLater: true, skipValidation: true });
       }
-      expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith(
-        expect.objectContaining({ amount: amountCents }),
-      );
+      expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+      const data = res.json.mock.calls[0][0].data;
+      expect(data.payment).toMatchObject({ provider: 'stripe', groupId: 'group-1', amount: amountCents / 100 });
+      expect(data.payment).not.toHaveProperty('clientSecret');
     },
   );
 
-  it('reuses an identical unexpired HOLDING Stripe group instead of creating another PaymentIntent', async () => {
+  it('reuses an identical unexpired HOLDING Stripe group without creating another PaymentIntent', async () => {
+    const items = [item(capeCoast), item(accraCity)];
+    mockPrisma.checkoutGroup.findMany.mockResolvedValue([
+      {
+        id: 'group-existing',
+        status: 'HOLDING',
+        paymentProvider: 'STRIPE',
+        pickup: { pickupLater: true },
+        total: 160,
+        currency: 'USD',
+        expiresAt: new Date('2026-12-16T12:30:00Z'),
+        stripePaymentIntentId: null,
+        drafts: [
+          {
+            id: 'draft-a',
+            tourId: capeCoast,
+            travelDate: new Date(`${ITEM_DATES[capeCoast]}T00:00:00Z`),
+            selectedTime: null,
+            optionId: null,
+            status: 'HOLDING',
+            payload: { travelers: { adults: 2 } },
+          },
+          {
+            id: 'draft-b',
+            tourId: accraCity,
+            travelDate: new Date(`${ITEM_DATES[accraCity]}T00:00:00Z`),
+            selectedTime: null,
+            optionId: null,
+            status: 'HOLDING',
+            payload: { travelers: { adults: 2 } },
+          },
+        ],
+      },
+    ]);
+
+    const { res, next } = await callConfirm(
+      body({ pickupLater: true }, items),
+      { id: 'cust-1' },
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockPrisma.checkoutGroup.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          customerId: 'cust-1',
+          status: 'HOLDING',
+          paymentProvider: 'STRIPE',
+        }),
+      }),
+    );
+    expect(mockPrisma.checkoutGroup.findMany.mock.calls[0][0].where).not.toHaveProperty('stripePaymentIntentId');
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
+    expect(stripeHelpers.getStripe).not.toHaveBeenCalled();
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    const payment = res.json.mock.calls[0][0].data.payment;
+    expect(payment).toMatchObject({
+      provider: 'stripe',
+      groupId: 'group-existing',
+      amount: 160,
+      currency: 'USD',
+    });
+    expect(payment.draftIds).toEqual(['draft-a', 'draft-b']);
+    expect(payment).not.toHaveProperty('clientSecret');
+    expect(payment).not.toHaveProperty('paymentIntentId');
+  });
+
+  it('reuses an identical HOLDING group whose stored Stripe intent is still confirmable', async () => {
     const items = [item(capeCoast), item(accraCity)];
     stripeHelpers.getStripe.mockReturnValue({
       paymentIntents: {
@@ -408,7 +505,6 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
         id: 'group-existing',
         status: 'HOLDING',
         paymentProvider: 'STRIPE',
-        picks: undefined,
         pickup: { pickupLater: true },
         total: 160,
         currency: 'USD',
@@ -450,11 +546,11 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     expect(payment).toMatchObject({
       provider: 'stripe',
       groupId: 'group-existing',
-      paymentIntentId: 'pi_existing',
-      clientSecret: 'cs_existing',
       amount: 160,
     });
     expect(payment.draftIds).toEqual(['draft-a', 'draft-b']);
+    expect(payment).not.toHaveProperty('clientSecret');
+    expect(payment).not.toHaveProperty('paymentIntentId');
   });
 
   it('rejects duplicate travel dates before creating holds or payment', async () => {
@@ -586,6 +682,229 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
   });
 });
 
+describe('POST /checkout/combo/:groupId/payment-intent — lazy Stripe intent creation', () => {
+  const STRIPE_GROUP = {
+    id: 'group-1',
+    customerId: 'cust-1',
+    status: 'HOLDING',
+    paymentProvider: 'STRIPE',
+    currency: 'USD',
+    total: 160,
+    stripePaymentIntentId: null,
+    expiresAt: new Date(Date.now() + 20 * 60 * 1000),
+    drafts: [
+      { id: 'draft-2', status: 'HOLDING', tourId: accraCity },
+      { id: 'draft-1', status: 'HOLDING', tourId: capeCoast },
+    ],
+  };
+
+  async function callCreateIntent(groupId = 'group-1') {
+    const req = { params: { groupId }, body: {}, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+    await controller.createComboPaymentIntent(req, res, next);
+    return { res, next };
+  }
+
+  it('creates the PaymentIntent lazily with a deterministic idempotency key and stores its id', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue(STRIPE_GROUP);
+
+    const { res, next } = await callCreateIntent();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith({
+      amount: 16000,
+      currency: 'USD',
+      customerId: 'cus_test',
+      draftId: 'draft-1,draft-2',
+      source: 'ghana',
+      user: { id: 'cust-1' },
+      comboGroupId: 'group-1',
+      idempotencyKey: 'combo-payment-intent:group-1',
+    });
+    expect(mockPrisma.checkoutGroup.updateMany).toHaveBeenCalledWith({
+      where: { id: 'group-1', status: 'HOLDING' },
+      data: { stripePaymentIntentId: 'pi_123' },
+    });
+    expect(mockPrisma.checkoutGroup.update).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      provider: 'stripe',
+      groupId: 'group-1',
+      paymentIntentId: 'pi_123',
+      clientSecret: 'cs_123',
+      amount: 160,
+      currency: 'USD',
+    });
+  });
+
+  it('reuses the already-stored PaymentIntent instead of creating another one', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      stripePaymentIntentId: 'pi_existing',
+    });
+    mockStripePaymentIntents.retrieve.mockResolvedValue({
+      id: 'pi_existing',
+      client_secret: 'cs_existing',
+      status: 'requires_payment_method',
+    });
+
+    const { res, next } = await callCreateIntent();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(mockStripePaymentIntents.retrieve).toHaveBeenCalledWith('pi_existing');
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    expect(mockPrisma.checkoutGroup.updateMany).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      paymentIntentId: 'pi_existing',
+      clientSecret: 'cs_existing',
+    });
+  });
+
+  it('replaces a canceled stored PaymentIntent with a fresh idempotent one', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      stripePaymentIntentId: 'pi_canceled',
+    });
+    mockStripePaymentIntents.retrieve.mockResolvedValue({
+      id: 'pi_canceled',
+      client_secret: 'cs_old',
+      status: 'canceled',
+    });
+    stripeHelpers.createCustomCheckoutPaymentIntent.mockResolvedValue({
+      id: 'pi_new',
+      client_secret: 'cs_new',
+    });
+
+    const { res, next } = await callCreateIntent();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comboGroupId: 'group-1',
+        idempotencyKey: 'combo-payment-intent:group-1:recover:pi_canceled',
+      }),
+    );
+    expect(mockPrisma.checkoutGroup.updateMany).toHaveBeenCalledWith({
+      where: { id: 'group-1', status: 'HOLDING' },
+      data: { stripePaymentIntentId: 'pi_new' },
+    });
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      paymentIntentId: 'pi_new',
+      clientSecret: 'cs_new',
+    });
+  });
+
+  it('cancels the newly created intent when the hold expired while it was being created', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue(STRIPE_GROUP);
+    mockPrisma.checkoutGroup.updateMany.mockResolvedValue({ count: 0 });
+
+    const { next } = await callCreateIntent();
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(409);
+    expect(mockStripePaymentIntents.cancel).toHaveBeenCalledWith('pi_123');
+  });
+
+  it('rejects another customer\'s group without touching Stripe', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({ ...STRIPE_GROUP, customerId: 'someone-else' });
+
+    const { next } = await callCreateIntent();
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('expires an elapsed hold through the lifecycle helper and refuses to create an intent', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      expiresAt: new Date(Date.now() - 1000),
+    });
+
+    const { next } = await callCreateIntent();
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(409);
+    expect(comboGroupLifecycle.settleOrExpireStripeComboGroup).toHaveBeenCalledWith('group-1');
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('settles an already-paid expired hold instead of minting another intent', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      expiresAt: new Date(Date.now() - 1000),
+      stripePaymentIntentId: 'pi_paid',
+    });
+    comboGroupLifecycle.settleOrExpireStripeComboGroup.mockResolvedValue({
+      outcome: 'materialized',
+      groupId: 'group-1',
+      bookings: [],
+    });
+
+    const { res, next } = await callCreateIntent();
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      provider: 'stripe',
+      groupId: 'group-1',
+      status: 'PAID',
+    });
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('refuses a PayPal group on the Stripe intent endpoint', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      paymentProvider: 'PAYPAL',
+    });
+
+    const { next } = await callCreateIntent();
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(409);
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('does not create an intent when reading a fresh Stripe hold', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...STRIPE_GROUP,
+      tier: 'COMBO',
+      pickup: null,
+      subtotal: 200,
+      discounts: 40,
+      comboDiscount: 0,
+      leadTraveler: { name: 'Test User', email: 'test@example.com' },
+      createdAt: new Date(),
+      drafts: [
+        {
+          id: 'draft-1',
+          tourId: 'tour-1',
+          status: 'HOLDING',
+          tour: { id: 'tour-1', title: 'Tour 1', slug: 'tour-1', coverPhoto: null, photos: [], city: 'Accra', country: 'Ghana' },
+          travelDate: new Date('2026-12-20T00:00:00Z'),
+          selectedTime: null,
+          optionId: null,
+          payload: { travelers: { adults: 2 } },
+          pricing: { currency: 'USD', subtotal: 100, saleDiscount: 20, comboDiscountShare: 0, total: 80 },
+        },
+      ],
+      bookings: [],
+    });
+    const req = { params: { groupId: 'group-1' }, body: {}, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.getComboCheckoutGroup(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    expect(mockStripePaymentIntents.retrieve).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data.group.payment).toBeNull();
+  });
+});
+
 describe('combo PayPal group approval/capture endpoints', () => {
   const PAYPAL_GROUP = {
     id: 'group-1',
@@ -645,6 +964,52 @@ describe('combo PayPal group approval/capture endpoints', () => {
     expect(next).toHaveBeenCalled();
     expect(next.mock.calls[0][0].statusCode).toBe(404);
     expect(payments.captureComboAndSettlePaypal).not.toHaveBeenCalled();
+  });
+
+  it('returns a tour photo fallback for combo payment summary thumbnails', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...PAYPAL_GROUP,
+      tier: 'COMBO',
+      pickup: null,
+      currency: 'USD',
+      subtotal: 200,
+      discounts: 40,
+      comboDiscount: 0,
+      total: 160,
+      leadTraveler: { name: 'Test User', email: 'test@example.com' },
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      createdAt: new Date(),
+      drafts: [
+        {
+          tourId: 'tour-1',
+          tour: {
+            id: 'tour-1',
+            title: 'Cape Coast Castle',
+            slug: 'cape-coast',
+            coverPhoto: null,
+            photos: ['https://img.example/cape-coast.jpg'],
+            city: 'Cape Coast',
+            country: 'Ghana',
+          },
+          travelDate: new Date('2026-12-20T00:00:00Z'),
+          selectedTime: null,
+          optionId: null,
+          payload: { travelers: { adults: 2 } },
+          pricing: { currency: 'USD', subtotal: 100, saleDiscount: 20, comboDiscountShare: 0, total: 80 },
+        },
+      ],
+      bookings: [],
+    });
+    const req = { params: { groupId: 'group-1' }, body: {}, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.getComboCheckoutGroup(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].data.group.items[0].coverPhoto).toBe(
+      'https://img.example/cape-coast.jpg',
+    );
   });
 
   it('exposes PayPal payment state on the combo group read', async () => {

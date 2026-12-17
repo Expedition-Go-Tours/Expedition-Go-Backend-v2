@@ -802,11 +802,13 @@ router.post('/checkout/confirm', confirmLimiter, optionalAuth, blockLiveTestChec
 
 /**
  * Massive December Deals — combo campaign config and multi-tour checkout.
- * One shared pickup, per-tour dates/travelers, one PaymentIntent for 2–4 tours.
+ * One shared pickup, per-tour dates/travelers, one PaymentIntent for 2–4 tours
+ * (created lazily from the payment step's Pay button).
  */
 router.get('/deals/december', comboCheckoutController.getDecemberDeals);
 router.post('/checkout/combo/calculate', calculateLimiter, validate(calculateComboCheckoutSchema), comboCheckoutController.calculateComboCheckout);
 router.post('/checkout/combo/confirm', confirmLimiter, optionalAuth, blockLiveTestCheckout, validate(confirmComboBookingSchema), comboCheckoutController.confirmComboBooking);
+router.post('/checkout/combo/:groupId/payment-intent', confirmLimiter, ...guestCapable, blockLiveTestCheckout, comboCheckoutController.createComboPaymentIntent);
 router.post('/checkout/combo/paypal/capture', confirmLimiter, ...guestCapable, blockLiveTestCheckout, comboCheckoutController.captureComboPaypalPayment);
 router.get('/checkout/combo/paypal/approval/:groupId', ...guestCapable, comboCheckoutController.getComboPaypalApproval);
 router.get('/checkout/combo/:groupId', ...guestCapable, comboCheckoutController.getComboCheckoutGroup);
