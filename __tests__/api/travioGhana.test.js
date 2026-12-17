@@ -595,6 +595,17 @@ describeDb('TravioGhana API (real DB)', () => {
       expect(slugs).toContain(SLUG_B);
     });
 
+    it('GET /tours/recommended returns nearby tours instead of falling into :slug', async () => {
+      const res = await request(app).get(
+        `/api/travioghana/tours/recommended?tourId=${tourA.id}&limit=2`
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('success');
+      expect(res.body.data.location).toBe('Cape Coast');
+      expect(res.body.data.tours.length).toBeGreaterThan(0);
+      expect(res.body.data.tours.map((row) => row.tour.id)).not.toContain(tourA.id);
+    });
+
     it('GET /tours/:slug/availability returns 200', async () => {
       const res = await request(app).get(`/api/travioghana/tours/${SLUG_A}/availability?startDate=2026-11-01&endDate=2026-11-10`);
       expect(res.status).toBe(200);

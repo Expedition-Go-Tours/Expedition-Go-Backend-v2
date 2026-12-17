@@ -267,6 +267,32 @@ router.get('/tours/sitemap', travioGhanaController.getSitemap);
 
 /**
  * @swagger
+ * /api/travioghana/tours/recommended:
+ *   get:
+ *     summary: Get recommended tours near a booking
+ *     description: |
+ *       Returns up to 12 recommended Travio Ghana tours near the given tour's
+ *       location, falling back from city to country to global listings.
+ *     tags: [Travio Ghana]
+ *     parameters:
+ *       - in: query
+ *         name: tourId
+ *         required: true
+ *         schema: { type: string }
+ *         description: The source tour ID
+ *       - in: query
+ *         name: limit
+ *         schema: { type: integer, default: 6, maximum: 12 }
+ *     responses:
+ *       200:
+ *         description: Recommended tours
+ *       404:
+ *         description: Source tour not found
+ */
+router.get('/tours/recommended', travioGhanaController.getRecommendedTours);
+
+/**
+ * @swagger
  * /api/travioghana/tours/{slug}/reviews:
  *   get:
  *     summary: Get tour reviews

@@ -130,7 +130,7 @@ describe('travioGhanaController (Phase 1b characterization)', () => {
   });
 
   it('exports every function the Ghana storefront routes reference', () => {
-    const need = ['calculateCheckout', 'cancelBooking', 'confirmBooking', 'getBooking', 'getBookingBySession', 'getFeaturedTours', 'getMyBookings', 'getSimilarTours', 'getSitemap', 'getSupplierBookings', 'getTourAvailability', 'getTourBadges', 'getTourBySlug', 'getTourReviews', 'getTours', 'getWishlist', 'submitContact', 'subscribe', 'toggleWishlist', 'trackClick', 'updateBookingStatus'];
+    const need = ['calculateCheckout', 'cancelBooking', 'confirmBooking', 'getBooking', 'getBookingBySession', 'getFeaturedTours', 'getMyBookings', 'getRecommendedTours', 'getSimilarTours', 'getSitemap', 'getSupplierBookings', 'getTourAvailability', 'getTourBadges', 'getTourBySlug', 'getTourReviews', 'getTours', 'getWishlist', 'submitContact', 'subscribe', 'toggleWishlist', 'trackClick', 'updateBookingStatus'];
     for (const name of need) expect(typeof controller[name]).toBe('function');
   });
 
@@ -138,6 +138,29 @@ describe('travioGhanaController (Phase 1b characterization)', () => {
     await controller.getFeaturedTours(req, res);
     expect(prisma.travioGhanaTour.findMany).toHaveBeenCalled();
     expect(prisma.expeditionTour).toBeUndefined();
+  });
+
+  it('shared getRecommendedTours queries the Ghana listing model (travioGhanaTour)', async () => {
+    req.query = { tourId: 'tour-1', limit: '2' };
+    prisma.tour.findUnique.mockResolvedValue(mockTour);
+    prisma.travioGhanaTour.findMany.mockResolvedValue([mockGhanaTour]);
+    const next = jest.fn();
+    const ranking = require('../../src/core/services/homepageRanking');
+    const sellOutSpy = jest.spyOn(ranking, 'getLikelySellOut').mockResolvedValue([]);
+
+    try {
+      await controller.getRecommendedTours(req, res, next);
+    } finally {
+      sellOutSpy.mockRestore();
+    }
+
+    expect(next).not.toHaveBeenCalled();
+    expect(prisma.travioGhanaTour.findMany).toHaveBeenCalled();
+    expect(prisma.travioGhanaTour.findMany.mock.calls[0][0].where.tour).toMatchObject({
+      city: 'Accra',
+      id: { not: 'tour-1' },
+    });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ status: 'success' }));
   });
 
   it('shared getSitemap queries the Ghana listing model (travioGhanaTour)', async () => {
