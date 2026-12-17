@@ -223,6 +223,56 @@ describe('tourController', () => {
       );
     });
 
+    it('orders near=Kumasi by true distance using the canonical gazetteer centroid', async () => {
+      req.query = { near: 'Kumasi', sortBy: 'nearest', limit: '12' };
+      const kumasiTour = { ...mockTours[0], id: 'tour-kumasi', latitude: 6.6885, longitude: -1.6244 };
+      const accraTour = { ...mockTours[1], id: 'tour-accra', latitude: 5.6037, longitude: -0.187 };
+      prisma.tour.findMany
+        .mockResolvedValueOnce([
+          { id: accraTour.id, latitude: accraTour.latitude, longitude: accraTour.longitude },
+          { id: kumasiTour.id, latitude: kumasiTour.latitude, longitude: kumasiTour.longitude },
+        ])
+        .mockResolvedValueOnce([accraTour, kumasiTour]);
+
+      await controller.getAllTours(req, res, next);
+
+      const payload = res.json.mock.calls[0][0];
+      expect(payload.data.tours.map((t) => t.id)).toEqual(['tour-kumasi', 'tour-accra']);
+      expect(payload.data.tours[0].distanceKm).toBe(0);
+      expect(payload.data.tours[1].distanceKm).toBeGreaterThan(100);
+      expect(payload.data.nearResolved).toMatchObject({
+        requested: 'Kumasi',
+        name: 'Kumasi',
+        region: 'Ashanti',
+        source: 'gazetteer',
+      });
+      expect(payload.data.appliedFilters.geo).toMatchObject({ source: 'gazetteer' });
+    });
+
+    it('ranks by nearLat/nearLng without a radius filter', async () => {
+      req.query = { nearLat: '6.6885', nearLng: '-1.6244', sortBy: 'nearest', limit: '12' };
+      const kumasiTour = { ...mockTours[0], id: 'tour-kumasi', latitude: 6.6885, longitude: -1.6244 };
+      const accraTour = { ...mockTours[1], id: 'tour-accra', latitude: 5.6037, longitude: -0.187 };
+      prisma.tour.findMany
+        .mockResolvedValueOnce([
+          { id: accraTour.id, latitude: accraTour.latitude, longitude: accraTour.longitude },
+          { id: kumasiTour.id, latitude: kumasiTour.latitude, longitude: kumasiTour.longitude },
+        ])
+        .mockResolvedValueOnce([accraTour, kumasiTour]);
+
+      await controller.getAllTours(req, res, next);
+
+      const payload = res.json.mock.calls[0][0];
+      expect(payload.data.tours.map((t) => t.id)).toEqual(['tour-kumasi', 'tour-accra']);
+      expect(payload.data.tours[0].distanceKm).toBe(0);
+      expect(payload.data.nearResolved).toMatchObject({
+        lat: 6.6885,
+        lng: -1.6244,
+        source: 'coordinates',
+      });
+      expect(findNearbyTourIds).not.toHaveBeenCalled();
+    });
+
     it('re-ranks by relevance when search is provided', async () => {
       req.query = { search: 'safari', sortBy: 'relevance' };
       rankTourIdsBySearch.mockResolvedValue(['tour-2', 'tour-1']);

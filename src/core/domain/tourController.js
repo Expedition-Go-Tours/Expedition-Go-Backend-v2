@@ -72,7 +72,7 @@ exports.getAllTours = catchAsync(async (req, res, next) => {
     limit = 12,
     sortBy: rawSortBy,
     sortOrder = 'desc',
-    lat, lng, radius, search, near, place
+    lat, lng, radius, nearLat, nearLng, search, near, place
   } = req.query;
 
   const sortBy = search && !rawSortBy ? 'relevance' : (rawSortBy || 'createdAt');
@@ -161,25 +161,54 @@ exports.getAllTours = catchAsync(async (req, res, next) => {
       where.AND = [...(where.AND || []), ...idFilters];
     }
 
-    // `near=<city>`: order every matching tour by distance from the city
-    // centroid. Unlike lat/lng it never filters by radius — it only re-ranks,
-    // globally (before pagination) so page 1 really holds the closest tours.
+    // `near=<city>` / `nearLat=<lat>&nearLng=<lng>`: order every matching tour
+    // by distance from a point. Unlike lat/lng+radius these never filter by
+    // radius — they only re-rank, globally (before pagination) so page 1 really
+    // holds the closest tours. Coordinates are preferred over a city string so
+    // device/IP fixes rank around the actual point.
     let proximityIds = null;
     let nearPoint = null;
-    if (near && !hasGeo && (sortBy === 'nearest' || !rawSortBy)) {
-      const centroid = await resolveCityCentroid(near);
-      if (centroid) {
-        nearPoint = { lat: centroid.lat, lng: centroid.lng };
+    let nearResolved = null;
+    if (!hasGeo) {
+      const parsedNearLat = nearLat != null && nearLat !== '' ? parseFloat(nearLat) : NaN;
+      const parsedNearLng = nearLng != null && nearLng !== '' ? parseFloat(nearLng) : NaN;
+      if (Number.isFinite(parsedNearLat) && Number.isFinite(parsedNearLng)) {
+        nearPoint = { lat: parsedNearLat, lng: parsedNearLng };
+        nearResolved = {
+          requested: null,
+          name: null,
+          region: null,
+          lat: parsedNearLat,
+          lng: parsedNearLng,
+          source: 'coordinates',
+        };
+      } else if (near) {
+        const centroid = await resolveCityCentroid(near);
+        if (centroid) {
+          nearPoint = { lat: centroid.lat, lng: centroid.lng };
+          nearResolved = {
+            requested: near,
+            name: centroid.city ?? near,
+            region: centroid.region ?? null,
+            lat: centroid.lat,
+            lng: centroid.lng,
+            source: centroid.source || 'catalog',
+          };
+        }
+      }
+
+      if (nearPoint && (sortBy === 'nearest' || !rawSortBy)) {
+        const origin = nearPoint;
         const all = await prisma.tour.findMany({
           where,
           select: { id: true, latitude: true, longitude: true },
         });
         all.sort((a, b) => {
           const da = a.latitude != null && a.longitude != null
-            ? haversineKm(nearPoint.lat, nearPoint.lng, a.latitude, a.longitude)
+            ? haversineKm(origin.lat, origin.lng, a.latitude, a.longitude)
             : Infinity;
           const db = b.latitude != null && b.longitude != null
-            ? haversineKm(nearPoint.lat, nearPoint.lng, b.latitude, b.longitude)
+            ? haversineKm(origin.lat, origin.lng, b.latitude, b.longitude)
             : Infinity;
           return da - db;
         });
@@ -389,7 +418,14 @@ exports.getAllTours = catchAsync(async (req, res, next) => {
       response.data.appliedFilters.geo = {
         lat: parseFloat(lat), lng: parseFloat(lng), radiusKm: parseFloat(radius) || 50
       };
+    } else if (nearPoint) {
+      response.data.appliedFilters.geo = {
+        lat: nearPoint.lat,
+        lng: nearPoint.lng,
+        source: nearResolved?.source || 'coordinates',
+      };
     }
+    if (nearResolved) response.data.nearResolved = nearResolved;
 
     return response;
   }, 300);

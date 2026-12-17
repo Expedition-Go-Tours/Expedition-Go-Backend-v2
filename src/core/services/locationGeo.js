@@ -9,6 +9,7 @@
 
 const prisma = require('./prismaClient');
 const cache = require('./cacheHelper');
+const { resolveGhanaCapital } = require('./ghanaRegions');
 
 /** Great-circle distance in kilometres between two lat/lng points. */
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -42,7 +43,22 @@ async function resolveCityCentroid(city) {
   const name = (city || '').trim();
   if (name.length < 2) return null;
 
-  const key = `hp:loctier:centroid:${name.toLowerCase()}`;
+  // Static Ghana gazetteer first: deterministic even when no tour in that city
+  // has coordinates yet (Kumasi, Ho, Takoradi, Tamale...). Versioned cache key
+  // below keeps stale nulls from the old catalogue-only resolver out of the
+  // way after deploy.
+  const known = resolveGhanaCapital(name);
+  if (known) {
+    return {
+      lat: known.lat,
+      lng: known.lng,
+      city: known.city,
+      region: known.region,
+      source: 'gazetteer',
+    };
+  }
+
+  const key = `hp:loctier:centroid:v2:${name.toLowerCase()}`;
   return cache.getOrSet(key, async () => {
     const geolocated = { latitude: { not: null }, longitude: { not: null } };
     let rows = await prisma.tour.findMany({
@@ -70,7 +86,7 @@ async function resolveCityCentroid(city) {
     if (rows.length === 0) return null;
     const lat = rows.reduce((s, r) => s + r.latitude, 0) / rows.length;
     const lng = rows.reduce((s, r) => s + r.longitude, 0) / rows.length;
-    return { lat, lng, city: name };
+    return { lat, lng, city: name, region: null, source: 'catalog' };
   }, 3600);
 }
 

@@ -273,6 +273,16 @@ describe('validateFilterParams', () => {
       .toContain('radius must be a positive number');
   });
 
+  it('validates proximity-only coordinates (nearLat/nearLng)', () => {
+    expect(validateFilterParams({ nearLat: '5', nearLng: '-0.2' }).isValid).toBe(true);
+    expect(validateFilterParams({ nearLat: '91', nearLng: '0' }).errors)
+      .toContain('nearLat must be a number between -90 and 90');
+    expect(validateFilterParams({ nearLat: '5', nearLng: '181' }).errors)
+      .toContain('nearLng must be a number between -180 and 180');
+    expect(validateFilterParams({ nearLat: '5' }).errors)
+      .toContain('nearLng must be a number between -180 and 180');
+  });
+
   it('validates pagination', () => {
     expect(validateFilterParams({ page: '0' }).errors)
       .toContain('page must be a positive integer');

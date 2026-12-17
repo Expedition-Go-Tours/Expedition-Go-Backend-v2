@@ -462,6 +462,19 @@ function validateFilterParams(queryParams) {
     }
   }
 
+  // Validate proximity-only coordinates (no radius filter, just nearest-first
+  // ranking / distanceKm). Same numeric limits as lat/lng.
+  if (queryParams.nearLat !== undefined || queryParams.nearLng !== undefined) {
+    const nearLat = parseFloat(queryParams.nearLat);
+    const nearLng = parseFloat(queryParams.nearLng);
+    if (isNaN(nearLat) || nearLat < -90 || nearLat > 90) {
+      errors.push('nearLat must be a number between -90 and 90');
+    }
+    if (isNaN(nearLng) || nearLng < -180 || nearLng > 180) {
+      errors.push('nearLng must be a number between -180 and 180');
+    }
+  }
+
   // Validate pagination.
   //
   // The presence test must be `!== undefined` rather than truthiness. A blank

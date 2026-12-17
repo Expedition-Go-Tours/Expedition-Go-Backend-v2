@@ -212,6 +212,19 @@ describe('travioGhanaController (Phase 1b characterization)', () => {
       expect(select.reviewCount).toBe(true);
     });
 
+    it('measures distanceKm from nearLat/nearLng coordinates when supplied', async () => {
+      prisma.travioGhanaTour.findMany.mockResolvedValue([
+        {
+          ...mockGhanaTour,
+          tour: { ...mockTour, city: 'Accra', latitude: 5.6037, longitude: -0.187 },
+        },
+      ]);
+      req.query = { nearLat: '6.6885', nearLng: '-1.6244', limit: '12' };
+      await controller.getTours(req, res);
+      const row = res.json.mock.calls[res.json.mock.calls.length - 1][0].data.tours[0].tour;
+      expect(row.distanceKm).toBeGreaterThan(100);
+    });
+
     it('returns them on a list row beside the untouched internal standing', async () => {
       prisma.travioGhanaTour.findMany.mockResolvedValue([
         { ...mockGhanaTour, tour: { ...mockTour, combinedRating: 4.8, combinedReviewCount: 799 } },

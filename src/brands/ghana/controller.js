@@ -228,7 +228,7 @@ function buildTourSchemaUrl(tour) {
 // ================================
 
 const getTours = catchAsync(async (req, res) => {
-  const { page = 1, limit = 12, search, category, city, country, minPrice, maxPrice, sortBy, mood, near, place, q } = req.query;
+  const { page = 1, limit = 12, search, category, city, country, minPrice, maxPrice, sortBy, mood, near, nearLat, nearLng, place, q } = req.query;
 
   const cacheKey = `${LIST_CACHE_KEY}:${crypto.createHash('md5').update(JSON.stringify(req.query)).digest('hex')}`;
 
@@ -244,8 +244,15 @@ const getTours = catchAsync(async (req, res) => {
     // scoping param it also scopes the listing (see placeQuery below): the
     // homepage's location filter and every "view all" link carry the searched
     // location as `near`, and a heading that says "near X" must not show the
-    // whole country.
-    const centroid = near ? await resolveCityCentroid(near) : null;
+    // whole country. `nearLat`/`nearLng` carry a device/IP coordinate origin so
+    // distanceKm is measured from the traveller's real point rather than a city
+    // centroid; place scope still comes from `near` when present.
+    const parsedNearLat = nearLat != null && nearLat !== '' ? parseFloat(nearLat) : NaN;
+    const parsedNearLng = nearLng != null && nearLng !== '' ? parseFloat(nearLng) : NaN;
+    const coordCentroid = Number.isFinite(parsedNearLat) && Number.isFinite(parsedNearLng)
+      ? { lat: parsedNearLat, lng: parsedNearLng }
+      : null;
+    const centroid = coordCentroid || (near ? await resolveCityCentroid(near) : null);
     // `place=<name>` = GYG-style place scope. `q=<raw>` = the unified form where
     // the SERVER decides: resolve the query, scope to the place when it is one
     // (with region fallback), otherwise fall back to a plain text search.
@@ -304,7 +311,7 @@ const getTours = catchAsync(async (req, res) => {
         tourWhere.id = { in: [] };
       }
     }
-    const distanceOrigin = placeCentroid || centroid;
+    const distanceOrigin = coordCentroid || placeCentroid || centroid;
     // Mood keyword filtering: case-insensitive tag matching
     let moodTourIds = null;
     if (mood) {
