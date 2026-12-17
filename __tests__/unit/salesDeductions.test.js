@@ -270,6 +270,58 @@ describe('agent-level deductions', () => {
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 
+  it('lets a manager edit a posted deduction and recalculates the ledger', async () => {
+    prisma.agentCommissionDeduction.findUnique.mockResolvedValue(postedDeduction);
+    prisma.agentCommissionDeduction.update.mockResolvedValue({
+      ...postedDeduction,
+      amountUsd: '3.00',
+      reason: 'Corrected booking mistake',
+      note: 'Adjusted after agent concern',
+    });
+    prisma.agentCommissionDeduction.findMany.mockResolvedValue([
+      { ...postedDeduction, amountUsd: '3.00', reason: 'Corrected booking mistake' },
+    ]);
+    const response = res();
+    await controller.updateDeduction(
+      req(
+        ['MANAGER'],
+        { amount: 3, reason: 'Corrected booking mistake', note: 'Adjusted after agent concern' },
+        { id: 'ded-1' },
+      ),
+      response,
+      jest.fn(),
+    );
+
+    expect(prisma.agentCommissionDeduction.update).toHaveBeenCalledWith({
+      where: { id: 'ded-1' },
+      data: {
+        amountUsd: '3.00',
+        reason: 'Corrected booking mistake',
+        note: 'Adjusted after agent concern',
+      },
+    });
+    const payload = response.json.mock.calls[0][0].data;
+    expect(payload.deduction.amount).toBe('3.00');
+    expect(payload.previous.amount).toBe('5.00');
+    expect(payload.ledger.totals.manualDeductions).toBe('3.00');
+    expect(payload.ledger.totals.balance).toBe('4.00');
+  });
+
+  it('refuses editing a reversed deduction', async () => {
+    prisma.agentCommissionDeduction.findUnique.mockResolvedValue({
+      ...postedDeduction,
+      status: 'REVERSED',
+    });
+    const next = jest.fn();
+    await controller.updateDeduction(
+      req(['MANAGER'], { amount: 3, reason: 'Corrected booking mistake' }, { id: 'ded-1' }),
+      res(),
+      next,
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
+    expect(prisma.agentCommissionDeduction.update).not.toHaveBeenCalled();
+  });
+
   it('includes period-scoped manual deductions in the report summary', async () => {
     const response = res();
     await controller.summary(

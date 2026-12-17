@@ -2460,6 +2460,75 @@ exports.createDeduction = catchAsync(async (req, res) => {
   });
 });
 
+/** PATCH /internal/sales/deductions/:id */
+exports.updateDeduction = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can edit a deduction', 403);
+  }
+  const amount = parseAmountUsd(req.body?.amount);
+  if (!amount) throw new AppError('Enter a deduction amount greater than 0', 400);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw new AppError('Give a reason for the deduction', 400);
+  const note =
+    typeof req.body?.note === 'string' && req.body.note.trim()
+      ? req.body.note.trim().slice(0, 500)
+      : null;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.agentCommissionDeduction.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('Deduction not found', 404);
+    if (existing.status === 'REVERSED') {
+      throw new AppError('A reversed deduction cannot be edited', 409);
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${existing.agentUid}`}))`;
+
+    const deduction = await tx.agentCommissionDeduction.update({
+      where: { id: existing.id },
+      data: {
+        amountUsd: amount.toFixed(2),
+        reason,
+        note,
+      },
+    });
+    return { deduction, existing };
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'commission.deduction_updated',
+    resource: 'AgentCommissionDeduction',
+    resourceId: result.deduction.id,
+    oldValues: {
+      amount: money(result.existing.amountUsd),
+      reason: result.existing.reason,
+      note: result.existing.note || null,
+    },
+    newValues: {
+      amount: money(result.deduction.amountUsd),
+      reason,
+      note,
+    },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  const ledger = await agentLedger(result.deduction.agentUid, result.deduction.agentName);
+  res.status(200).json({
+    status: 'success',
+    data: {
+      deduction: serializeDeduction(result.deduction),
+      previous: {
+        amount: money(result.existing.amountUsd),
+        reason: result.existing.reason,
+        note: result.existing.note || null,
+      },
+      ledger,
+    },
+  });
+});
+
 /** POST /internal/sales/deductions/:id/reverse */
 exports.reverseDeduction = catchAsync(async (req, res) => {
   const person = actor(req);

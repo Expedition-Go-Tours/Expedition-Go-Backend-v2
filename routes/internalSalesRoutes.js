@@ -44,6 +44,7 @@ router.post('/agents/:agentUid/payouts', salesController.createPayout);
 router.post('/payouts/:id/reverse', salesController.reversePayout);
 router.get('/deductions', salesController.listDeductions);
 router.post('/agents/:agentUid/deductions', salesController.createDeduction);
+router.patch('/deductions/:id', salesController.updateDeduction);
 router.post('/deductions/:id/reverse', salesController.reverseDeduction);
 
 router.get('/sales', salesController.listSales);
