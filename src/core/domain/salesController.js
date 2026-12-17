@@ -257,7 +257,76 @@ function serializeBooking(booking) {
   };
 }
 
-function serializeSale(sale) {
+const OWNERSHIP_DISPUTE_SELECT = {
+  id: true,
+  status: true,
+  resolutionType: true,
+  resolutionNote: true,
+  resolvedAt: true,
+  resolvedByUid: true,
+  resolvedByName: true,
+  submittedByUid: true,
+  submittedByName: true,
+  existingSaleAgentUid: true,
+  existingSaleAgentName: true,
+  reassignedSaleId: true,
+};
+
+function serializeOwnershipDispute(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    resolutionType: row.resolutionType,
+    resolutionNote: row.resolutionNote || null,
+    resolvedAt: row.resolvedAt || null,
+    resolvedByUid: row.resolvedByUid || null,
+    resolvedByName: row.resolvedByName || null,
+    awardedToUid: row.submittedByUid,
+    awardedToName: row.submittedByName,
+    previousAgentUid: row.existingSaleAgentUid || null,
+    previousAgentName: row.existingSaleAgentName || null,
+  };
+}
+
+async function ownershipDisputeForSale(saleId, db = prisma) {
+  if (!saleId) return null;
+  return db.saleDispute.findFirst({
+    where: {
+      status: 'RESOLVED',
+      resolutionType: 'REASSIGNED_SALE',
+      reassignedSaleId: saleId,
+    },
+    orderBy: { resolvedAt: 'desc' },
+    select: OWNERSHIP_DISPUTE_SELECT,
+  });
+}
+
+async function ownershipDisputesBySaleId(saleIds, db = prisma) {
+  if (!saleIds.length) return new Map();
+  const rows = await db.saleDispute.findMany({
+    where: {
+      status: 'RESOLVED',
+      resolutionType: 'REASSIGNED_SALE',
+      reassignedSaleId: { in: saleIds },
+    },
+    orderBy: { resolvedAt: 'desc' },
+    select: OWNERSHIP_DISPUTE_SELECT,
+  });
+  const map = new Map();
+  for (const row of rows) {
+    if (row.reassignedSaleId && !map.has(row.reassignedSaleId)) {
+      map.set(row.reassignedSaleId, serializeOwnershipDispute(row));
+    }
+  }
+  return map;
+}
+
+async function serializeSaleForResponse(sale, db = prisma) {
+  const dispute = await ownershipDisputeForSale(sale.id, db);
+  return serializeSale(sale, serializeOwnershipDispute(dispute));
+}
+
+function serializeSale(sale, ownershipDispute = null) {
   const booking = sale.booking || {};
   const amount = Number(sale.amountUsd);
   const bookingAmount = Number(sale.bookingAmountUsd);
@@ -273,6 +342,7 @@ function serializeSale(sale) {
     bookingSource: sale.bookingSource,
     agentUid: sale.agentUid,
     agentName: sale.agentName,
+    ownershipDispute: ownershipDispute || null,
     customerName: sale.customerName,
     tourTitle: sale.tourTitle,
     tourType: sale.tourType,
@@ -715,7 +785,7 @@ exports.createSale = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(201).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(201).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 function parseDate(value) {
@@ -1139,7 +1209,7 @@ exports.approveSale = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 /** GET /internal/sales/sales */
@@ -1159,11 +1229,12 @@ exports.listSales = catchAsync(async (req, res) => {
       take: limit,
     }),
   ]);
+  const ownershipDisputes = await ownershipDisputesBySaleId(sales.map((sale) => sale.id));
 
   res.status(200).json({
     status: 'success',
     data: {
-      sales: sales.map(serializeSale),
+      sales: sales.map((sale) => serializeSale(sale, ownershipDisputes.get(sale.id) || null)),
       pagination: {
         page,
         limit,
@@ -1193,7 +1264,10 @@ exports.getSale = catchAsync(async (req, res) => {
   if (sale.agentUid !== person.uid && !isManager(person.roles)) {
     throw new AppError('You do not have permission to view that sale', 403);
   }
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({
+    status: 'success',
+    data: { sale: await serializeSaleForResponse(sale) },
+  });
 });
 
 /** POST /internal/sales/sales/:id/void */
@@ -1234,7 +1308,7 @@ exports.voidSale = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 /** PATCH /internal/sales/sales/:id/commission */
@@ -1313,7 +1387,7 @@ exports.setCommission = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 function snapshotFromBooking(booking) {
@@ -1433,7 +1507,7 @@ exports.resyncSale = catchAsync(async (req, res) => {
     const current = await prisma.sale.findUnique({ where: { id: existing.id }, include: SALE_INCLUDE });
     return res.status(200).json({
       status: 'success',
-      data: { sale: serializeSale(current), changes, hasChanges: Object.keys(changes).length > 0 },
+      data: { sale: await serializeSaleForResponse(current), changes, hasChanges: Object.keys(changes).length > 0 },
     });
   }
 
@@ -1444,7 +1518,7 @@ exports.resyncSale = catchAsync(async (req, res) => {
 
   if (Object.keys(changes).length === 0) {
     const fresh = await prisma.sale.findUnique({ where: { id: existing.id }, include: SALE_INCLUDE });
-    return res.status(200).json({ status: 'success', data: { sale: serializeSale(fresh), changes: {}, hasChanges: false } });
+    return res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(fresh), changes: {}, hasChanges: false } });
   }
 
   const sale = await prisma.sale.update({
@@ -1486,7 +1560,7 @@ exports.resyncSale = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale), changes, hasChanges: true } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale), changes, hasChanges: true } });
 });
 
 /** POST /internal/sales/sales/:id/restore */
@@ -1519,7 +1593,7 @@ exports.restoreSale = catchAsync(async (req, res) => {
       metadata: { source: 'expedition-sales' },
       brand: 'expedition',
     }).catch(() => {});
-    return res.status(200).json({ status: 'success', data: { sale: serializeSale(restored) } });
+    return res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(restored) } });
   }
 
   const booking = await loadBookingForSale(existing);
@@ -1576,7 +1650,7 @@ exports.restoreSale = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 /** GET /internal/sales/reports/summary */
@@ -1623,6 +1697,11 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       orderBy: { createdAt: 'desc' },
     }),
   ]);
+
+  const ownershipDisputes = await ownershipDisputesBySaleId(
+    sales.map((sale) => sale.id),
+    db,
+  );
 
   // Only posted payouts count. A reversed payout stays in history.
   const posted = payouts.filter((payout) => payout.status !== 'REVERSED');
@@ -1772,6 +1851,7 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
           )),
       refundAmount: money(booking.refundAmount),
       openDisputes: Array.isArray(booking.disputes) ? booking.disputes.length : 0,
+      ownershipDispute: ownershipDisputes.get(sale.id) || null,
       setAt: sale.commissionSetAt || null,
       setBy,
       setByUid: sale.commissionSetByUid || null,
@@ -2154,7 +2234,7 @@ exports.setCommissionDecision = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 /** GET /internal/sales/commission/overview — manager balances for the team. */
@@ -2560,7 +2640,7 @@ exports.waiveDeduction = catchAsync(async (req, res) => {
     brand: 'expedition',
   }).catch(() => {});
 
-  res.status(200).json({ status: 'success', data: { sale: serializeSale(sale) } });
+  res.status(200).json({ status: 'success', data: { sale: await serializeSaleForResponse(sale) } });
 });
 
 exports.summary = catchAsync(async (req, res) => {

@@ -24,6 +24,8 @@ jest.mock('../../src/core/services/prismaClient', () => {
       aggregate: jest.fn(),
     },
     user: { findMany: jest.fn() },
+    saleDispute: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+    commissionPayoutLine: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   return prisma;
 });

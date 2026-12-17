@@ -434,7 +434,11 @@ exports.resolveDispute = catchAsync(async (req, res) => {
       const sale = await tx.sale.findUnique({ where: { id: existing.existingSaleId } });
       if (!sale) throw new AppError('The matched sale could not be found', 404);
       if (sale.status === 'VOIDED') throw new AppError('A voided sale cannot be reassigned', 409);
-      if (Number(sale.commissionPaidUsd || 0) > 0) {
+      const paidLine = await tx.commissionPayoutLine.findFirst({
+        where: { saleId: sale.id, payout: { status: { not: 'REVERSED' } } },
+        select: { id: true },
+      });
+      if (Number(sale.commissionPaidUsd || 0) > 0 || paidLine) {
         throw new AppError(
           'This sale has commission already paid out. Reverse the payout before reassigning it.',
           409,
@@ -454,6 +458,20 @@ exports.resolveDispute = catchAsync(async (req, res) => {
         data: {
           agentUid: existing.submittedByUid,
           agentName: existing.submittedByName,
+          // A new owner gets a clean commission record; the old owner's
+          // decision, waiver and review flags must not follow the sale.
+          commissionDecision: null,
+          commissionDecisionReason: null,
+          commissionDecisionByUid: null,
+          commissionDecisionAt: null,
+          commissionForfeited: false,
+          commissionForfeitedByUid: null,
+          commissionForfeitedAt: null,
+          commissionForfeitedReason: null,
+          commissionDeductionWaived: false,
+          commissionDeductionWaivedByUid: null,
+          commissionDeductionWaivedAt: null,
+          commissionDeductionWaivedReason: null,
           ...(commission
             ? {
                 ...commission,
