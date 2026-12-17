@@ -209,12 +209,17 @@ describe('POST /checkout/combo/calculate', () => {
     expect(data.items.every((entry) => entry.pricing.total === 80)).toBe(true);
   });
 
-  it('rejects three hero tours with no fourth tour', async () => {
-    const { next } = await callCalculate({ items: [item(capeCoast), item(accraCity), item(shaiHills)] });
-    expect(next).toHaveBeenCalled();
-    const err = next.mock.calls[0][0];
-    expect(err.statusCode).toBe(400);
-    expect(err.message).toMatch(/fourth tour/i);
+  it('allows three hero tours with no fourth tour as TravioGhana Special at December Sale prices', async () => {
+    const { res, next } = await callCalculate({
+      items: [item(capeCoast), item(accraCity), item(shaiHills)],
+    });
+    expect(next).not.toHaveBeenCalled();
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.tier.key).toBe('SPECIAL');
+    expect(data.items).toHaveLength(3);
+    expect(data.totals.comboDiscount).toBe(0);
+    expect(data.totals.total).toBe(240);
+    expect(data.items.every((entry) => entry.pricing.comboDiscount === 0)).toBe(true);
   });
 
   it('rejects travel dates after the December Deals expiry (10 January 2027)', async () => {
@@ -255,8 +260,8 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     travelDate: '2026-12-20',
     travelers: { adults: 2, children: 0, infants: 0 },
   });
-  const body = (pickup) => ({
-    items: [item(capeCoast), item(accraCity)],
+  const body = (pickup, items = [item(capeCoast), item(accraCity)]) => ({
+    items,
     ...(pickup !== undefined ? { pickup } : {}),
     leadTraveler: { name: 'Test User', email: 'test@example.com', phone: '+233241234567' },
   });
@@ -275,6 +280,24 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     for (const call of checkoutHold.acquireHold.mock.calls) {
       expect(call[0].payload.pickup).toEqual({ pickupLater: true, skipValidation: true });
     }
+  });
+
+  it('confirms a three-hero Special combo with no fourth tour', async () => {
+    const { res, next } = await callConfirm(
+      body({ pickupLater: true }, [item(capeCoast), item(accraCity), item(shaiHills)]),
+    );
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockPrisma.checkoutGroup.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ tier: 'SPECIAL', pickup: { pickupLater: true } }),
+      }),
+    );
+    expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(3);
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: 24000 }),
+    );
   });
 
   it('rejects a missing pickup when the customer did not choose "pickup later"', async () => {

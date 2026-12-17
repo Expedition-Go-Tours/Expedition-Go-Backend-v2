@@ -6,9 +6,9 @@
  * computes the extra combo discount per item):
  *
  *  - COMBO      "Combo Deal"            any 2 hero tours, no extra discount
- *  - SPECIAL    "TravioGhana Special"   any 3 hero tours + 1 tour of the
- *                                        customer's choice; 1.5% off that
- *                                        fourth tour only
+ *  - SPECIAL    "TravioGhana Special"   any 3 hero tours, optionally + 1 tour
+ *                                        of the customer's choice; 1.5% off
+ *                                        that fourth tour only when added
  *  - SUPER_SALE "TravioGhana Super Sale" all 4 hero tours at December Sale
  *                                        prices; no discount on the four —
  *                                        unlocks a one-time 3% reward on the
@@ -60,7 +60,7 @@ const TIERS = {
   SPECIAL: {
     key: 'SPECIAL',
     name: 'TravioGhana Special',
-    description: 'Any 3 hero tours plus any 1 other tour of your choice — 1.5% off that fourth tour.',
+    description: 'Any 3 hero tours at their December Sale prices — optionally add any 1 other tour of your choice for 1.5% off that fourth tour.',
     heroCount: 3,
     extraCount: 1,
     discountPct: 1.5,
@@ -153,17 +153,15 @@ function classifyCombo(items) {
   if (heroIds.length === 4 && extraIds.length === 0) {
     return { ok: true, tier: TIERS.SUPER_SALE };
   }
-  if (heroIds.length === 3 && extraIds.length === 1) {
-    return { ok: true, tier: TIERS.SPECIAL, extraTourId: extraIds[0] };
+  if (heroIds.length === 3 && extraIds.length <= 1) {
+    return {
+      ok: true,
+      tier: TIERS.SPECIAL,
+      ...(extraIds.length === 1 ? { extraTourId: extraIds[0] } : {}),
+    };
   }
   if (heroIds.length === 2 && extraIds.length === 0) {
     return { ok: true, tier: TIERS.COMBO };
-  }
-  if (heroIds.length === 3 && extraIds.length === 0) {
-    return {
-      ok: false,
-      reason: 'Add a fourth tour of your choice for TravioGhana Special (1.5% off that tour), or add the fourth hero tour to unlock TravioGhana Super Sale (3% off your next other tour).',
-    };
   }
   return { ok: false, reason: 'This selection is not one of the December combo deals.' };
 }

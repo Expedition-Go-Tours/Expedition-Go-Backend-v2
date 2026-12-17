@@ -77,8 +77,23 @@ describe('December Deals combo rules', () => {
     expect(result.tier.key).toBe('SUPER_SALE');
   });
 
-  it('rejects three hero tours alone, duplicates, and undefined mixes', () => {
-    expect(classifyCombo(items(capeCoast, accraCity, shaiHills)).ok).toBe(false);
+  it('classifies three heroes alone as TravioGhana Special with no extra discount', () => {
+    const result = classifyCombo(items(capeCoast, accraCity, shaiHills));
+    expect(result.ok).toBe(true);
+    expect(result.tier.key).toBe('SPECIAL');
+    expect(result.tier.name).toBe('TravioGhana Special');
+    expect(result.extraTourId).toBeUndefined();
+
+    const discount = computeComboDiscount(result, [
+      { tourId: capeCoast, afterOfferTotal: 74.7 },
+      { tourId: accraCity, afterOfferTotal: 25.2 },
+      { tourId: shaiHills, afterOfferTotal: 64.8 },
+    ]);
+    expect(discount.discount).toBe(0);
+    expect(discount.shares).toEqual({ [capeCoast]: 0, [accraCity]: 0, [shaiHills]: 0 });
+  });
+
+  it('rejects duplicates and undefined mixes', () => {
     expect(classifyCombo(items(capeCoast, capeCoast)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast, accraCity, OTHER_TOUR)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast)).ok).toBe(false);
