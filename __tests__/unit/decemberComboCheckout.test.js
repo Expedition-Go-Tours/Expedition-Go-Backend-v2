@@ -300,13 +300,42 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     );
   });
 
-  it('rejects a missing pickup when the customer did not choose "pickup later"', async () => {
-    const { next } = await callConfirm(body(undefined));
+  it.each([
+    ['Combo Deal', [item(capeCoast), item(accraCity)], 16000, 2],
+    ['TravioGhana Special', [item(capeCoast), item(accraCity), item(shaiHills)], 24000, 3],
+    ['TravioGhana Super Sale', [item(capeCoast), item(accraCity), item(shaiHills), item(botiFalls)], 32000, 4],
+  ])(
+    'lets %s pay with no pickup location yet (defaults to pickup later)',
+    async (_label, items, amountCents, holdCount) => {
+      const { res, next } = await callConfirm(body(undefined, items));
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(mockPrisma.checkoutGroup.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ pickup: { pickupLater: true } }),
+        }),
+      );
+      expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(holdCount);
+      for (const call of checkoutHold.acquireHold.mock.calls) {
+        expect(call[0].payload.pickup).toEqual({ pickupLater: true, skipValidation: true });
+      }
+      expect(stripeHelpers.createCustomCheckoutPaymentIntent).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: amountCents }),
+      );
+    },
+  );
+
+  it('still rejects an explicitly chosen invalid pickup address', async () => {
+    const pickup = {
+      address: { name: 'Nowhere', address: 'Nowhere', lat: 0, lng: 0 },
+    };
+    const { next } = await callConfirm(body(pickup));
 
     expect(next).toHaveBeenCalled();
     const err = next.mock.calls[0][0];
     expect(err.statusCode).toBe(400);
-    expect(err.message).toMatch(/choose a pickup location now or choose to add it later/i);
+    expect(err.message).toMatch(/pickup/i);
     expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
     expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
   });

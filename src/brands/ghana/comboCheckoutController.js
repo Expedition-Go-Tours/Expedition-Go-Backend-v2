@@ -356,7 +356,10 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
   // they can add the location after booking (same as single-tour "arrange
   // later"). Confirmed out-of-zone addresses keep skipValidation.
   const pickupItems = priced.items.filter((entry) => entry.requiresPickup);
-  const pickupDeferred = pickupItems.length > 0 && pickup && pickup.pickupLater === true;
+  // Missing/empty pickup selection is treated like "pickup later" so payment
+  // is never blocked when the customer hasn't chosen a location yet.
+  const pickupExplicitLater = !!(pickup && typeof pickup === 'object' && pickup.pickupLater === true);
+  const pickupDeferred = pickupItems.length > 0 && (pickupExplicitLater || isPickupLaterOnly(pickup));
   const payloadPickup = pickupItems.length > 0
     ? (pickupDeferred ? { pickupLater: true } : pickup)
     : undefined;
@@ -366,8 +369,6 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
       for (const entry of pickupItems) {
         pickupForTour.set(entry.tourId, { pickupLater: true, skipValidation: true });
       }
-    } else if (isPickupLaterOnly(pickup)) {
-      return next(new AppError('Choose a pickup location now or choose to add it later.', 400));
     } else {
       for (const entry of pickupItems) {
         const config = parseBlob(entry._tour.bookingAndTickets) || {};
