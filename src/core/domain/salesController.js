@@ -2567,17 +2567,39 @@ exports.summary = catchAsync(async (req, res) => {
   const person = actor(req);
   const where = buildWhere(req.query, person);
 
-  const [sales, deductionGroups] = await Promise.all([
+  // Manual deductions are agent-level records rather than sale rows. Scope
+  // them to the same agent, and to the selected period by when the manager
+  // recorded the deduction, so the dashboard's monthly card and totals agree.
+  const deductionWhere = { status: { not: 'REVERSED' } };
+  if (where.agentUid) deductionWhere.agentUid = where.agentUid;
+  const date = parseDate(req.query.date);
+  const fromDate = parseDate(req.query.from);
+  const toDate = parseDate(req.query.to);
+  if (date) {
+    deductionWhere.createdAt = {
+      gte: new Date(`${date}T00:00:00.000Z`),
+      lte: new Date(`${date}T23:59:59.999Z`),
+    };
+  } else if (fromDate || toDate) {
+    deductionWhere.createdAt = {};
+    if (fromDate) deductionWhere.createdAt.gte = new Date(`${fromDate}T00:00:00.000Z`);
+    if (toDate) deductionWhere.createdAt.lte = new Date(`${toDate}T23:59:59.999Z`);
+  }
+
+  const [sales, deductionRows] = await Promise.all([
     prisma.sale.findMany({ where, include: SALE_INCLUDE }),
-    prisma.agentCommissionDeduction.groupBy({
-      by: ['agentUid'],
-      where: { status: { not: 'REVERSED' } },
-      _sum: { amountUsd: true },
+    prisma.agentCommissionDeduction.findMany({
+      where: deductionWhere,
+      select: { agentUid: true, amountUsd: true },
     }),
   ]);
-  const deductedByAgent = new Map(
-    deductionGroups.map((row) => [row.agentUid, Number(row._sum.amountUsd || 0)]),
-  );
+  const deductedByAgent = new Map();
+  for (const row of deductionRows) {
+    deductedByAgent.set(
+      row.agentUid,
+      (deductedByAgent.get(row.agentUid) || 0) + Number(row.amountUsd || 0),
+    );
+  }
   const totals = {
     salesCount: 0,
     grossRecorded: 0,
@@ -2696,11 +2718,12 @@ exports.summary = catchAsync(async (req, res) => {
     }
   }
 
-  // Manager-entered deductions are agent-level; count them for the agents
-  // present in this report rather than attributing them to a sale/tour/day.
-  for (const row of agents.values()) {
-    totals.commissionManualDeductions += deductedByAgent.get(row.agentUid) || 0;
-  }
+  // Manager-entered deductions are agent-level; total them across every
+  // matching deduction record rather than requiring a sale in this period.
+  totals.commissionManualDeductions = [...deductedByAgent.values()].reduce(
+    (sum, amount) => sum + amount,
+    0,
+  );
 
   res.status(200).json({
     status: 'success',

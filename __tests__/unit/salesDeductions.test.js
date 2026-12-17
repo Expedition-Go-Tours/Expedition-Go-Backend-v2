@@ -267,4 +267,32 @@ describe('agent-level deductions', () => {
     );
     expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
+
+  it('includes period-scoped manual deductions in the report summary', async () => {
+    const response = res();
+    await controller.summary(
+      {
+        salesActor: { uid: 'manager-1', name: 'Manager', email: 'm@example.com', roles: ['MANAGER'] },
+        query: { agentUid: 'agent-1', from: '2026-12-01', to: '2026-12-31' },
+      },
+      response,
+      jest.fn(),
+    );
+
+    expect(prisma.agentCommissionDeduction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          agentUid: 'agent-1',
+          status: { not: 'REVERSED' },
+          createdAt: {
+            gte: new Date('2026-12-01T00:00:00.000Z'),
+            lte: new Date('2026-12-31T23:59:59.999Z'),
+          },
+        }),
+      }),
+    );
+    const payload = response.json.mock.calls[0][0].data;
+    expect(payload.totals.commissionManualDeductions).toBe('5.00');
+    expect(payload.byAgent[0].commissionManualDeductions).toBe('5.00');
+  });
 });
