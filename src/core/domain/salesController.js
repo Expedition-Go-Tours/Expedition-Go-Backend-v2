@@ -2433,6 +2433,82 @@ exports.reverseDeduction = catchAsync(async (req, res) => {
   });
 });
 
+/** GET /internal/sales/deductions */
+exports.listDeductions = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) throw new AppError('Only a manager can view deductions', 403);
+
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
+  const where = {};
+
+  if (typeof req.query.agentUid === 'string' && req.query.agentUid.trim()) {
+    where.agentUid = req.query.agentUid.trim();
+  }
+  if (typeof req.query.status === 'string' && req.query.status.trim()) {
+    const status = req.query.status.trim().toUpperCase();
+    if (status === 'POSTED' || status === 'REVERSED') where.status = status;
+  }
+  const from = dateOnly(req.query.from);
+  const to = dateOnly(req.query.to);
+  if (from || to) {
+    where.createdAt = {};
+    if (from) where.createdAt.gte = new Date(`${from}T00:00:00.000Z`);
+    if (to) where.createdAt.lte = new Date(`${to}T23:59:59.999Z`);
+  }
+  if (typeof req.query.q === 'string' && req.query.q.trim()) {
+    const q = req.query.q.trim().slice(0, 100);
+    where.OR = [
+      { agentName: { contains: q, mode: 'insensitive' } },
+      { reason: { contains: q, mode: 'insensitive' } },
+      { note: { contains: q, mode: 'insensitive' } },
+      { createdByName: { contains: q, mode: 'insensitive' } },
+    ];
+  }
+
+  const sort = req.query.sort === 'amount_desc' ? [{ amountUsd: 'desc' }] : [{ createdAt: 'desc' }];
+
+  const [total, rows, postedAgg, reversedAgg, affected] = await Promise.all([
+    prisma.agentCommissionDeduction.count({ where }),
+    prisma.agentCommissionDeduction.findMany({
+      where,
+      orderBy: sort,
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.agentCommissionDeduction.aggregate({
+      where: { ...where, status: 'POSTED' },
+      _sum: { amountUsd: true },
+      _count: { _all: true },
+    }),
+    prisma.agentCommissionDeduction.aggregate({
+      where: { ...where, status: 'REVERSED' },
+      _sum: { amountUsd: true },
+      _count: { _all: true },
+    }),
+    prisma.agentCommissionDeduction.findMany({
+      where: { ...where, status: 'POSTED' },
+      distinct: ['agentUid'],
+      select: { agentUid: true },
+    }),
+  ]);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      deductions: rows.map(serializeDeduction),
+      totals: {
+        postedCount: postedAgg._count._all,
+        postedAmount: money(postedAgg._sum.amountUsd || 0),
+        reversedCount: reversedAgg._count._all,
+        reversedAmount: money(reversedAgg._sum.amountUsd || 0),
+        agentsAffected: affected.length,
+      },
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    },
+  });
+});
+
 /** POST /internal/sales/sales/:id/waive-deduction */
 exports.waiveDeduction = catchAsync(async (req, res) => {
   const person = actor(req);

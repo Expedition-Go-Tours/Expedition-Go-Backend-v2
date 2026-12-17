@@ -20,6 +20,8 @@ jest.mock('../../src/core/services/prismaClient', () => {
       create: jest.fn(),
       update: jest.fn(),
       groupBy: jest.fn(),
+      count: jest.fn(),
+      aggregate: jest.fn(),
     },
     user: { findMany: jest.fn() },
   };
@@ -131,6 +133,11 @@ beforeEach(() => {
     reversedAt: new Date(),
     reversalReason: 'Recorded in error',
   });
+  prisma.agentCommissionDeduction.count.mockResolvedValue(1);
+  prisma.agentCommissionDeduction.aggregate.mockResolvedValue({
+    _sum: { amountUsd: '5.00' },
+    _count: { _all: 1 },
+  });
 });
 
 describe('agent-level deductions', () => {
@@ -212,5 +219,52 @@ describe('agent-level deductions', () => {
       }),
     );
     expect(response.json.mock.calls[0][0].data.ledger.totals.balance).toBe('7.00');
+  });
+
+  it('lists deductions with filters and totals for managers', async () => {
+    prisma.agentCommissionDeduction.count.mockResolvedValue(1);
+    prisma.agentCommissionDeduction.findMany
+      .mockResolvedValueOnce([postedDeduction])
+      .mockResolvedValueOnce([{ agentUid: 'agent-1' }]);
+    prisma.agentCommissionDeduction.aggregate
+      .mockResolvedValueOnce({ _sum: { amountUsd: '5.00' }, _count: { _all: 1 } })
+      .mockResolvedValueOnce({ _sum: { amountUsd: '0.00' }, _count: { _all: 0 } });
+
+    const response = res();
+    await controller.listDeductions(
+      {
+        salesActor: { uid: 'manager-1', name: 'Manager', email: 'm@example.com', roles: ['MANAGER'] },
+        query: { agentUid: 'agent-1', status: 'POSTED', q: 'mistake', page: '1', limit: '20' },
+      },
+      response,
+      jest.fn(),
+    );
+
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(prisma.agentCommissionDeduction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          agentUid: 'agent-1',
+          status: 'POSTED',
+          OR: expect.any(Array),
+        }),
+      }),
+    );
+    const payload = response.json.mock.calls[0][0].data;
+    expect(payload.deductions[0].id).toBe('ded-1');
+    expect(payload.totals.postedAmount).toBe('5.00');
+    expect(payload.totals.reversedCount).toBe(0);
+    expect(payload.totals.agentsAffected).toBe(1);
+    expect(payload.pagination.total).toBe(1);
+  });
+
+  it('refuses deduction list to non-managers', async () => {
+    const next = jest.fn();
+    await controller.listDeductions(
+      { salesActor: { uid: 'agent-1', name: 'Agent', email: 'a@example.com', roles: ['AGENT'] }, query: {} },
+      res(),
+      next,
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });
