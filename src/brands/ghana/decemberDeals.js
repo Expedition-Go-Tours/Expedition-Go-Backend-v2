@@ -60,7 +60,7 @@ const TIERS = {
   SPECIAL: {
     key: 'SPECIAL',
     name: 'TravioGhana Special',
-    description: 'Any 3 hero tours at their December Sale prices — optionally add any 1 other tour of your choice for 1.5% off that fourth tour.',
+    description: 'Any 3 hero tours at their December Sale prices — optionally add any other tour operated by Expedition-Go Tours for 1.5% off that fourth tour.',
     heroCount: 3,
     extraCount: 1,
     discountPct: 1.5,
@@ -70,7 +70,7 @@ const TIERS = {
     key: 'SUPER_SALE',
     name: 'TravioGhana Super Sale',
     description:
-      'Book all 4 hero tours at December Sale prices and unlock 3% off your next other tour with the same email — valid until 10 January 2027.',
+      'Book all 4 hero tours at December Sale prices and unlock 3% off your next other tour operated by Expedition-Go Tours with the same email — valid until 10 January 2027.',
     heroCount: 4,
     extraCount: 0,
     discountPct: 0,
@@ -80,6 +80,33 @@ const TIERS = {
 };
 
 const HERO_SET = new Set(HERO_TOUR_IDS);
+
+// The operator whose own tours are eligible for the December combo discounts.
+// Matches the canonical supplierName returned by the API; compared loosely so
+// display-name casing/punctuation differences never reject the real operator.
+const EXPEDITION_GO_SUPPLIER_NAME = 'Expedition-Go Tours LTD';
+
+function normalizeSupplierName(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\blimited\b/g, 'ltd')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+const EXPEDITION_GO_SUPPLIER_KEY = normalizeSupplierName(EXPEDITION_GO_SUPPLIER_NAME);
+
+/**
+ * Whether a supplier name (or a tour carrying `supplier.name`/`supplierName`)
+ * belongs to Expedition-Go Tours. Fails closed when the name is missing.
+ */
+function isExpeditionGoSupplier(value) {
+  const raw = typeof value === 'string'
+    ? value
+    : value?.supplier?.name || value?.supplierName || '';
+  if (!raw) return false;
+  return normalizeSupplierName(raw) === EXPEDITION_GO_SUPPLIER_KEY;
+}
 
 function parseMaybe(value) {
   if (!value) return {};
@@ -206,7 +233,7 @@ function computeComboDiscount(classification, pricedItems) {
 
   if (tier.key === 'SPECIAL') {
     const extra = pricedItems.find((item) => item.tourId === classification.extraTourId);
-    if (!extra) return { discount: 0, shares };
+    if (!extra || extra.expeditionGo === false) return { discount: 0, shares };
     const extraCents = toCents(extra.afterOfferTotal);
     const discountCents = Math.round((extraCents * tier.discountPct) / 100);
     shares[extra.tourId] = discountCents / 100;
@@ -229,8 +256,11 @@ module.exports = {
   SUPER_SALE_NEXT_TOUR_PCT,
   SUPER_SALE_REWARD_EXPIRES_AT,
   COMBO_DUPLICATE_DATE_MESSAGE,
+  EXPEDITION_GO_SUPPLIER_NAME,
   TIERS,
   isHeroTourId,
+  normalizeSupplierName,
+  isExpeditionGoSupplier,
   tourRequiresPickup,
   campaignState,
   getDecemberDealsConfig,

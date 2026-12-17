@@ -94,7 +94,7 @@ describe('Super Sale next-tour reward', () => {
     ).toBeNull();
   });
 
-  it('only matches signed-in account + contact emails on non-hero tours', async () => {
+  it('only matches signed-in account + contact emails on non-hero Expedition-Go Tours tours', async () => {
     const findFirst = jest.fn(async () => reward);
     const client = { superSaleReward: { findFirst } };
     const now = new Date('2026-12-20T12:00:00Z');
@@ -103,6 +103,7 @@ describe('Super Sale next-tour reward', () => {
       accountEmail: 'CUSTOMER@example.com',
       contactEmail: ' customer@example.com ',
       tourId: NON_HERO,
+      supplierName: 'Expedition-Go Tours LTD',
       now,
       client,
     });
@@ -112,16 +113,42 @@ describe('Super Sale next-tour reward', () => {
       orderBy: { issuedAt: 'asc' },
     });
 
-    // Guest (no account), mismatched contact email, or a hero tour → no reward.
+    // Guest (no account), mismatched contact email, a hero tour, another
+    // supplier, or a missing supplier name → no reward.
     expect(await findRedeemableSuperSaleReward({
-      accountEmail: '', contactEmail: 'customer@example.com', tourId: NON_HERO, now, client,
+      accountEmail: '', contactEmail: 'customer@example.com', tourId: NON_HERO, supplierName: 'Expedition-Go Tours LTD', now, client,
     })).toBeNull();
     expect(await findRedeemableSuperSaleReward({
-      accountEmail: 'customer@example.com', contactEmail: 'other@example.com', tourId: NON_HERO, now, client,
+      accountEmail: 'customer@example.com', contactEmail: 'other@example.com', tourId: NON_HERO, supplierName: 'Expedition-Go Tours LTD', now, client,
     })).toBeNull();
     expect(await findRedeemableSuperSaleReward({
-      accountEmail: 'customer@example.com', contactEmail: 'customer@example.com', tourId: capeCoast, now, client,
+      accountEmail: 'customer@example.com', contactEmail: 'customer@example.com', tourId: capeCoast, supplierName: 'Expedition-Go Tours LTD', now, client,
     })).toBeNull();
+    expect(await findRedeemableSuperSaleReward({
+      accountEmail: 'customer@example.com', contactEmail: 'customer@example.com', tourId: NON_HERO, supplierName: 'Kadelo Travels', now, client,
+    })).toBeNull();
+    expect(await findRedeemableSuperSaleReward({
+      accountEmail: 'customer@example.com', contactEmail: 'customer@example.com', tourId: NON_HERO, now, client,
+    })).toBeNull();
+    expect(findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches Expedition-Go Tours supplier name variants and supplier objects', async () => {
+    const findFirst = jest.fn(async () => reward);
+    const client = { superSaleReward: { findFirst } };
+    const now = new Date('2026-12-20T12:00:00Z');
+    const base = {
+      accountEmail: 'customer@example.com',
+      contactEmail: 'customer@example.com',
+      tourId: NON_HERO,
+      now,
+      client,
+    };
+
+    expect(await findRedeemableSuperSaleReward({ ...base, supplierName: 'Expedition Go Tours Limited' })).toBe(reward);
+    expect(await findRedeemableSuperSaleReward({ ...base, supplierName: '  expedition-go tours ltd  ' })).toBe(reward);
+    expect(await findRedeemableSuperSaleReward({ ...base, supplier: { name: 'Expedition-Go Tours Ltd' } })).toBe(reward);
+    expect(await findRedeemableSuperSaleReward({ ...base, supplierName: 'Expedition-Go Tours Ltd Ghana' })).toBeNull();
   });
 
   it('reserves, releases, finalizes and claims the reward only while available', async () => {

@@ -21,6 +21,7 @@ const {
   SUPER_SALE_NEXT_TOUR_PCT,
   SUPER_SALE_REWARD_EXPIRES_AT,
   isHeroTourId,
+  isExpeditionGoSupplier,
 } = require('./decemberDeals');
 
 function normalizeEmail(value) {
@@ -121,6 +122,8 @@ async function findRedeemableSuperSaleReward({
   accountEmail,
   contactEmail,
   tourId,
+  supplierName,
+  supplier,
   now = new Date(),
   client = prisma,
 }) {
@@ -128,6 +131,8 @@ async function findRedeemableSuperSaleReward({
   const contact = normalizeEmail(contactEmail);
   if (!account || !contact || account !== contact) return null;
   if (isHeroTourId(tourId)) return null;
+  const resolvedSupplierName = typeof supplierName === 'string' ? supplierName : supplier?.name;
+  if (!isExpeditionGoSupplier(resolvedSupplierName)) return null;
   if (!client?.superSaleReward) return null;
 
   const reward = await client.superSaleReward.findFirst({

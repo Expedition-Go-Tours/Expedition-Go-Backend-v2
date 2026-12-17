@@ -1674,6 +1674,7 @@ controller.calculateCheckout = catchAsync(async (req, res, next) => {
         accountEmail: req.user.email,
         contactEmail: req.user.email,
         tourId,
+        supplierName: tour.supplier?.name || null,
       });
       if (reward) priced = applySuperSaleRewardToPricing(pricing, reward);
     }

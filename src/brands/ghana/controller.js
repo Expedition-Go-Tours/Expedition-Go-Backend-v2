@@ -837,6 +837,7 @@ const confirmBooking = catchAsync(async (req, res, next) => {
       accountEmail: req.user.email,
       contactEmail: leadEmail,
       tourId,
+      supplierName: tour.supplier?.name || null,
     });
     if (superSaleReward) {
       pricing = applySuperSaleRewardToPricing(pricing, superSaleReward);

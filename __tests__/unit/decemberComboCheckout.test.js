@@ -138,6 +138,7 @@ function tourFor(id) {
     city: 'Accra',
     country: 'Ghana',
     durationMinutes: 360,
+    supplier: { name: 'Expedition-Go Tours LTD' },
     bookingAndTickets: { pickupProvided: true, pickupType: 'area', pickupAreas: [{ name: 'Accra', lat: 5.6, lng: -0.2, radiusKm: 10 }] },
   };
 }
@@ -258,6 +259,20 @@ describe('POST /checkout/combo/calculate', () => {
     expect(data.items.find((entry) => entry.tourId === capeCoast).pricing.comboDiscount).toBe(0);
   });
 
+  it('rejects a Special fourth tour that is not operated by Expedition-Go Tours', async () => {
+    mockPrisma.tour.findFirst.mockImplementation(async ({ where }) => (
+      where.id === EXTRA
+        ? { ...tourFor(where.id), supplier: { name: 'Kadelo Travels' } }
+        : tourFor(where.id)
+    ));
+    const { next } = await callCalculate({
+      items: [item(capeCoast), item(accraCity), item(shaiHills), item(EXTRA)],
+    });
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    expect(next.mock.calls[0][0].message).toMatch(/Expedition-Go Tours/i);
+  });
+
   it('TravioGhana Super Sale: December Sale prices only (no discount on the four); earns the next-tour reward instead', async () => {
     const { res, next } = await callCalculate({
       items: HERO_TOUR_IDS.map((id) => item(id)),
@@ -372,6 +387,23 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     for (const call of checkoutHold.acquireHold.mock.calls) {
       expect(call[0].payload.pickup).toEqual({ pickupLater: true, skipValidation: true });
     }
+  });
+
+  it('rejects a Special fourth tour from another supplier before creating holds', async () => {
+    mockPrisma.tour.findFirst.mockImplementation(async ({ where }) => (
+      where.id === EXTRA
+        ? { ...tourFor(where.id), supplier: { name: 'Kadelo Travels' } }
+        : tourFor(where.id)
+    ));
+    const { next } = await callConfirm(
+      body({ pickupLater: true }, [item(capeCoast), item(accraCity), item(shaiHills), item(EXTRA)]),
+    );
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    expect(next.mock.calls[0][0].message).toMatch(/Expedition-Go Tours/i);
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
   });
 
   it('confirms a three-hero Special combo with no fourth tour', async () => {

@@ -48,6 +48,7 @@ const {
   findDuplicateComboDate,
   computeComboDiscount,
   tourRequiresPickup,
+  isExpeditionGoSupplier,
   CAMPAIGN_START,
   CAMPAIGN_END,
   COMBO_DUPLICATE_DATE_MESSAGE,
@@ -241,9 +242,25 @@ async function priceComboItems(items, { customerId, forConfirm }) {
     priced.push(await loadAndPriceItem(item, { customerId, forConfirm }));
   }
 
+  const expeditionGoByTour = new Map(
+    priced.map((entry) => [entry.tourId, isExpeditionGoSupplier(entry._tour?.supplier?.name)]),
+  );
+  if (classification.tier?.key === 'SPECIAL' && classification.extraTourId) {
+    if (!expeditionGoByTour.get(classification.extraTourId)) {
+      throw new AppError(
+        'Only tours operated by Expedition-Go Tours qualify for the TravioGhana Special 1.5% fourth-tour discount.',
+        400,
+      );
+    }
+  }
+
   const { discount: comboDiscount, shares } = computeComboDiscount(
     classification,
-    priced.map((entry) => ({ tourId: entry.tourId, afterOfferTotal: entry.pricing.afterOffer })),
+    priced.map((entry) => ({
+      tourId: entry.tourId,
+      afterOfferTotal: entry.pricing.afterOffer,
+      expeditionGo: expeditionGoByTour.get(entry.tourId) === true,
+    })),
   );
 
   let subtotal = 0;

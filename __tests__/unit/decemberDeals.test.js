@@ -8,6 +8,8 @@ const {
   campaignState,
   getDecemberDealsConfig,
   tourRequiresPickup,
+  isExpeditionGoSupplier,
+  normalizeSupplierName,
 } = require('../../src/brands/ghana/decemberDeals');
 
 const [capeCoast, accraCity, shaiHills, botiFalls] = HERO_TOUR_IDS;
@@ -100,6 +102,31 @@ describe('December Deals combo rules', () => {
     expect(classifyCombo(items(capeCoast, accraCity, OTHER_TOUR)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast, accraCity, shaiHills, botiFalls, OTHER_TOUR)).ok).toBe(false);
+  });
+
+  it('recognises only Expedition-Go Tours as the discount-eligible supplier', () => {
+    expect(normalizeSupplierName('Expedition-Go Tours Limited')).toBe('expedition go tours ltd');
+    expect(isExpeditionGoSupplier('Expedition-Go Tours LTD')).toBe(true);
+    expect(isExpeditionGoSupplier('Expedition Go Tours Limited')).toBe(true);
+    expect(isExpeditionGoSupplier('  expedition-go   tours LTD  ')).toBe(true);
+    expect(isExpeditionGoSupplier({ supplier: { name: 'Expedition-Go Tours Ltd' } })).toBe(true);
+    expect(isExpeditionGoSupplier({ supplierName: 'Expedition-Go Tours LTD' })).toBe(true);
+    expect(isExpeditionGoSupplier('Kadelo Travels')).toBe(false);
+    expect(isExpeditionGoSupplier('Expedition-Go Tours Ltd Ghana')).toBe(false);
+    expect(isExpeditionGoSupplier('')).toBe(false);
+    expect(isExpeditionGoSupplier(null)).toBe(false);
+  });
+
+  it('defensively skips the Special 1.5% discount for a non-Expedition-Go fourth tour', () => {
+    const result = classifyCombo(items(capeCoast, accraCity, botiFalls, OTHER_TOUR));
+    const discount = computeComboDiscount(result, [
+      { tourId: capeCoast, afterOfferTotal: 75, expeditionGo: true },
+      { tourId: accraCity, afterOfferTotal: 25, expeditionGo: true },
+      { tourId: botiFalls, afterOfferTotal: 65, expeditionGo: true },
+      { tourId: OTHER_TOUR, afterOfferTotal: 200, expeditionGo: false },
+    ]);
+    expect(discount.discount).toBe(0);
+    expect(discount.shares[OTHER_TOUR]).toBe(0);
   });
 
   it('detects duplicate travel dates across combo items', () => {
