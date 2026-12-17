@@ -166,6 +166,26 @@ function classifyCombo(items) {
   return { ok: false, reason: 'This selection is not one of the December combo deals.' };
 }
 
+const COMBO_DUPLICATE_DATE_MESSAGE =
+  "Each tour in the combo must be on a different date. You can't choose the same date for all packages.";
+
+/**
+ * The shared traveler group cannot attend two combo tours on the same day.
+ * Returns the first duplicated YYYY-MM-DD date, or null when every chosen
+ * tour has its own date (or dates were not supplied).
+ */
+function findDuplicateComboDate(items) {
+  if (!Array.isArray(items)) return null;
+  const seen = new Set();
+  for (const item of items) {
+    const date = item && typeof item.travelDate === 'string' ? item.travelDate.slice(0, 10) : '';
+    if (!date) continue;
+    if (seen.has(date)) return date;
+    seen.add(date);
+  }
+  return null;
+}
+
 function toCents(amount) {
   return Math.round(Number(amount || 0) * 100);
 }
@@ -208,11 +228,13 @@ module.exports = {
   CAMPAIGN_END,
   SUPER_SALE_NEXT_TOUR_PCT,
   SUPER_SALE_REWARD_EXPIRES_AT,
+  COMBO_DUPLICATE_DATE_MESSAGE,
   TIERS,
   isHeroTourId,
   tourRequiresPickup,
   campaignState,
   getDecemberDealsConfig,
   classifyCombo,
+  findDuplicateComboDate,
   computeComboDiscount,
 };

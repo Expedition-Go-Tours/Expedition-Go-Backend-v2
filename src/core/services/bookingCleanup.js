@@ -510,8 +510,65 @@ async function expireCheckoutHolds() {
 
   let materialized = 0;
   let released = 0;
+  const handledPaypalGroups = new Set();
 
   for (const draft of stale) {
+    // December combo PayPal holds belong to a CheckoutGroup with ONE shared
+    // PayPal order: resolve the whole group once instead of expiring its
+    // drafts independently (which could drop a paid combo).
+    if (draft.groupId && prisma.checkoutGroup) {
+      const group = await prisma.checkoutGroup
+        .findUnique({
+          where: { id: draft.groupId },
+          select: { id: true, status: true, paymentProvider: true, paypalOrderId: true },
+        })
+        .catch(() => null);
+      if (group?.paymentProvider === 'PAYPAL') {
+        if (handledPaypalGroups.has(group.id)) continue;
+        handledPaypalGroups.add(group.id);
+        if (group.status !== 'HOLDING') continue;
+        if (!group.paypalOrderId) {
+          await prisma.$transaction(async (tx) => {
+            await tx.checkoutDraft.updateMany({
+              where: { groupId: group.id, status: 'HOLDING' },
+              data: { status: 'EXPIRED' },
+            });
+            await tx.checkoutGroup.update({
+              where: { id: group.id },
+              data: { status: 'EXPIRED' },
+            });
+          }).catch(() => {});
+          released += 1;
+          continue;
+        }
+        try {
+          const { readCapture } = require('./payments/paypalPayments');
+          const { capture } = await readCapture(group.paypalOrderId);
+          if (capture?.status === 'SUCCEEDED') {
+            const { settlePaypalOrder } = require('./payments/settlePaypal');
+            const result = await settlePaypalOrder(group.paypalOrderId, { source: 'sweep' });
+            if (result.ok) materialized += 1;
+            else released += 1;
+          } else {
+            await prisma.$transaction(async (tx) => {
+              await tx.checkoutDraft.updateMany({
+                where: { groupId: group.id, status: 'HOLDING' },
+                data: { status: 'EXPIRED' },
+              });
+              await tx.checkoutGroup.update({
+                where: { id: group.id },
+                data: { status: 'EXPIRED' },
+              });
+            }).catch(() => {});
+            released += 1;
+          }
+        } catch (err) {
+          console.error('[BookingCleanup] Could not read combo PayPal order', group.paypalOrderId, err.message);
+        }
+        continue;
+      }
+    }
+
     // PayPal: the order is the source of truth. A capture means the customer
     // paid even if the webhook was lost; no capture means they never did.
     if (draft.paymentProvider === 'PAYPAL' || draft.paypalOrderId) {

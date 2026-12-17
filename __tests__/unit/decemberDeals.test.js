@@ -1,7 +1,9 @@
 const {
   HERO_TOUR_IDS,
+  COMBO_DUPLICATE_DATE_MESSAGE,
   TIERS,
   classifyCombo,
+  findDuplicateComboDate,
   computeComboDiscount,
   campaignState,
   getDecemberDealsConfig,
@@ -98,6 +100,23 @@ describe('December Deals combo rules', () => {
     expect(classifyCombo(items(capeCoast, accraCity, OTHER_TOUR)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast)).ok).toBe(false);
     expect(classifyCombo(items(capeCoast, accraCity, shaiHills, botiFalls, OTHER_TOUR)).ok).toBe(false);
+  });
+
+  it('detects duplicate travel dates across combo items', () => {
+    expect(COMBO_DUPLICATE_DATE_MESSAGE).toMatch(/different date/i);
+    expect(findDuplicateComboDate([
+      { tourId: capeCoast, travelDate: '2026-12-20' },
+      { tourId: accraCity, travelDate: '2026-12-21' },
+    ])).toBeNull();
+    expect(findDuplicateComboDate([
+      { tourId: capeCoast, travelDate: '2026-12-20T00:00:00.000Z' },
+      { tourId: accraCity, travelDate: '2026-12-20' },
+    ])).toBe('2026-12-20');
+    expect(findDuplicateComboDate([
+      { tourId: capeCoast, travelDate: '2026-12-20' },
+      { tourId: accraCity, travelDate: '2026-12-21' },
+      { tourId: shaiHills, travelDate: '2026-12-20' },
+    ])).toBe('2026-12-20');
   });
 
   it('uses the confirmed campaign window ending 10 January 2027', () => {

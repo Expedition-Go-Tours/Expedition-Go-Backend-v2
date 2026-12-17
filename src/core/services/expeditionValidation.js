@@ -224,6 +224,7 @@ const confirmComboBookingSchema = z.object({
       }).passthrough().superRefine(normalizeComboItemDate),
     ).min(2).max(4),
     pickup: comboPickupSchema.optional(),
+    paymentProvider: z.enum(['stripe', 'paypal']).optional(),
     leadTraveler: z.object({
       name: z.string().max(200).optional(),
       email: z.string().email().max(255).optional(),

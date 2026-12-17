@@ -806,6 +806,8 @@ router.post('/checkout/confirm', confirmLimiter, optionalAuth, validate(confirmB
 router.get('/deals/december', comboCheckoutController.getDecemberDeals);
 router.post('/checkout/combo/calculate', calculateLimiter, validate(calculateComboCheckoutSchema), comboCheckoutController.calculateComboCheckout);
 router.post('/checkout/combo/confirm', confirmLimiter, optionalAuth, validate(confirmComboBookingSchema), comboCheckoutController.confirmComboBooking);
+router.post('/checkout/combo/paypal/capture', confirmLimiter, ...guestCapable, comboCheckoutController.captureComboPaypalPayment);
+router.get('/checkout/combo/paypal/approval/:groupId', ...guestCapable, comboCheckoutController.getComboPaypalApproval);
 router.get('/checkout/combo/:groupId', ...guestCapable, comboCheckoutController.getComboCheckoutGroup);
 router.post('/checkout/combo/:groupId/release', ...guestCapable, comboCheckoutController.releaseComboCheckoutGroup);
 

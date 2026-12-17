@@ -1,7 +1,17 @@
-const { HERO_TOUR_IDS } = require('../../src/brands/ghana/decemberDeals');
+const {
+  HERO_TOUR_IDS,
+  COMBO_DUPLICATE_DATE_MESSAGE,
+} = require('../../src/brands/ghana/decemberDeals');
 
 const [capeCoast, accraCity, shaiHills, botiFalls] = HERO_TOUR_IDS;
 const EXTRA = 'extra-tour-id';
+const ITEM_DATES = {
+  [capeCoast]: '2026-12-20',
+  [accraCity]: '2026-12-21',
+  [shaiHills]: '2026-12-22',
+  [botiFalls]: '2026-12-23',
+  [EXTRA]: '2026-12-24',
+};
 
 const mockPrisma = {
   tour: { findFirst: jest.fn() },
@@ -66,6 +76,15 @@ jest.mock('../../src/core/services/checkoutHold', () => ({
 }));
 
 const checkoutHold = require('../../src/core/services/checkoutHold');
+
+jest.mock('../../src/core/services/payments', () => ({
+  capabilities: jest.fn(),
+  startComboPaypalCheckout: jest.fn(),
+  captureComboAndSettlePaypal: jest.fn(),
+  getComboPaypalApproval: jest.fn(),
+}));
+
+const payments = require('../../src/core/services/payments');
 
 jest.mock('../../src/core/services/bookingConflict', () => ({
   findConflictingBooking: jest.fn(async () => null),
@@ -152,6 +171,24 @@ beforeEach(() => {
     client_secret: 'cs_123',
   });
   checkoutHold.acquireHold.mockImplementation(async ({ tourId }) => ({ draftId: `draft-${tourId}` }));
+  checkoutHold.releaseHold.mockResolvedValue(true);
+  payments.capabilities.mockReturnValue({
+    stripe: { available: true },
+    paypal: { available: false, reason: 'disabled' },
+  });
+  payments.startComboPaypalCheckout.mockResolvedValue({
+    orderId: 'PP-ORDER-1',
+    approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1',
+  });
+  payments.captureComboAndSettlePaypal.mockResolvedValue({ ok: true, groupId: 'group-1' });
+  payments.getComboPaypalApproval.mockResolvedValue({
+    ok: true,
+    status: 'HOLDING',
+    orderStatus: 'CREATED',
+    approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1',
+    groupId: 'group-1',
+    summary: { tier: 'COMBO', amount: 160, currency: 'USD', expiresAt: null },
+  });
 });
 
 afterEach(() => {
@@ -161,7 +198,7 @@ afterEach(() => {
 describe('POST /checkout/combo/calculate', () => {
   const item = (tourId) => ({
     tourId,
-    travelDate: '2026-12-20',
+    travelDate: ITEM_DATES[tourId] || '2026-12-25',
     travelers: { adults: 2, children: 0, infants: 0 },
   });
 
@@ -238,12 +275,39 @@ describe('POST /checkout/combo/calculate', () => {
   it('allows travel on the final day, 10 January 2027', async () => {
     const { res, next } = await callCalculate({
       items: [
-        { ...item(capeCoast), travelDate: '2027-01-10' },
+        { ...item(capeCoast), travelDate: '2027-01-09' },
         { ...item(accraCity), travelDate: '2027-01-10' },
       ],
     });
     expect(next).not.toHaveBeenCalled();
     expect(res.json.mock.calls[0][0].data.totals.total).toBe(160);
+  });
+
+  it('rejects the same travel date for every tour in the combo', async () => {
+    const { res, next } = await callCalculate({
+      items: [
+        { ...item(capeCoast), travelDate: '2026-12-20' },
+        { ...item(accraCity), travelDate: '2026-12-20' },
+      ],
+    });
+    expect(next).toHaveBeenCalled();
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toBe(COMBO_DUPLICATE_DATE_MESSAGE);
+    expect(res.json).not.toHaveBeenCalled();
+    expect(tourHelpers.checkTourAvailability).not.toHaveBeenCalled();
+  });
+
+  it('rejects a partial duplicate date across combo tours', async () => {
+    const { next } = await callCalculate({
+      items: [
+        item(capeCoast),
+        item(accraCity),
+        { ...item(shaiHills), travelDate: ITEM_DATES[capeCoast] },
+      ],
+    });
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(400);
   });
 
   it('rejects a selection after the campaign ends', async () => {
@@ -257,7 +321,7 @@ describe('POST /checkout/combo/calculate', () => {
 describe('POST /checkout/combo/confirm — shared pickup choice', () => {
   const item = (tourId) => ({
     tourId,
-    travelDate: '2026-12-20',
+    travelDate: ITEM_DATES[tourId] || '2026-12-25',
     travelers: { adults: 2, children: 0, infants: 0 },
   });
   const body = (pickup, items = [item(capeCoast), item(accraCity)]) => ({
@@ -326,6 +390,21 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     },
   );
 
+  it('rejects duplicate travel dates before creating holds or payment', async () => {
+    const items = [
+      { ...item(capeCoast), travelDate: '2026-12-20' },
+      { ...item(accraCity), travelDate: '2026-12-20' },
+    ];
+    const { next } = await callConfirm(body({ pickupLater: true }, items));
+
+    expect(next).toHaveBeenCalled();
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toBe(COMBO_DUPLICATE_DATE_MESSAGE);
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
+  });
+
   it('still rejects an explicitly chosen invalid pickup address', async () => {
     const pickup = {
       address: { name: 'Nowhere', address: 'Nowhere', lat: 0, lng: 0 },
@@ -366,6 +445,167 @@ describe('POST /checkout/combo/confirm — shared pickup choice', () => {
     for (const call of checkoutHold.acquireHold.mock.calls) {
       expect(call[0].payload.pickup).toEqual({ ...pickup, skipValidation: true });
     }
+  });
+
+  it('creates a PayPal order for a PayPal combo checkout without creating a Stripe PaymentIntent', async () => {
+    payments.capabilities.mockReturnValue({ stripe: { available: true }, paypal: { available: true } });
+    const { res, next } = await callConfirm({ ...body({ pickupLater: true }), paymentProvider: 'paypal' });
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(mockPrisma.checkoutGroup.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ paymentProvider: 'PAYPAL' }),
+      }),
+    );
+    expect(payments.startComboPaypalCheckout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        groupId: 'group-1',
+        amountMinor: 16000,
+        currency: 'USD',
+      }),
+    );
+    expect(mockPrisma.checkoutGroup.update).toHaveBeenCalledWith({
+      where: { id: 'group-1' },
+      data: { paymentProvider: 'PAYPAL', paypalOrderId: 'PP-ORDER-1' },
+    });
+    expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(2);
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+    const data = res.json.mock.calls[0][0].data;
+    expect(data.payment).toMatchObject({
+      provider: 'paypal',
+      groupId: 'group-1',
+      orderId: 'PP-ORDER-1',
+      approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1',
+    });
+  });
+
+  it('rejects an explicit PayPal choice when PayPal is unavailable — never falls back to Stripe', async () => {
+    payments.capabilities.mockReturnValue({ stripe: { available: true }, paypal: { available: false, reason: 'disabled' } });
+    const { next } = await callConfirm({ ...body({ pickupLater: true }), paymentProvider: 'paypal' });
+
+    expect(next).toHaveBeenCalled();
+    const err = next.mock.calls[0][0];
+    expect(err.statusCode).toBe(400);
+    expect(err.message).toMatch(/PayPal is not available/i);
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+    expect(checkoutHold.acquireHold).not.toHaveBeenCalled();
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown payment provider', async () => {
+    const { next } = await callConfirm({ ...body({ pickupLater: true }), paymentProvider: 'klarna' });
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(400);
+    expect(next.mock.calls[0][0].message).toMatch(/Choose Stripe or PayPal/i);
+    expect(mockPrisma.checkoutGroup.create).not.toHaveBeenCalled();
+  });
+
+  it('releases holds and reports an error if PayPal order creation fails — never falls back to Stripe', async () => {
+    payments.capabilities.mockReturnValue({ stripe: { available: true }, paypal: { available: true } });
+    payments.startComboPaypalCheckout.mockRejectedValueOnce(new Error('PayPal unavailable'));
+    const { next } = await callConfirm({ ...body({ pickupLater: true }), paymentProvider: 'paypal' });
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(502);
+    expect(next.mock.calls[0][0].message).toMatch(/PayPal payment could not be started/i);
+    expect(checkoutHold.acquireHold).toHaveBeenCalledTimes(2);
+    expect(checkoutHold.releaseHold).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.checkoutGroup.update).toHaveBeenCalledWith({
+      where: { id: 'group-1' },
+      data: { status: 'EXPIRED' },
+    });
+    expect(stripeHelpers.createCustomCheckoutPaymentIntent).not.toHaveBeenCalled();
+  });
+});
+
+describe('combo PayPal group approval/capture endpoints', () => {
+  const PAYPAL_GROUP = {
+    id: 'group-1',
+    customerId: 'cust-1',
+    status: 'HOLDING',
+    paymentProvider: 'PAYPAL',
+    paypalOrderId: 'PP-ORDER-1',
+  };
+
+  it('returns a fresh PayPal approval link for an owned group', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue(PAYPAL_GROUP);
+    const req = { params: { groupId: 'group-1' }, body: {}, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.getComboPaypalApproval(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      status: 'HOLDING',
+      orderStatus: 'CREATED',
+      approvalUrl: 'https://www.sandbox.paypal.com/checkoutnow?token=PP-ORDER-1',
+      groupId: 'group-1',
+    });
+  });
+
+  it('captures and settles an owned PayPal combo group', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue(PAYPAL_GROUP);
+    const req = { params: {}, body: { groupId: 'group-1', orderId: 'PP-ORDER-1' }, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.captureComboPaypalPayment(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(payments.captureComboAndSettlePaypal).toHaveBeenCalledWith('PP-ORDER-1', {
+      customerId: 'cust-1',
+      groupId: 'group-1',
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json.mock.calls[0][0].data).toEqual({
+      status: 'PAID',
+      groupId: 'group-1',
+      orderId: 'PP-ORDER-1',
+    });
+  });
+
+  it('rejects capture attempts for a group owned by another customer', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue(PAYPAL_GROUP);
+    const req = { params: {}, body: { groupId: 'group-1', orderId: 'PP-ORDER-1' }, user: { id: 'someone-else' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.captureComboPaypalPayment(req, res, next);
+
+    expect(next).toHaveBeenCalled();
+    expect(next.mock.calls[0][0].statusCode).toBe(404);
+    expect(payments.captureComboAndSettlePaypal).not.toHaveBeenCalled();
+  });
+
+  it('exposes PayPal payment state on the combo group read', async () => {
+    mockPrisma.checkoutGroup.findUnique.mockResolvedValue({
+      ...PAYPAL_GROUP,
+      tier: 'COMBO',
+      pickup: null,
+      currency: 'USD',
+      subtotal: 200,
+      discounts: 40,
+      comboDiscount: 0,
+      total: 160,
+      leadTraveler: { name: 'Test User', email: 'test@example.com' },
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
+      createdAt: new Date(),
+      drafts: [],
+      bookings: [],
+    });
+    const req = { params: { groupId: 'group-1' }, body: {}, user: { id: 'cust-1' } };
+    const res = makeRes();
+    const next = jest.fn();
+
+    await controller.getComboCheckoutGroup(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    const group = res.json.mock.calls[0][0].data.group;
+    expect(group.paymentProvider).toBe('PAYPAL');
+    expect(group.payment).toEqual({ provider: 'paypal', paypalOrderId: 'PP-ORDER-1' });
   });
 });
 
@@ -466,6 +706,27 @@ describe('materializeComboGroupInTx', () => {
         expiresAt: new Date('2027-01-10T23:59:59.999Z'),
       },
     });
+  });
+
+  it('records PayPal references on each booking when a combo settles via PayPal', async () => {
+    const drafts = [makeDraft('d1', capeCoast), makeDraft('d2', accraCity)];
+    const tx = makeTx(drafts);
+    const result = await materializeComboGroupInTx(tx, 'group-1', {
+      id: null,
+      amount: 14400,
+      currency: 'usd',
+      provider: 'PAYPAL',
+      orderId: 'PP-ORDER-1',
+      captureId: 'CAP-1',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(tx.booking.create).toHaveBeenCalledTimes(2);
+    const firstData = tx.booking.create.mock.calls[0][0].data;
+    expect(firstData.paymentProvider).toBe('PAYPAL');
+    expect(firstData.paypalOrderId).toBe('PP-ORDER-1');
+    expect(firstData.paypalCaptureId).toBe('CAP-1');
+    expect(firstData.stripePaymentIntentId).toBeUndefined();
   });
 
   it('refunds the group (no bookings) when a tour is oversold at settlement', async () => {

@@ -30,6 +30,7 @@ const {
 const { resolvePickupSelection } = require('../../core/services/geoUtils');
 const { validatePassengerMix } = require('../../core/services/passengerMix');
 const { createCustomCheckoutPaymentIntent, calculateCommission, getStripe, ensureStripeCustomer } = require('../../core/services/stripeHelpers');
+const payments = require('../../core/services/payments');
 const { acquireHold, releaseHold, HOLD_MINUTES } = require('../../core/services/checkoutHold');
 const { findConflictingBooking, resolveCheckoutConflict } = require('../../core/services/bookingConflict');
 const { validateEmailDomain } = require('../../core/services/bookingEmail');
@@ -41,10 +42,12 @@ const {
   getDecemberDealsConfig,
   campaignState,
   classifyCombo,
+  findDuplicateComboDate,
   computeComboDiscount,
   tourRequiresPickup,
   CAMPAIGN_START,
   CAMPAIGN_END,
+  COMBO_DUPLICATE_DATE_MESSAGE,
 } = require('./decemberDeals');
 
 const CAMPAIGN_START_DATE_KEY = CAMPAIGN_START.slice(0, 10);
@@ -228,6 +231,7 @@ async function loadAndPriceItem(item, { customerId, forConfirm }) {
 async function priceComboItems(items, { customerId, forConfirm }) {
   const classification = classifyCombo(items);
   if (!classification.ok) throw new AppError(classification.reason, 400);
+  if (findDuplicateComboDate(items)) throw new AppError(COMBO_DUPLICATE_DATE_MESSAGE, 400);
 
   const priced = [];
   for (const item of items) {
@@ -309,6 +313,7 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
   const {
     items,
     pickup,
+    paymentProvider,
     specialRequests = '',
     leadTraveler,
     gaClientId,
@@ -422,6 +427,27 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
   const totals = priced.totals;
   const expiresAt = new Date(Date.now() + HOLD_MINUTES * 60 * 1000);
 
+  // Combo checkout keeps Stripe and PayPal as separate payment paths with no
+  // silent fallback: an explicit PayPal choice must either create a PayPal
+  // order or fail with a clear error — never quietly become a card charge.
+  const requestedProvider = paymentProvider === undefined || paymentProvider === null
+    ? 'stripe'
+    : String(paymentProvider).trim().toLowerCase();
+  if (requestedProvider !== 'stripe' && requestedProvider !== 'paypal') {
+    return next(new AppError('Choose Stripe or PayPal to continue.', 400));
+  }
+  if (requestedProvider === 'paypal') {
+    const capability = payments.capabilities({
+      brand: 'ghana',
+      currency: totals.currency,
+      paymentTiming: 'now',
+    });
+    if (!capability?.paypal?.available) {
+      return next(new AppError('PayPal is not available right now. Please choose Stripe or try again later.', 400));
+    }
+  }
+  const provider = requestedProvider;
+
   const group = await prisma.checkoutGroup.create({
     data: {
       source: 'GHANA',
@@ -443,7 +469,7 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
       status: 'HOLDING',
       leadTraveler: { name: leadName || null, email: leadEmail || null, phone: leadPhone || null },
       expiresAt,
-      paymentProvider: 'STRIPE',
+      paymentProvider: provider === 'paypal' ? 'PAYPAL' : 'STRIPE',
     },
   });
 
@@ -504,6 +530,51 @@ const confirmComboBooking = catchAsync(async (req, res, next) => {
     for (const id of draftIds) await releaseHold(id, 'expired').catch(() => {});
     await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } }).catch(() => {});
     return next(new AppError(`"${holdFailure.entry.title}": ${holdFailure.message || 'No longer available'}`, 409));
+  }
+
+  if (provider === 'paypal') {
+    let order;
+    try {
+      order = await payments.startComboPaypalCheckout({
+        groupId: group.id,
+        amountMinor: Math.round(totals.total * 100),
+        currency: totals.currency,
+        description: `${priced.classification.tier.name} — December Deals combo (${priced.items.length} tours)`,
+        brand: BRAND,
+        cancelPath: `/december-deals/checkout?tours=${encodeURIComponent(priced.items.map((entry) => entry.tourId).join(','))}`,
+      });
+    } catch (err) {
+      console.error('[Travio Ghana] Failed to create combo PayPal order:', err.message);
+      for (const id of draftIds) await releaseHold(id, 'expired').catch(() => {});
+      await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } }).catch(() => {});
+      return next(new AppError('PayPal payment could not be started. Please try again or choose Stripe.', 502));
+    }
+
+    await prisma.checkoutGroup.update({
+      where: { id: group.id },
+      data: { paymentProvider: 'PAYPAL', paypalOrderId: order.orderId },
+    });
+
+    const guestToken = customerId ? null : (await issueGuestAccess({ groupId: group.id })).token;
+
+    return res.status(201).json({
+      status: 'success',
+      data: {
+        tier: priced.classification.tier,
+        totals,
+        payment: {
+          provider: 'paypal',
+          groupId: group.id,
+          orderId: order.orderId,
+          approvalUrl: order.approvalUrl,
+          amount: totals.total,
+          currency: totals.currency,
+          expiresAt,
+          ...(guestToken ? { guestToken } : {}),
+        },
+        message: 'Redirecting to PayPal…',
+      },
+    });
   }
 
   let paymentIntent;
@@ -585,6 +656,8 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
     await prisma.checkoutDraft.updateMany({ where: { groupId: group.id, status: 'HOLDING' }, data: { status: 'EXPIRED' } });
     await prisma.checkoutGroup.update({ where: { id: group.id }, data: { status: 'EXPIRED' } });
     status = 'EXPIRED';
+  } else if (status === 'HOLDING' && group.paymentProvider === 'PAYPAL') {
+    payment = { provider: 'paypal', paypalOrderId: group.paypalOrderId || null };
   } else if (status === 'HOLDING' && group.stripePaymentIntentId) {
     try {
       const pi = await getStripe().paymentIntents.retrieve(group.stripePaymentIntentId);
@@ -607,6 +680,7 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
         id: group.id,
         status,
         tier: group.tier,
+        paymentProvider: group.paymentProvider,
         pickup: group.pickup,
         currency: group.currency,
         pricing: {
@@ -659,6 +733,132 @@ const getComboCheckoutGroup = catchAsync(async (req, res, next) => {
   });
 });
 
+/** GET /travioghana/checkout/combo/paypal/approval/:groupId */
+const getComboPaypalApproval = catchAsync(async (req, res, next) => {
+  const groupId = String(req.params.groupId || '');
+  if (!groupId) return next(new AppError('groupId is required', 400));
+
+  const group = await prisma.checkoutGroup.findUnique({
+    where: { id: groupId },
+    select: { id: true, customerId: true, status: true, paymentProvider: true, paypalOrderId: true },
+  });
+  if (!requestOwnsGroup(req, group)) return next(new AppError('Payment not found', 404));
+  if (group.paymentProvider !== 'PAYPAL' || !group.paypalOrderId) {
+    return next(new AppError('This payment cannot be confirmed here', 409));
+  }
+
+  let result;
+  try {
+    result = await payments.getComboPaypalApproval(group.id);
+  } catch (err) {
+    console.error('[Travio Ghana] Could not reach PayPal for combo approval:', err.message);
+    return next(new AppError('Could not reach PayPal. Please try again.', 502));
+  }
+
+  switch (result.reason) {
+    case 'missing_group':
+      return next(new AppError('groupId is required', 400));
+    case 'not_found':
+      return next(new AppError('Payment not found', 404));
+    case 'provider_mismatch':
+      return next(new AppError('This payment cannot be confirmed here', 409));
+    default:
+      break;
+  }
+
+  const approvable = ['CREATED', 'PAYER_ACTION_REQUIRED']
+    .includes(String(result.orderStatus || '').toUpperCase());
+  if (result.status === 'HOLDING' && !result.approvalUrl && approvable) {
+    return next(new AppError('PayPal did not return an approval link', 502));
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      status: result.status,
+      orderStatus: result.orderStatus,
+      approvalUrl: result.approvalUrl,
+      groupId: group.id,
+      summary: result.summary || null,
+    },
+  });
+});
+
+/** POST /travioghana/checkout/combo/paypal/capture */
+const captureComboPaypalPayment = catchAsync(async (req, res, next) => {
+  const orderIdInput = req.body?.orderId || req.body?.token || '';
+  const groupIdInput = req.body?.groupId || req.params?.groupId || '';
+  if (!orderIdInput && !groupIdInput) return next(new AppError('orderId is required', 400));
+
+  const select = { id: true, customerId: true, status: true, paymentProvider: true, paypalOrderId: true };
+  const group = groupIdInput
+    ? await prisma.checkoutGroup.findUnique({ where: { id: String(groupIdInput) }, select })
+    : await prisma.checkoutGroup.findUnique({ where: { paypalOrderId: String(orderIdInput) }, select });
+  if (!requestOwnsGroup(req, group)) return next(new AppError('Payment not found', 404));
+  if (group.paymentProvider !== 'PAYPAL' || !group.paypalOrderId) {
+    return next(new AppError('This payment cannot be confirmed here', 409));
+  }
+  const orderId = String(orderIdInput || group.paypalOrderId);
+  if (orderId !== group.paypalOrderId) {
+    return next(new AppError('This payment cannot be confirmed here', 409));
+  }
+
+  let result;
+  try {
+    result = await payments.captureComboAndSettlePaypal(orderId, {
+      customerId: group.customerId || null,
+      groupId: group.id,
+    });
+  } catch (err) {
+    console.error('[Travio Ghana] Combo PayPal capture failed:', orderId, err.message);
+    return next(new AppError(
+      'We could not confirm the PayPal payment just now. If money has left your account it is safe — we will either complete the booking or refund it in full. Quote this reference to support: ' + orderId,
+      502,
+      { code: 'PAYPAL_CAPTURE_UNCONFIRMED' },
+    ));
+  }
+
+  switch (result.reason) {
+    case 'missing_order':
+      return next(new AppError('orderId is required', 400));
+    case 'not_found':
+    case 'not_owner':
+      return next(new AppError('Payment not found', 404));
+    case 'provider_mismatch':
+      return next(new AppError('This payment cannot be confirmed here', 409));
+    case 'declined':
+      return next(new AppError('PayPal declined the payment. Please try again with a different method.', 402));
+    case 'processing':
+    case 'not_captured':
+      return res.status(202).json({
+        status: 'success',
+        data: { status: 'PROCESSING', message: 'Payment is still being confirmed.' },
+      });
+    case 'refunded':
+      return next(new AppError('This combo hold ended before payment completed. You have been refunded in full.', 409));
+    case 'amount_mismatch':
+      return next(new AppError('The amount paid did not match this combo. You have been refunded in full.', 409));
+    case 'oversold':
+      return next(new AppError('One of the tours in this combo sold out while you were paying. You have been refunded in full.', 409));
+    case 'unmapped':
+      return next(new AppError('Payment received but it could not be matched to a combo. Our team has been notified.', 409));
+    default:
+      break;
+  }
+
+  if (!result.ok) {
+    return res.status(202).json({
+      status: 'success',
+      data: { status: 'PROCESSING', message: 'Payment is still being confirmed.' },
+    });
+  }
+
+  res.status(200).json({
+    status: 'success',
+    data: { status: 'PAID', groupId: group.id, orderId },
+  });
+});
+
 /** POST /travioghana/checkout/combo/:groupId/release */
 const releaseComboCheckoutGroup = catchAsync(async (req, res) => {
   const { groupId } = req.params;
@@ -685,4 +885,6 @@ module.exports = {
   confirmComboBooking,
   getComboCheckoutGroup,
   releaseComboCheckoutGroup,
+  getComboPaypalApproval,
+  captureComboPaypalPayment,
 };

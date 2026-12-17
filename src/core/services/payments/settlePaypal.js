@@ -158,6 +158,205 @@ async function refundCaptureInFull(draft, capture, reason) {
   return normalized;
 }
 
+async function refundComboCaptureInFull(group, capture, reason) {
+  const { normalized } = await refundCapture({
+    captureId: capture.captureId,
+    amountMinor: null,
+    currency: capture.currency,
+    note: 'Your payment was received after this combo hold ended. A full refund has been issued.',
+    invoiceId: group?.id || null,
+    idempotencyKey: `paypal-auto-refund-combo-${capture.captureId}`,
+  });
+
+  const amount = fromMinorUnits(capture.amountMinor);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.checkoutGroup.update({
+      where: { id: group.id },
+      data: { status: 'REFUNDED' },
+    });
+    if (tx.checkoutDraft) {
+      await tx.checkoutDraft.updateMany({
+        where: { groupId: group.id, status: 'HOLDING' },
+        data: { status: 'REFUNDED' },
+      });
+    }
+    await tx.bookingPaymentReconciliation.upsert({
+      where: { paypalCaptureId: capture.captureId },
+      create: {
+        paymentProvider: 'PAYPAL',
+        paypalCaptureId: capture.captureId,
+        bookingId: null,
+        amount,
+        currency: capture.currency,
+        reason,
+        status: normalized.status === 'SUCCEEDED' ? 'REFUNDED' : 'REFUND_PENDING',
+        paypalRefundId: normalized.refundId,
+        refundedAt: normalized.status === 'SUCCEEDED' ? new Date() : null,
+      },
+      update: {
+        status: normalized.status === 'SUCCEEDED' ? 'REFUNDED' : 'REFUND_PENDING',
+        paypalRefundId: normalized.refundId,
+        refundedAt: normalized.status === 'SUCCEEDED' ? new Date() : null,
+      },
+    });
+  });
+
+  await logActivity({
+    action: 'payment.paypal.combo.late_capture_refunded',
+    resource: 'CheckoutGroup',
+    resourceId: group?.id || capture.captureId,
+    metadata: {
+      captureId: capture.captureId,
+      orderId: capture.orderId,
+      refundId: normalized.refundId,
+      reason,
+      amount,
+      currency: capture.currency,
+    },
+  }).catch(() => {});
+
+  try {
+    const { salesRefundIssued } = require('../channelEmbeds');
+    const message = salesRefundIssued({
+      amount: capture.amountMinor / 100,
+      currency: capture.currency,
+      chargeId: capture.captureId,
+      bookingNumber: null,
+      provider: 'PayPal',
+    });
+    notifyDiscord('sales', message.content, message.opts);
+  } catch { /* best effort */ }
+
+  return normalized;
+}
+
+async function loadComboBookings(groupId) {
+  return prisma.booking.findMany({
+    where: { comboGroupId: groupId },
+    include: {
+      tour: { select: { id: true, title: true, slug: true, coverPhoto: true, supplierId: true } },
+      customer: { select: { id: true, name: true, email: true } },
+    },
+  });
+}
+
+async function settleComboPaypalOrder(group, { orderId, orderNormalized, capture, source }) {
+  if (group.paymentProvider !== 'PAYPAL') {
+    await recordUnmappedPayment(capture);
+    return { ok: false, reason: 'provider_mismatch', group, order: orderNormalized, capture };
+  }
+
+  if (capture.status !== 'SUCCEEDED') {
+    if (group.status === 'HOLDING') {
+      await prisma.$transaction(async (tx) => {
+        if (tx.checkoutDraft) {
+          await tx.checkoutDraft.updateMany({
+            where: { groupId: group.id, status: 'HOLDING' },
+            data: { status: 'EXPIRED' },
+          });
+        }
+        await tx.checkoutGroup.update({
+          where: { id: group.id },
+          data: { status: 'EXPIRED' },
+        });
+      }).catch(() => {});
+    }
+    return { ok: false, reason: 'declined', group, order: orderNormalized, capture };
+  }
+
+  if (group.status === 'PAID') {
+    return {
+      ok: true,
+      group,
+      bookings: await loadComboBookings(group.id),
+      alreadySettled: true,
+      capture,
+    };
+  }
+
+  if (group.status !== 'HOLDING') {
+    const refund = await refundComboCaptureInFull(group, capture, 'PAYMENT_TOO_LATE');
+    return { ok: false, reason: 'refunded', refund, capture, group };
+  }
+
+  const expectedMinor = Math.round(Number(group.total || 0) * 100);
+  const expectedCurrency = String(group.currency || 'USD').toUpperCase();
+  if (capture.amountMinor !== expectedMinor || capture.currency !== expectedCurrency) {
+    const refund = await refundComboCaptureInFull(group, capture, 'AMOUNT_MISMATCH');
+    return { ok: false, reason: 'amount_mismatch', refund, capture, group };
+  }
+
+  const { materializeComboGroupInTx } = require('../comboCheckout');
+  const result = await prisma.$transaction((tx) =>
+    materializeComboGroupInTx(tx, group.id, {
+      id: null,
+      amount: capture.amountMinor,
+      currency: capture.currency,
+      provider: 'PAYPAL',
+      orderId,
+      captureId: capture.captureId,
+    }),
+  );
+
+  if (!result) {
+    const refreshed = await prisma.checkoutGroup.findUnique({ where: { id: group.id } }).catch(() => null);
+    if (refreshed?.status === 'PAID') {
+      return {
+        ok: true,
+        group: refreshed,
+        bookings: await loadComboBookings(group.id),
+        alreadySettled: true,
+        capture,
+      };
+    }
+    return { ok: false, reason: 'not_settled', group: refreshed || group, capture };
+  }
+
+  if (result.ok) {
+    await logActivity({
+      action: 'payment.paypal.combo.settled',
+      resource: 'CheckoutGroup',
+      resourceId: group.id,
+      metadata: {
+        source,
+        orderId,
+        captureId: capture.captureId,
+        amount: fromMinorUnits(capture.amountMinor),
+        currency: capture.currency,
+        channel: capture.channel,
+        payerEmail: capture.payerEmail,
+      },
+    }).catch(() => {});
+
+    try {
+      const { notifyBookingsSettled } = require('../stripeHelpers');
+      notifyBookingsSettled(result.bookings, {
+        paymentIntentId: capture.captureId,
+        source: 'paypal',
+      });
+    } catch (err) {
+      console.error('[PayPal] Combo settlement notifications failed:', err.message);
+    }
+
+    const updatedGroup = await prisma.checkoutGroup.findUnique({ where: { id: group.id } }).catch(() => null);
+    return {
+      ok: true,
+      group: updatedGroup || { ...group, status: 'PAID' },
+      bookings: result.bookings,
+      capture,
+      alreadySettled: false,
+    };
+  }
+
+  if (result.oversold) {
+    const refund = await refundComboCaptureInFull(group, capture, 'BOOKING_TERMINAL');
+    return { ok: false, reason: 'oversold', refund, capture, group };
+  }
+
+  return { ok: false, reason: result.reason || 'not_settled', capture, group };
+}
+
 /**
  * Settle one PayPal order.
  *
@@ -179,6 +378,16 @@ async function settlePaypalOrder(orderId, { source = 'webhook' } = {}) {
 
   if (capture.status === 'PROCESSING') {
     return { ok: false, reason: 'processing', order: orderNormalized, capture };
+  }
+
+  // December combo groups: one PayPal order/capture covers every tour booking.
+  const comboGroup = prisma.checkoutGroup
+    ? await prisma.checkoutGroup
+        .findUnique({ where: { paypalOrderId: orderId } })
+        .catch(() => null)
+    : null;
+  if (comboGroup) {
+    return settleComboPaypalOrder(comboGroup, { orderId, orderNormalized, capture, source });
   }
 
   if (capture.status !== 'SUCCEEDED') {

@@ -31,8 +31,8 @@ async function orderIdForCapture(capture) {
   const related = capture?.supplemental_data?.related_ids || {};
   if (related.order_id) return related.order_id;
 
-  // Fallback: the order id is not always included, but our draft id is stamped
-  // on the capture as custom_id, and the draft remembers its order.
+  // Fallback: the order id is not always included, but our draft/group id is
+  // stamped on the capture as custom_id, and the record remembers its order.
   const draftId = capture?.custom_id;
   if (draftId) {
     const draft = await prisma.checkoutDraft.findUnique({
@@ -40,6 +40,12 @@ async function orderIdForCapture(capture) {
       select: { paypalOrderId: true },
     });
     if (draft?.paypalOrderId) return draft.paypalOrderId;
+    if (prisma.checkoutGroup) {
+      const group = await prisma.checkoutGroup
+        .findUnique({ where: { id: draftId }, select: { paypalOrderId: true } })
+        .catch(() => null);
+      if (group?.paypalOrderId) return group.paypalOrderId;
+    }
   }
   return null;
 }
@@ -64,19 +70,23 @@ async function handleCaptureRefunded(capture) {
   if (!captureId) return;
 
   const fullyRefunded = String(capture.status || '').toUpperCase() === 'REFUNDED';
-  const booking = await prisma.booking.findFirst({
-    where: { paypalCaptureId: captureId },
-    select: {
-      id: true,
-      bookingNumber: true,
-      status: true,
-      paymentStatus: true,
-      customer: { select: { name: true, email: true } },
-      tour: { select: { title: true, supplier: { select: { name: true } } } },
-    },
-  });
+  // A single combo capture settles multiple bookings; update every booking
+  // sharing the capture (single-tour captures still match exactly one).
+  const refundSelect = {
+    id: true,
+    bookingNumber: true,
+    status: true,
+    paymentStatus: true,
+    customer: { select: { name: true, email: true } },
+    tour: { select: { title: true, supplier: { select: { name: true } } } },
+  };
+  const bookings = typeof prisma.booking.findMany === 'function'
+    ? await prisma.booking.findMany({ where: { paypalCaptureId: captureId }, select: refundSelect })
+    : await prisma.booking
+        .findFirst({ where: { paypalCaptureId: captureId }, select: refundSelect })
+        .then((booking) => (booking ? [booking] : []));
 
-  if (booking) {
+  for (const booking of bookings) {
     await prisma.booking.update({
       where: { id: booking.id },
       data: {
@@ -87,6 +97,7 @@ async function handleCaptureRefunded(capture) {
       },
     }).catch((err) => console.error('[PayPal] Could not update booking refund state', booking.id, err.message));
   }
+  const booking = bookings[0] || null;
 
   await prisma.bookingPaymentReconciliation.updateMany({
     where: { paypalCaptureId: captureId },

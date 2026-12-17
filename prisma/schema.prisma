@@ -1276,7 +1276,9 @@ model Booking {
   // PayPal Order id (created at checkout) and Capture id (proof of payment).
   // The capture id is the refund anchor and is unique across the platform.
   paypalOrderId           String?
-  paypalCaptureId         String?         @unique
+  paypalCaptureId         String?
+  // One PayPal capture can cover several December combo bookings, so this is
+  // intentionally non-unique; capture-level reconciliation rows remain unique.
   // Latest refund instruction. PayPal refunds can settle asynchronously
   // (PENDING), so the id is kept until the reconciliation sweep sees COMPLETED.
   paypalRefundId          String?
@@ -1489,6 +1491,7 @@ model Booking {
   @@index([appliedOfferId]) // Offer seat recounts (offerSeats.js) + nightly reconcile
   @@index([comboGroupId]) // Combo group lookups (confirmation, admin, refunds)
   @@index([superSaleRewardId]) // Super Sale reward redemption lookups
+  @@index([paypalCaptureId]) // Shared PayPal combo capture lookups
 }
 
 // A single hosted Stripe Checkout Session created to collect an outstanding
@@ -1778,6 +1781,7 @@ model CheckoutGroup {
   status                String          @default("HOLDING")
   paymentProvider       PaymentProvider @default(STRIPE)
   stripePaymentIntentId String?         @unique
+  paypalOrderId         String?         @unique
   leadTraveler          Json?
   expiresAt             DateTime
   createdAt             DateTime        @default(now())

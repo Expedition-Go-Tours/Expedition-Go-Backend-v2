@@ -53,6 +53,35 @@ async function startPaypalCheckout({ draftId, amountMinor, currency, description
 }
 
 /**
+ * Create the single PayPal order that covers a December combo CheckoutGroup.
+ * Kept separate from the single-tour helper so that flow stays untouched.
+ */
+async function startComboPaypalCheckout({ groupId, amountMinor, currency, description, brand, cancelPath }) {
+  const base = String(brand?.storefrontUrl || '').replace(/\/+$/, '');
+  if (!base) throw new Error('startComboPaypalCheckout requires a brand storefront URL');
+  if (!groupId) throw new Error('startComboPaypalCheckout requires a groupId');
+
+  const returnUrl = new URL(`${base}/december-deals/paypal/return`);
+  returnUrl.searchParams.set('group', String(groupId));
+
+  const cancel = String(cancelPath || '/december-deals/checkout');
+  const cancelUrl = new URL(`${base}${cancel.startsWith('/') ? cancel : `/${cancel}`}`);
+  cancelUrl.searchParams.set('paypal', 'cancelled');
+  cancelUrl.searchParams.set('group', String(groupId));
+
+  return paypalPayments.createOrder({
+    draftId: groupId,
+    amountMinor,
+    currency,
+    description,
+    brandName: brand?.brandName || brand?.key || 'Travio',
+    returnUrl: returnUrl.toString(),
+    cancelUrl: cancelUrl.toString(),
+    idempotencyKey: `paypal-order-combo-${groupId}`,
+  });
+}
+
+/**
  * Capture and settle in one call, used by the browser return route.
  *
  * Ownership is checked against the signed-in customer before anything is
@@ -87,6 +116,44 @@ async function captureAndSettlePaypal(orderId, { customerId } = {}) {
   } catch (err) {
     if (err?.code && /INSTRUMENT_DECLINED|PAYER_ACTION_REQUIRED|ORDER_NOT_APPROVED/i.test(err.code)) {
       return { ok: false, reason: 'declined', code: err.code, draft };
+    }
+    throw err;
+  }
+
+  return settlePaypalOrder(orderId, { source: 'return' });
+}
+
+/**
+ * Capture + settle a combo group's PayPal order (combo-specific counterpart
+ * of captureAndSettlePaypal; the single-tour path above is untouched).
+ */
+async function captureComboAndSettlePaypal(orderId, { customerId, groupId } = {}) {
+  if (!orderId) return { ok: false, reason: 'missing_order' };
+
+  const group = groupId
+    ? await prisma.checkoutGroup.findUnique({ where: { id: groupId } })
+    : await prisma.checkoutGroup.findUnique({ where: { paypalOrderId: orderId } });
+  if (!group) return { ok: false, reason: 'not_found' };
+  if (customerId && group.customerId !== customerId) return { ok: false, reason: 'not_owner' };
+  if (group.paymentProvider !== 'PAYPAL' || !group.paypalOrderId) {
+    return { ok: false, reason: 'provider_mismatch' };
+  }
+  if (group.paypalOrderId !== orderId) return { ok: false, reason: 'provider_mismatch' };
+
+  if (group.status === 'PAID') {
+    return { ok: true, alreadySettled: true, groupId: group.id, group };
+  }
+  if (group.status !== 'HOLDING') {
+    return settlePaypalOrder(orderId, { source: 'return' });
+  }
+
+  try {
+    await paypalPayments.captureOrder(orderId, {
+      idempotencyKey: `paypal-capture-combo-${group.id}`,
+    });
+  } catch (err) {
+    if (err?.code && /INSTRUMENT_DECLINED|PAYER_ACTION_REQUIRED|ORDER_NOT_APPROVED/i.test(err.code)) {
+      return { ok: false, reason: 'declined', code: err.code, group };
     }
     throw err;
   }
@@ -150,6 +217,59 @@ async function getPaypalApproval(orderId, { customerId } = {}) {
     orderStatus: order.status || null,
     approvalUrl: approve?.href || null,
     bookingId: null,
+    summary,
+  };
+}
+
+/**
+ * Combo-group counterpart of getPaypalApproval. Returns the group's payment
+ * status and a fresh approval link while its PayPal order is still open.
+ */
+async function getComboPaypalApproval(groupId) {
+  if (!groupId) return { ok: false, reason: 'missing_group' };
+  const group = await prisma.checkoutGroup.findUnique({ where: { id: groupId } });
+  if (!group) return { ok: false, reason: 'not_found' };
+  if (group.paymentProvider !== 'PAYPAL' || !group.paypalOrderId) {
+    return { ok: false, reason: 'provider_mismatch' };
+  }
+
+  const summary = {
+    tier: group.tier || null,
+    amount: Number(group.total || 0),
+    currency: group.currency || 'USD',
+    expiresAt: group.expiresAt || null,
+  };
+
+  if (group.status === 'PAID') {
+    return {
+      ok: true,
+      status: 'PAID',
+      orderStatus: 'COMPLETED',
+      approvalUrl: null,
+      groupId: group.id,
+      summary,
+    };
+  }
+  if (group.status !== 'HOLDING') {
+    return {
+      ok: true,
+      status: group.status,
+      orderStatus: null,
+      approvalUrl: null,
+      groupId: group.id,
+      summary,
+    };
+  }
+
+  const { order } = await paypalPayments.getOrder(group.paypalOrderId);
+  const links = Array.isArray(order.links) ? order.links : [];
+  const approve = links.find((link) => link.rel === 'approve' || link.rel === 'payer-action');
+  return {
+    ok: true,
+    status: 'HOLDING',
+    orderStatus: order.status || null,
+    approvalUrl: approve?.href || null,
+    groupId: group.id,
     summary,
   };
 }
@@ -251,8 +371,11 @@ module.exports = {
   // payments
   paypal: paypalPayments,
   startPaypalCheckout,
+  startComboPaypalCheckout,
   captureAndSettlePaypal,
+  captureComboAndSettlePaypal,
   getPaypalApproval,
+  getComboPaypalApproval,
   capabilities,
   settlePaypalOrder,
   refundBookingPayment,

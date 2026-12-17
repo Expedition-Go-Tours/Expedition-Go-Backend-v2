@@ -20,6 +20,10 @@ const { issueSuperSaleRewardForGroup } = require('../../brands/ghana/superSaleRe
 
 async function materializeComboGroupInTx(tx, groupId, intent) {
   if (!tx.checkoutGroup || !groupId) return null;
+  const provider = intent?.provider === 'PAYPAL' ? 'PAYPAL' : 'STRIPE';
+  if (provider === 'PAYPAL' && !intent?.captureId) {
+    throw new Error('PayPal combo settlement requires a capture id');
+  }
 
   const group = await tx.checkoutGroup.findUnique({
     where: { id: groupId },
@@ -187,8 +191,13 @@ async function materializeComboGroupInTx(tx, groupId, intent) {
         commissionRate: draft.commissionRate,
         platformCommission: draft.platformCommission,
         supplierPayout: draft.supplierPayout,
-        paymentProvider: 'STRIPE',
-        stripePaymentIntentId: intent.id,
+        paymentProvider: provider,
+        ...(provider === 'PAYPAL'
+          ? {
+              paypalOrderId: intent.orderId || null,
+              paypalCaptureId: intent.captureId || null,
+            }
+          : { stripePaymentIntentId: intent.id }),
         paymentTiming: 'now',
         appliedOfferId: draft.pricing?.appliedOffer?.id || null,
         offerName: draft.pricing?.appliedOffer?.name || null,
