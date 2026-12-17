@@ -1,0 +1,216 @@
+jest.mock('../../src/core/services/prismaClient', () => {
+  const prisma = {
+    $executeRaw: jest.fn().mockResolvedValue(0),
+    $transaction: jest.fn((fn) => fn(prisma)),
+    sale: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
+    commissionPayout: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      groupBy: jest.fn(),
+    },
+    agentCommissionDeduction: {
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      groupBy: jest.fn(),
+    },
+    user: { findMany: jest.fn() },
+  };
+  return prisma;
+});
+
+jest.mock('../../src/core/services/auditLogger', () => ({
+  logActivity: jest.fn().mockResolvedValue({}),
+}));
+
+jest.mock('../../src/core/services/stripeSaleLinks', () => ({
+  resolveStripeSaleLink: jest.fn(),
+}));
+
+jest.mock('../../src/core/services/workSchedule', () => ({
+  DEFAULT_TIMEZONE: 'Africa/Accra',
+  evaluateWorkSchedule: jest.fn(),
+  serializeWorkSchedule: jest.fn((value) => value),
+  validateScheduleInput: jest.fn(),
+}));
+
+const prisma = require('../../src/core/services/prismaClient');
+const controller = require('../../src/core/domain/salesController');
+
+const sale = {
+  id: 'sale-1',
+  agentUid: 'agent-1',
+  agentName: 'Agent One',
+  bookingNumber: 'BK-1',
+  bookingSource: 'BOOKINGS',
+  customerName: 'Guest',
+  tourTitle: 'Tour',
+  tourType: 'Tour',
+  bookingDate: new Date('2026-12-01T00:00:00.000Z'),
+  activityDate: new Date('2026-12-02T00:00:00.000Z'),
+  amountUsd: '10.00',
+  bookingAmountUsd: '10.00',
+  commissionAmount: '7.00',
+  commissionRate: null,
+  commissionBaseUsd: null,
+  commissionSetByUid: null,
+  commissionSetAt: null,
+  commissionNeedsReview: false,
+  status: 'ACTIVE',
+  paymentLink: null,
+  stripePaymentStatus: null,
+  approvalStatus: null,
+  createdAt: new Date('2026-12-01T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-01T00:00:00.000Z'),
+  booking: {
+    status: 'CONFIRMED',
+    paymentStatus: 'SUCCEEDED',
+    refundStatus: null,
+    refundAmount: null,
+    grossAmount: '10.00',
+    paymentAttempts: [],
+    disputes: [],
+    refundClaims: [],
+    customer: { name: 'Guest' },
+    guest: null,
+    tour: { title: 'Tour', categorization: {} },
+  },
+};
+
+const postedDeduction = {
+  id: 'ded-1',
+  agentUid: 'agent-1',
+  agentName: 'Agent One',
+  amountUsd: '5.00',
+  reason: 'Booking mistake',
+  note: null,
+  status: 'POSTED',
+  createdAt: new Date('2026-12-02T00:00:00.000Z'),
+  createdByUid: 'manager-1',
+  createdByName: 'Manager',
+  reversedAt: null,
+  reversedByUid: null,
+  reversedByName: null,
+  reversalReason: null,
+};
+
+function res() {
+  const response = {};
+  response.status = jest.fn(() => response);
+  response.json = jest.fn(() => response);
+  return response;
+}
+
+function req(roles, body = {}, params = {}) {
+  return { salesActor: { uid: 'manager-1', name: 'Manager', email: 'm@example.com', roles }, body, params };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  prisma.$transaction.mockImplementation((fn) => fn(prisma));
+  prisma.sale.findMany.mockResolvedValue([sale]);
+  prisma.sale.findFirst.mockResolvedValue({ agentName: 'Agent One' });
+  prisma.commissionPayout.findMany.mockResolvedValue([]);
+  prisma.commissionPayout.groupBy.mockResolvedValue([]);
+  prisma.user.findMany.mockResolvedValue([]);
+  prisma.agentCommissionDeduction.findMany.mockResolvedValue([postedDeduction]);
+  prisma.agentCommissionDeduction.groupBy.mockResolvedValue([
+    { agentUid: 'agent-1', _sum: { amountUsd: 5 } },
+  ]);
+  prisma.agentCommissionDeduction.create.mockResolvedValue(postedDeduction);
+  prisma.agentCommissionDeduction.update.mockResolvedValue({
+    ...postedDeduction,
+    status: 'REVERSED',
+    reversedAt: new Date(),
+    reversalReason: 'Recorded in error',
+  });
+});
+
+describe('agent-level deductions', () => {
+  it('reduces the available balance by posted deductions', async () => {
+    const response = res();
+    await controller.agentCommission(req(['MANAGER'], {}, { agentUid: 'agent-1' }), response, jest.fn());
+    expect(response.status).toHaveBeenCalledWith(200);
+    const payload = response.json.mock.calls[0][0].data;
+    expect(payload.totals.payable).toBe('7.00');
+    expect(payload.totals.manualDeductions).toBe('5.00');
+    expect(payload.totals.balance).toBe('2.00');
+    expect(payload.deductions).toHaveLength(1);
+  });
+
+  it('excludes reversed deductions from the overview balance', async () => {
+    const response = res();
+    await controller.commissionOverview(req(['MANAGER']), response, jest.fn());
+    const row = response.json.mock.calls[0][0].data.agents[0];
+    expect(row.manualDeductions).toBe('5.00');
+    expect(row.balance).toBe('2.00');
+  });
+
+  it('lets a manager create a deduction with a reason', async () => {
+    const response = res();
+    const next = jest.fn();
+    await controller.createDeduction(
+      req(['MANAGER'], { amount: 5, reason: 'Booking mistake' }, { agentUid: 'agent-1' }),
+      response,
+      next,
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(response.status).toHaveBeenCalledWith(201);
+    expect(prisma.agentCommissionDeduction.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          agentUid: 'agent-1',
+          amountUsd: '5.00',
+          reason: 'Booking mistake',
+          createdByUid: 'manager-1',
+        }),
+      }),
+    );
+  });
+
+  it('refuses deductions from agents', async () => {
+    const next = jest.fn();
+    await controller.createDeduction(
+      req(['AGENT'], { amount: 5, reason: 'Booking mistake' }, { agentUid: 'agent-1' }),
+      res(),
+      next,
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    expect(prisma.agentCommissionDeduction.create).not.toHaveBeenCalled();
+  });
+
+  it('requires a reason and a valid amount', async () => {
+    const next = jest.fn();
+    await controller.createDeduction(
+      req(['MANAGER'], { amount: 5, reason: '' }, { agentUid: 'agent-1' }),
+      res(),
+      next,
+    );
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+  });
+
+  it('reverses a deduction and restores the balance', async () => {
+    prisma.agentCommissionDeduction.findUnique.mockResolvedValue(postedDeduction);
+    prisma.agentCommissionDeduction.findMany.mockResolvedValue([]);
+    const response = res();
+    await controller.reverseDeduction(
+      req(['MANAGER'], { reason: 'Recorded in error' }, { id: 'ded-1' }),
+      response,
+      jest.fn(),
+    );
+    expect(response.status).toHaveBeenCalledWith(200);
+    expect(prisma.agentCommissionDeduction.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'REVERSED', reversalReason: 'Recorded in error' }),
+      }),
+    );
+    expect(response.json.mock.calls[0][0].data.ledger.totals.balance).toBe('7.00');
+  });
+});

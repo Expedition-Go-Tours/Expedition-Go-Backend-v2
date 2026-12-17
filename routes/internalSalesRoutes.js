@@ -42,6 +42,8 @@ router.put('/agents/:agentUid/work-schedule', salesController.setAgentWorkSchedu
 router.get('/commission-plans', salesController.listCommissionPlans);
 router.post('/agents/:agentUid/payouts', salesController.createPayout);
 router.post('/payouts/:id/reverse', salesController.reversePayout);
+router.post('/agents/:agentUid/deductions', salesController.createDeduction);
+router.post('/deductions/:id/reverse', salesController.reverseDeduction);
 
 router.get('/sales', salesController.listSales);
 router.post('/sales', salesController.createSale);

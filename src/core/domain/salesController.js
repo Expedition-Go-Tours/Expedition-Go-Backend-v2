@@ -15,6 +15,7 @@ const {
   money,
   netCommission,
   normalizeReference,
+  parseAmountUsd,
   repricedCommission,
   roundMoney,
   tourTypeFrom,
@@ -1586,8 +1587,27 @@ exports.restoreSale = catchAsync(async (req, res) => {
  * derived live from the refund state; payouts are rows in CommissionPayout.
  * Balance = net earned - paid.
  */
+function serializeDeduction(row) {
+  return {
+    id: row.id,
+    agentUid: row.agentUid,
+    agentName: row.agentName,
+    amount: money(row.amountUsd),
+    reason: row.reason,
+    note: row.note || null,
+    status: row.status,
+    createdAt: row.createdAt,
+    createdByUid: row.createdByUid,
+    createdByName: row.createdByName || null,
+    reversedAt: row.reversedAt || null,
+    reversedByUid: row.reversedByUid || null,
+    reversedByName: row.reversedByName || null,
+    reversalReason: row.reversalReason || null,
+  };
+}
+
 async function agentLedger(agentUid, fallbackName, db = prisma) {
-  const [sales, payouts] = await Promise.all([
+  const [sales, payouts, deductions] = await Promise.all([
     db.sale.findMany({
       where: { agentUid, status: 'ACTIVE' },
       include: SALE_INCLUDE,
@@ -1598,10 +1618,15 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       include: { lines: true },
       orderBy: { paidAt: 'desc' },
     }),
+    db.agentCommissionDeduction.findMany({
+      where: { agentUid },
+      orderBy: { createdAt: 'desc' },
+    }),
   ]);
 
   // Only posted payouts count. A reversed payout stays in history.
   const posted = payouts.filter((payout) => payout.status !== 'REVERSED');
+  const postedDeductions = deductions.filter((row) => row.status !== 'REVERSED');
   const paidBySale = new Map();
   let unallocatedPaid = 0;
   for (const payout of posted) {
@@ -1644,6 +1669,7 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
     payable: 0,
     atRisk: 0,
     pending: 0,
+    manualDeductions: 0,
     balance: 0,
     unset: 0,
   };
@@ -1753,9 +1779,10 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
   }
 
   for (const payout of posted) totals.paid += Number(payout.amount);
-  // Only settled, still-live commission is payable. At-risk commission is held
-  // back until the refund/dispute resolves, and pending commission is not paid.
-  totals.balance = roundMoney(totals.payable - totals.paid);
+  for (const row of postedDeductions) totals.manualDeductions += Number(row.amountUsd);
+  // Only settled, still-live commission is payable. Manual deductions reduce
+  // the available balance; negative balance means the agent owes the business.
+  totals.balance = roundMoney(totals.payable - totals.paid - totals.manualDeductions);
 
   return {
     agentUid,
@@ -1768,10 +1795,12 @@ async function agentLedger(agentUid, fallbackName, db = prisma) {
       payable: money(totals.payable),
       atRisk: money(totals.atRisk),
       pending: money(totals.pending),
+      manualDeductions: money(totals.manualDeductions),
       balance: money(totals.balance),
       unset: totals.unset,
     },
     sales: earnings,
+    deductions: deductions.map(serializeDeduction),
     payouts: payouts.map((payout) => ({
       id: payout.id,
       amount: money(payout.amount),
@@ -1870,9 +1899,13 @@ exports.createPayout = catchAsync(async (req, res) => {
       });
     }
 
-    const available = roundMoney(
+    // A deduction reduces what the agent can actually take home even though
+    // it is not allocated against a particular sale. Cap the release at the
+    // adjusted balance so payroll never pays deducted money out again.
+    const selectedRemaining = roundMoney(
       selected.reduce((sum, sale) => sum + Number(sale.remaining), 0),
     );
+    const available = roundMoney(Math.min(selectedRemaining, Number(ledger.totals.balance)));
     if (available <= 0) throw new AppError('There is no payable commission to release', 409);
 
     const amount =
@@ -2129,15 +2162,23 @@ exports.commissionOverview = catchAsync(async (req, res) => {
   const person = actor(req);
   if (!isManager(person.roles)) throw new AppError('Managers only', 403);
 
-  const [sales, grouped] = await Promise.all([
+  const [sales, grouped, deductionGroups] = await Promise.all([
     prisma.sale.findMany({ where: { status: 'ACTIVE' }, include: SALE_INCLUDE }),
     prisma.commissionPayout.groupBy({
       by: ['agentUid'],
       where: { status: { not: 'REVERSED' } },
       _sum: { amount: true },
     }),
+    prisma.agentCommissionDeduction.groupBy({
+      by: ['agentUid'],
+      where: { status: { not: 'REVERSED' } },
+      _sum: { amountUsd: true },
+    }),
   ]);
   const paidByAgent = new Map(grouped.map((row) => [row.agentUid, Number(row._sum.amount || 0)]));
+  const deductedByAgent = new Map(
+    deductionGroups.map((row) => [row.agentUid, Number(row._sum.amountUsd || 0)]),
+  );
 
   const agents = new Map();
   function rowFor(sale) {
@@ -2153,6 +2194,7 @@ exports.commissionOverview = catchAsync(async (req, res) => {
         payable: 0,
         atRisk: 0,
         pending: 0,
+        manualDeductions: deductedByAgent.get(key) || 0,
         balance: 0,
         unset: 0,
       });
@@ -2187,7 +2229,8 @@ exports.commissionOverview = catchAsync(async (req, res) => {
     if (state === 'AT_RISK') row.atRisk += net;
   }
 
-  // Agents with payouts but no active sales still need their balance shown.
+  // Agents with payouts/deductions but no active sales still need their
+  // balance shown.
   for (const [agentUid, paid] of paidByAgent) {
     if (agents.has(agentUid)) continue;
     agents.set(agentUid, {
@@ -2200,6 +2243,24 @@ exports.commissionOverview = catchAsync(async (req, res) => {
       payable: 0,
       atRisk: 0,
       pending: 0,
+      manualDeductions: deductedByAgent.get(agentUid) || 0,
+      balance: 0,
+      unset: 0,
+    });
+  }
+  for (const agentUid of deductedByAgent.keys()) {
+    if (agents.has(agentUid)) continue;
+    agents.set(agentUid, {
+      agentUid,
+      agentName: 'Agent',
+      earned: 0,
+      deductions: 0,
+      net: 0,
+      paid: paidByAgent.get(agentUid) || 0,
+      payable: 0,
+      atRisk: 0,
+      pending: 0,
+      manualDeductions: deductedByAgent.get(agentUid) || 0,
       balance: 0,
       unset: 0,
     });
@@ -2215,12 +2276,161 @@ exports.commissionOverview = catchAsync(async (req, res) => {
       payable: money(row.payable),
       atRisk: money(row.atRisk),
       pending: money(row.pending),
-      // Only settled, still-live commission can be paid out.
-      balance: money(roundMoney(row.payable - row.paid)),
+      manualDeductions: money(row.manualDeductions),
+      // Only settled, still-live commission can be paid out. Deductions
+      // reduce the available balance; negative means the agent owes money.
+      balance: money(roundMoney(row.payable - row.paid - row.manualDeductions)),
     }))
     .sort((a, b) => Number(b.balance) - Number(a.balance));
 
   res.status(200).json({ status: 'success', data: { agents: list } });
+});
+
+/** POST /internal/sales/agents/:agentUid/deductions */
+exports.createDeduction = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can record a deduction', 403);
+  }
+
+  const { agentUid } = req.params;
+  if (!agentUid || agentUid.length > 200) throw new AppError('Select an agent', 400);
+  const amount = parseAmountUsd(req.body?.amount);
+  if (!amount) throw new AppError('Enter a deduction amount greater than 0', 400);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw new AppError('Give a reason for the deduction', 400);
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 500) : null;
+  const idempotencyKey =
+    typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim()
+      ? req.body.idempotencyKey.trim().slice(0, 100)
+      : null;
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Serialise against payouts so a manager cannot pay the same balance
+    // that is being deducted at the same moment.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${agentUid}`}))`;
+
+    if (idempotencyKey) {
+      const existing = await tx.agentCommissionDeduction.findFirst({
+        where: { idempotencyKey },
+      });
+      if (existing) {
+        if (existing.agentUid !== agentUid) {
+          throw new AppError('That idempotency key belongs to another agent', 409);
+        }
+        return { deduction: existing, replay: true };
+      }
+    }
+
+    // Identity comes from the sales app; resolve a display name from the
+    // agent's own ledger rows, falling back to the passed-in name.
+    const [latestSale, latestPayout] = await Promise.all([
+      tx.sale.findFirst({
+        where: { agentUid },
+        orderBy: { createdAt: 'desc' },
+        select: { agentName: true },
+      }),
+      tx.commissionPayout.findFirst({
+        where: { agentUid },
+        orderBy: { createdAt: 'desc' },
+        select: { agentName: true },
+      }),
+    ]);
+    const fallbackName =
+      typeof req.body?.agentName === 'string' ? req.body.agentName.trim().slice(0, 200) : '';
+    const agentName = latestSale?.agentName || latestPayout?.agentName || fallbackName || 'Agent';
+
+    const deduction = await tx.agentCommissionDeduction.create({
+      data: {
+        agentUid,
+        agentName,
+        amountUsd: amount.toFixed(2),
+        reason,
+        note,
+        idempotencyKey,
+        createdByUid: person.uid,
+        createdByName: person.name || null,
+      },
+    });
+    return { deduction, replay: false };
+  });
+
+  if (!result.replay) {
+    await logActivity({
+      userId: person.uid,
+      userEmail: person.email || null,
+      action: 'commission.deduction_created',
+      resource: 'AgentCommissionDeduction',
+      resourceId: result.deduction.id,
+      newValues: {
+        agentUid,
+        amount: money(result.deduction.amountUsd),
+        reason,
+        note,
+      },
+      metadata: { source: 'expedition-sales' },
+      brand: 'expedition',
+    }).catch(() => {});
+  }
+
+  const ledger = await agentLedger(agentUid, result.deduction.agentName);
+  res.status(result.replay ? 200 : 201).json({
+    status: 'success',
+    data: { deduction: serializeDeduction(result.deduction), ledger, replay: result.replay },
+  });
+});
+
+/** POST /internal/sales/deductions/:id/reverse */
+exports.reverseDeduction = catchAsync(async (req, res) => {
+  const person = actor(req);
+  if (!isManager(person.roles)) {
+    throw new AppError('Only a manager can reverse a deduction', 403);
+  }
+  const reason =
+    typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+  if (reason.length < 3) throw new AppError('Give a reason for reversing the deduction', 400);
+
+  const result = await prisma.$transaction(async (tx) => {
+    const existing = await tx.agentCommissionDeduction.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('Deduction not found', 404);
+    if (existing.status === 'REVERSED') {
+      throw new AppError('This deduction is already reversed', 409);
+    }
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`payout:${existing.agentUid}`}))`;
+
+    const deduction = await tx.agentCommissionDeduction.update({
+      where: { id: existing.id },
+      data: {
+        status: 'REVERSED',
+        reversedAt: new Date(),
+        reversedByUid: person.uid,
+        reversedByName: person.name || null,
+        reversalReason: reason,
+      },
+    });
+    return { deduction };
+  });
+
+  await logActivity({
+    userId: person.uid,
+    userEmail: person.email || null,
+    action: 'commission.deduction_reversed',
+    resource: 'AgentCommissionDeduction',
+    resourceId: result.deduction.id,
+    oldValues: { status: 'POSTED' },
+    newValues: { status: 'REVERSED', reason },
+    metadata: { source: 'expedition-sales' },
+    brand: 'expedition',
+  }).catch(() => {});
+
+  const ledger = await agentLedger(
+    result.deduction.agentUid,
+    result.deduction.agentName,
+  );
+  res.status(200).json({
+    status: 'success',
+    data: { deduction: serializeDeduction(result.deduction), ledger },
+  });
 });
 
 /** POST /internal/sales/sales/:id/waive-deduction */
@@ -2281,7 +2491,17 @@ exports.summary = catchAsync(async (req, res) => {
   const person = actor(req);
   const where = buildWhere(req.query, person);
 
-  const sales = await prisma.sale.findMany({ where, include: SALE_INCLUDE });
+  const [sales, deductionGroups] = await Promise.all([
+    prisma.sale.findMany({ where, include: SALE_INCLUDE }),
+    prisma.agentCommissionDeduction.groupBy({
+      by: ['agentUid'],
+      where: { status: { not: 'REVERSED' } },
+      _sum: { amountUsd: true },
+    }),
+  ]);
+  const deductedByAgent = new Map(
+    deductionGroups.map((row) => [row.agentUid, Number(row._sum.amountUsd || 0)]),
+  );
   const totals = {
     salesCount: 0,
     grossRecorded: 0,
@@ -2289,6 +2509,7 @@ exports.summary = catchAsync(async (req, res) => {
     variance: 0,
     commissionEarned: 0,
     commissionDeductions: 0,
+    commissionManualDeductions: 0,
     commissionNet: 0,
     commissionPayable: 0,
     commissionAtRisk: 0,
@@ -2347,6 +2568,7 @@ exports.summary = catchAsync(async (req, res) => {
         grossRecorded: 0,
         commissionEarned: 0,
         commissionDeductions: 0,
+        commissionManualDeductions: 0,
         commissionNet: 0,
         commissionPayable: 0,
         commissionAtRisk: 0,
@@ -2398,6 +2620,12 @@ exports.summary = catchAsync(async (req, res) => {
     }
   }
 
+  // Manager-entered deductions are agent-level; count them for the agents
+  // present in this report rather than attributing them to a sale/tour/day.
+  for (const row of agents.values()) {
+    totals.commissionManualDeductions += deductedByAgent.get(row.agentUid) || 0;
+  }
+
   res.status(200).json({
     status: 'success',
     data: {
@@ -2408,6 +2636,7 @@ exports.summary = catchAsync(async (req, res) => {
         variance: roundMoney(totals.variance).toFixed(2),
         commissionEarned: roundMoney(totals.commissionEarned).toFixed(2),
         commissionDeductions: roundMoney(totals.commissionDeductions).toFixed(2),
+        commissionManualDeductions: roundMoney(totals.commissionManualDeductions).toFixed(2),
         commissionNet: roundMoney(totals.commissionNet).toFixed(2),
         commissionPayable: roundMoney(totals.commissionPayable).toFixed(2),
         commissionAtRisk: roundMoney(totals.commissionAtRisk).toFixed(2),
@@ -2423,6 +2652,9 @@ exports.summary = catchAsync(async (req, res) => {
           grossRecorded: roundMoney(row.grossRecorded).toFixed(2),
           commissionEarned: roundMoney(row.commissionEarned).toFixed(2),
           commissionDeductions: roundMoney(row.commissionDeductions).toFixed(2),
+          commissionManualDeductions: roundMoney(
+            deductedByAgent.get(row.agentUid) || 0,
+          ).toFixed(2),
           commissionNet: roundMoney(row.commissionNet).toFixed(2),
           commissionPayable: roundMoney(row.commissionPayable).toFixed(2),
           commissionAtRisk: roundMoney(row.commissionAtRisk).toFixed(2),

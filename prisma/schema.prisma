@@ -2181,6 +2181,34 @@ model CommissionPayoutLine {
   @@index([saleId])
 }
 
+// Manager-entered commission deduction (agent-level). Used for mistakes /
+// adjustments that reduce an agent's available balance. POSTED rows reduce
+// balance; REVERSED rows stay as history but no longer count.
+model AgentCommissionDeduction {
+  id        String   @id @default(cuid())
+  agentUid  String
+  agentName String
+  amountUsd Decimal  @db.Decimal(10, 2)
+  reason    String
+  note      String?
+  // POSTED | REVERSED.
+  status    String   @default("POSTED")
+  idempotencyKey String? @unique
+
+  createdAt     DateTime @default(now())
+  createdByUid  String
+  createdByName String?
+
+  reversedAt       DateTime?
+  reversedByUid    String?
+  reversedByName   String?
+  reversalReason   String?
+
+  @@index([agentUid, createdAt])
+  @@index([agentUid, status])
+  @@index([status])
+}
+
 model GuestRelay {
   id        String  @id @default(cuid())
   bookingId String  @unique
