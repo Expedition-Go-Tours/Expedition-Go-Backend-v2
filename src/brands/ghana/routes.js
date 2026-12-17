@@ -28,6 +28,7 @@ const travioGhanaHomepageController = require('./homepageController');
 const placeRoutes = require('../../../routes/placeRoutes');
 const restaurantExternalReviewController = require('../../core/domain/restaurantExternalReviewController');
 const validate = require('../../../middleware/validate');
+const { blockLiveTestCheckout } = require('../../../middleware/livePaymentGuard');
 const {
   getToursSchema,
   contactSchema,
@@ -797,7 +798,7 @@ router.post('/checkout/calculate', calculateLimiter, optionalAuth, validate(calc
  *       404:
  *         description: Tour not found
  */
-router.post('/checkout/confirm', confirmLimiter, optionalAuth, validate(confirmBookingSchema), travioGhanaController.confirmBooking);
+router.post('/checkout/confirm', confirmLimiter, optionalAuth, blockLiveTestCheckout, validate(confirmBookingSchema), travioGhanaController.confirmBooking);
 
 /**
  * Massive December Deals — combo campaign config and multi-tour checkout.
@@ -805,8 +806,8 @@ router.post('/checkout/confirm', confirmLimiter, optionalAuth, validate(confirmB
  */
 router.get('/deals/december', comboCheckoutController.getDecemberDeals);
 router.post('/checkout/combo/calculate', calculateLimiter, validate(calculateComboCheckoutSchema), comboCheckoutController.calculateComboCheckout);
-router.post('/checkout/combo/confirm', confirmLimiter, optionalAuth, validate(confirmComboBookingSchema), comboCheckoutController.confirmComboBooking);
-router.post('/checkout/combo/paypal/capture', confirmLimiter, ...guestCapable, comboCheckoutController.captureComboPaypalPayment);
+router.post('/checkout/combo/confirm', confirmLimiter, optionalAuth, blockLiveTestCheckout, validate(confirmComboBookingSchema), comboCheckoutController.confirmComboBooking);
+router.post('/checkout/combo/paypal/capture', confirmLimiter, ...guestCapable, blockLiveTestCheckout, comboCheckoutController.captureComboPaypalPayment);
 router.get('/checkout/combo/paypal/approval/:groupId', ...guestCapable, comboCheckoutController.getComboPaypalApproval);
 router.get('/checkout/combo/:groupId', ...guestCapable, comboCheckoutController.getComboCheckoutGroup);
 router.post('/checkout/combo/:groupId/release', ...guestCapable, comboCheckoutController.releaseComboCheckoutGroup);
@@ -830,7 +831,7 @@ router.post('/checkout/draft/:id/release', ...guestCapable, travioGhanaControlle
  * Captures an approved PayPal order and settles the booking. Idempotent:
  * the return page and the webhook may both call the settlement path.
  */
-router.post('/checkout/paypal/capture', confirmLimiter, ...guestCapable, travioGhanaController.capturePaypalPayment);
+router.post('/checkout/paypal/capture', confirmLimiter, ...guestCapable, blockLiveTestCheckout, travioGhanaController.capturePaypalPayment);
 
 /**
  * GET /api/travioghana/checkout/paypal/approval/:orderId
@@ -1182,7 +1183,7 @@ router.post('/bookings/:id/cancellation-request', ...guestCapable, validate(cust
 router.delete('/bookings/:id/cancellation-request', ...guestCapable, validate(bookingIdParamSchema), travioGhanaController.withdrawCustomerCancellation);
 
 router.get('/bookings/:id/payment-state', protect, restrictTo('customer'), payLaterPaymentController.getPaymentState);
-router.post('/bookings/:id/pay-now', protect, restrictTo('customer'), payLaterPaymentController.startPayNow);
+router.post('/bookings/:id/pay-now', protect, restrictTo('customer'), blockLiveTestCheckout, payLaterPaymentController.startPayNow);
 
 // Modify and pickup were never registered here, although both storefronts link
 // to them: TravioGhana's BookingWorkspace navigates to /booking/:id/pickup and
