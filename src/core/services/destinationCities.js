@@ -299,6 +299,15 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     : Math.min(Math.max(Number(limit) || 25, 1), 100);
   const allowed = Array.isArray(types) && types.length > 0 ? new Set(types) : null;
   const inTypes = (type) => !allowed || allowed.has(type);
+  const originLat = opts.lat != null && Number.isFinite(Number(opts.lat)) ? Number(opts.lat) : null;
+  const originLng = opts.lng != null && Number.isFinite(Number(opts.lng)) ? Number(opts.lng) : null;
+  const distanceKmFor = (latitude, longitude) => {
+    if (originLat == null || originLng == null || latitude == null || longitude == null) return null;
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+    return Math.round(haversineKm(originLat, originLng, lat, lng) * 10) / 10;
+  };
   const select = {
     id: true,
     name: true,
@@ -337,6 +346,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     region: r.region || null,
     lat: r.latitude ?? null,
     lng: r.longitude ?? null,
+    distanceKm: distanceKmFor(r.latitude, r.longitude),
     slug: r.slug ?? null,
     image: r.heroImage ?? null,
     photos: [r.heroImage, ...(r.media || []).map((m) => m && m.url)]
@@ -446,6 +456,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         region: c.region || null,
         lat: c.lat ?? null,
         lng: c.lng ?? null,
+        distanceKm: distanceKmFor(row?.latitude ?? c.lat, row?.longitude ?? c.lng),
         slug: row?.slug ?? null,
         image: row?.heroImage ?? null,
         about: row?.about ?? null,
@@ -471,6 +482,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         region: r.region || null,
         lat: r.latitude ?? null,
         lng: r.longitude ?? null,
+        distanceKm: distanceKmFor(r.latitude, r.longitude),
         slug: r.slug ?? null,
         image: r.heroImage ?? null,
         about: r.about ?? null,

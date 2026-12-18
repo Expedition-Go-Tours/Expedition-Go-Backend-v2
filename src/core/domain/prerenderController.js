@@ -714,6 +714,7 @@ async function fetchPlacesForLinks(site, { lat, lng, limit = 100 } = {}) {
   if (lat != null && lng != null) {
     params.set('lat', String(lat));
     params.set('lng', String(lng));
+    params.set('sort', 'nearby');
   }
   const body = await fetchJson(`${apiBase()}/api/${site.apiBrand}/places/search?${params}`);
   return ((body && body.data && body.data.places) || [])
