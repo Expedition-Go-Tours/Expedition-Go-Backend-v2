@@ -291,6 +291,9 @@ function toPublicVenue(venue, { detail = false, brand = 'ghana', now = new Date(
     addressLine: venue.addressLine,
     latitude: venue.latitude,
     longitude: venue.longitude,
+    listingGroup: venue.listingGroup ?? null,
+    primaryCategory: venue.primaryCategory ?? null,
+    venueType: venue.venueType ?? null,
     cuisines: venue.cuisines || [],
     dietary: venue.dietary || [],
     priceBand: venue.priceBand,
@@ -446,7 +449,8 @@ function listCacheKey(params) {
     page: params.page ?? null,
   };
   const hash = crypto.createHash('md5').update(JSON.stringify(normalized)).digest('hex');
-  return `rv:list:${params.brand}:${hash}`;
+  // v2: listingGroup / primaryCategory / venueType added to public venues.
+  return `rv:list:v2:${params.brand}:${hash}`;
 }
 
 /**
@@ -944,7 +948,7 @@ async function suggestVenues({ brand = 'ghana', q, limit = 6 }) {
   const max = Math.min(Math.max(Number(limit) || 6, 1), 8);
   if (needle.length < 2) return { restaurants: [], places: [] };
 
-  const key = `rv:suggest:${brand}:${crypto
+  const key = `rv:suggest:v2:${brand}:${crypto
     .createHash('md5')
     .update(`${needle.toLowerCase()}:${max}`)
     .digest('hex')}`;
@@ -1062,7 +1066,8 @@ async function getVenue(slugOrId, brand) {
     throw new AppError('Venue not found', 404, { code: 'VENUE_NOT_FOUND' });
   }
 
-  const key = `rv:detail:${brand}:${needle}`;
+  // v2: listingGroup / primaryCategory / venueType added to public venues.
+  const key = `rv:detail:v2:${brand}:${needle}`;
 
   const cached = await cache.getOrSet(
     key,

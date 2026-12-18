@@ -4607,6 +4607,14 @@ model RestaurantVenue {
   priceBand Int? // 1–4, TripAdvisor-style price bucket
   amenities String[] @default([])
 
+  // ── official TravioGhana restaurant catalogue classification ────────────
+  // Imported from the 940-row catalogue export by
+  // restaurantsCategorisationImport.js. Nullable so admin-created venues
+  // without a catalogue row remain valid.
+  listingGroup    String? // "Cuisine Restaurants" / "Bars & Nightlife" / ...
+  primaryCategory String? // "Italian & Pizza" / "Cafés & Coffee Shops" / ...
+  venueType       String? // "Pizzeria" / "Café / Coffee Shop" / ...
+
   // ── presentation ────────────────────────────────────────────────────────
   hours       Json?
   timezone    String   @default("Africa/Accra")
@@ -4691,6 +4699,7 @@ model RestaurantVenue {
   @@index([city, status, rankingScore(sort: Desc)])
   @@index([city, rankInCity])
   @@index([latitude, longitude])
+  @@index([listingGroup])
   @@map("restaurant_venues")
 }
 

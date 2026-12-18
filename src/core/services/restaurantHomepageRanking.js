@@ -299,6 +299,8 @@ function cacheKey(section, { brand, city, limit, userId, lat, lng }) {
     userId ? String(userId) : 'anon',
     Number.isFinite(lat) ? lat : 0,
     Number.isFinite(lng) ? lng : 0,
+    // v2: listingGroup / primaryCategory / venueType added to public venues.
+    'v2',
   ];
   return parts.join(':');
 }

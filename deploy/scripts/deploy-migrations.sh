@@ -80,4 +80,9 @@ run_node src/core/services/tourPlacesBackfill.js --if-empty
 log "Importing official place catalogue classification"
 run_node src/core/services/placesCategorisationImport.js --strict
 
+# Import the official 909-venue restaurant catalogue classification
+# (listingGroup, primaryCategory, venueType), matched by catalogue slug.
+log "Importing official restaurant catalogue classification"
+run_node src/core/services/restaurantsCategorisationImport.js --strict
+
 log "Migration run completed"
