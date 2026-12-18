@@ -155,7 +155,8 @@ exports.detail = catchAsync(async (req, res) => {
     return res.status(400).json({ status: 'error', message: 'slug is required' });
   }
 
-  const cacheKey = `hp:place:detail:${slug || name}`;
+  // v2: placeKind was added to the detail payload; bypass cached v1 responses.
+  const cacheKey = `hp:place:detail:v2:${slug || name}`;
   const data = await cache.getOrSet(cacheKey, async () => {
     const place = slug
       ? await prisma.attraction.findFirst({
@@ -330,7 +331,8 @@ exports.search = catchAsync(async (req, res) => {
     .map((t) => t.trim().toLowerCase())
     .filter((t) => allowedTypes.has(t));
   const typesKey = types.length > 0 ? [...types].sort().join(',') : 'all';
-  const key = `hp:place:search:${crypto.createHash('md5').update(`${q.toLowerCase()}:${paging ? 'all' : limit}:${typesKey}:${region.toLowerCase()}:${category.toLowerCase()}:${sort.toLowerCase()}:${minRating}:${Number.isFinite(lat) ? lat : ''}:${Number.isFinite(lng) ? lng : ''}`).digest('hex')}`;
+  // v2: placeKind + distanceKm were added to search rows; bypass cached v1 responses.
+  const key = `hp:place:search:v2:${crypto.createHash('md5').update(`${q.toLowerCase()}:${paging ? 'all' : limit}:${typesKey}:${region.toLowerCase()}:${category.toLowerCase()}:${sort.toLowerCase()}:${minRating}:${Number.isFinite(lat) ? lat : ''}:${Number.isFinite(lng) ? lng : ''}`).digest('hex')}`;
   const all = await cache.getOrSet(key, () => searchPlaces(q, fetchLimit, types.length > 0 ? types : null, region, category, sort, {
       lat: Number.isFinite(lat) ? lat : null,
       lng: Number.isFinite(lng) ? lng : null,

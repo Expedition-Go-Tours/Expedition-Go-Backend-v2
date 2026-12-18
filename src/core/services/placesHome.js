@@ -138,7 +138,8 @@ function isLocalToCountry(lat, lng) {
 function homeCacheKey(lat, lng) {
   const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
   const bucket = (value) => (Math.round(value / LOCATION_BUCKET_DEG) * LOCATION_BUCKET_DEG).toFixed(3);
-  return `hp:places:home:v2:${hasLocation ? bucket(lat) : 'global'}:${hasLocation ? bucket(lng) : 'global'}`;
+  // v3: placeKind added to home place cards; bypass cached v2 responses.
+  return `hp:places:home:v3:${hasLocation ? bucket(lat) : 'global'}:${hasLocation ? bucket(lng) : 'global'}`;
 }
 
 // Editorial classifiers used to rank *within* a section. A place's section is
