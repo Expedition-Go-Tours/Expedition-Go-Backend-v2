@@ -15,6 +15,7 @@ const { resolvePlace } = require('../services/placeResolver');
 const { listMajorCities, searchPlaces } = require('../services/destinationCities');
 const { getPlacesHome } = require('../services/placesHome');
 const { computePlaceTags } = require('../services/placeMoods');
+const { placeKindFor } = require('../services/placeKind');
 
 /** Map the `scope` query param to a resolver scope. */
 function parseScope(req) {
@@ -210,7 +211,7 @@ exports.detail = catchAsync(async (req, res) => {
       }))
       .sort((a, b) => b._sameTown - a._sameTown)
       .slice(0, 8)
-      .map(({ _sameTown, ...row }) => row);
+      .map(({ _sameTown, ...row }) => ({ ...row, placeKind: placeKindFor(row) }));
 
     // Gallery — the place's own attached library images. All matched rows are
     // shown (rights are surfaced as credit/license under the gallery, not used
@@ -247,6 +248,7 @@ exports.detail = catchAsync(async (req, res) => {
         region: place.region,
         category: place.category,
         placeType: place.placeType,
+        placeKind: placeKindFor(place),
         about: place.about,
         aliases: place.aliases,
         latitude: place.latitude,

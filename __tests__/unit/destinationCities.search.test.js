@@ -65,6 +65,7 @@ describe('searchPlaces proximity', () => {
     });
 
     expect(result.map((place) => place.slug)).toEqual(['mmofra-place', 'kumasi-fort']);
+    expect(result[0].placeKind).toBe('attraction');
     expect(result[0].distanceKm).toBeGreaterThanOrEqual(0);
     expect(result[0].distanceKm).toBeLessThan(2);
     expect(result[1].distanceKm).toBeGreaterThan(100);

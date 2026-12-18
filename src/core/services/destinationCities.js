@@ -25,6 +25,7 @@ const { sortPlaceRows, isPlaceSortKey } = require('./placesHome');
 const { resolveRegionCentroid } = require('./locationGeo');
 const { normalizeRegion } = require('./placeResolver');
 const { GHANA_REGION_CAPITALS, canonicalGhanaRegion, capitalForRegion } = require('./ghanaRegions');
+const { placeKindFor } = require('./placeKind');
 
 const NEAREST_CITY_MAX_KM = 150;
 const EARTH_KM = 6371;
@@ -347,6 +348,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
     lat: r.latitude ?? null,
     lng: r.longitude ?? null,
     distanceKm: distanceKmFor(r.latitude, r.longitude),
+    placeKind: placeKindFor(r),
     slug: r.slug ?? null,
     image: r.heroImage ?? null,
     photos: [r.heroImage, ...(r.media || []).map((m) => m && m.url)]
@@ -457,6 +459,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         lat: c.lat ?? null,
         lng: c.lng ?? null,
         distanceKm: distanceKmFor(row?.latitude ?? c.lat, row?.longitude ?? c.lng),
+        placeKind: 'city',
         slug: row?.slug ?? null,
         image: row?.heroImage ?? null,
         about: row?.about ?? null,
@@ -483,6 +486,7 @@ async function searchPlaces(query = '', limit = 25, types = null, region = '', c
         lat: r.latitude ?? null,
         lng: r.longitude ?? null,
         distanceKm: distanceKmFor(r.latitude, r.longitude),
+        placeKind: placeKindFor(r),
         slug: r.slug ?? null,
         image: r.heroImage ?? null,
         about: r.about ?? null,

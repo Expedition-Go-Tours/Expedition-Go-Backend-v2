@@ -12,6 +12,7 @@
 const prisma = require('./prismaClient');
 const cache = require('./cacheHelper');
 const { haversineKm } = require('./locationGeo');
+const { placeKindFor } = require('./placeKind');
 const { MOODS, matchesMood, computePlaceTags, computeCardChips } = require('./placeMoods');
 const {
   SECTIONS,
@@ -252,6 +253,7 @@ function toCard(place, extra = {}, tagCtx = {}) {
       : place.placeType === 'Town' || place.category === 'City / Town'
         ? 'town'
         : 'attraction',
+    placeKind: placeKindFor(place),
     city: place.category === 'City / Town' ? place.name : place.town,
     town: place.town,
     region: place.region,
