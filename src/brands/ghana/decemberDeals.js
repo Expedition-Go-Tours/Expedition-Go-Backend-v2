@@ -60,7 +60,7 @@ const TIERS = {
   SPECIAL: {
     key: 'SPECIAL',
     name: 'TravioGhana Special',
-    description: 'Any 3 hero tours at their December Sale prices — optionally add any other tour operated by Expedition-Go Tours for 1.5% off that fourth tour.',
+    description: 'Any 3 hero tours at their December Sale prices. Optionally add any other tour operated by Expedition-Go Tours for 1.5% off that fourth tour.',
     heroCount: 3,
     extraCount: 1,
     discountPct: 1.5,
@@ -70,7 +70,7 @@ const TIERS = {
     key: 'SUPER_SALE',
     name: 'TravioGhana Super Sale',
     description:
-      'Book all 4 hero tours at December Sale prices and unlock 3% off your next other tour operated by Expedition-Go Tours with the same email — valid until 10 January 2027.',
+      'Book all 4 hero tours at December Sale prices and unlock 3% off your next other tour operated by Expedition-Go Tours with the same email, valid until 10 January 2027.',
     heroCount: 4,
     extraCount: 0,
     discountPct: 0,
