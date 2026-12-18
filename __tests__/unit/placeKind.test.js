@@ -26,6 +26,19 @@ describe('placeKindFor', () => {
     expect(placeKindFor({ name: 'The Shop Accra', category: 'Family & Recreation' })).toBe('shopping');
   });
 
+  it('maps the official catalogue Listing Group / Primary Category / Place Type', () => {
+    expect(placeKindFor({ name: 'Elmina Castle', listingGroup: 'Historical & Cultural Attractions', primaryCategory: 'History, Heritage & Monuments', placeType: 'Historic castle' })).toBe('attraction');
+    expect(placeKindFor({ name: 'Kakum National Park', listingGroup: 'Nature & Outdoor Attractions', primaryCategory: 'National Parks', placeType: 'National park' })).toBe('attraction');
+    expect(placeKindFor({ name: 'A1 Raceway', listingGroup: 'Activities & Experiences', primaryCategory: 'Adventure & Outdoor Sports', placeType: 'Go-karting track' })).toBe('attraction');
+    expect(placeKindFor({ name: 'Accra Art District', listingGroup: 'Arts, Education & Entertainment', primaryCategory: 'Art Galleries & Creative Spaces', placeType: 'Art and pottery studio' })).toBe('attraction');
+    expect(placeKindFor({ name: 'Makola Market', listingGroup: 'Shopping', primaryCategory: 'Markets, Shopping & Fashion', placeType: 'Local market' })).toBe('shopping');
+    expect(placeKindFor({ name: 'Aqua Safari Resort', listingGroup: 'Resorts & Leisure', primaryCategory: 'Resorts, Wellness & Day Escapes', placeType: 'Riverside resort' })).toBe('leisure');
+    expect(placeKindFor({ name: 'Accra International Airport', listingGroup: 'Transport & Civic Landmarks', primaryCategory: 'Civic, Transport & Infrastructure Landmarks', placeType: 'International airport' })).toBe('transport');
+    expect(placeKindFor({ name: 'Jamestown Lighthouse', listingGroup: 'Transport & Civic Landmarks', primaryCategory: 'Civic, Transport & Infrastructure Landmarks', placeType: 'Lighthouse' })).toBe('landmark');
+    expect(placeKindFor({ name: 'Twist Lounge', listingGroup: 'Arts, Education & Entertainment', primaryCategory: 'Nightlife & Entertainment', placeType: 'Nightclub' })).toBe('nightlife');
+    expect(placeKindFor({ name: 'Vienna City Beach', listingGroup: 'Arts, Education & Entertainment', primaryCategory: 'Nightlife & Entertainment', placeType: 'Beachfront nightlife venue' })).toBe('nightlife');
+  });
+
   it('keeps real attractions and mall-based entertainment venues as attractions', () => {
     expect(placeKindFor({ name: 'Elmina Castle', category: 'Heritage & History' })).toBe('attraction');
     expect(placeKindFor({ name: 'Kakum National Park', category: 'Nature & Wildlife' })).toBe('attraction');

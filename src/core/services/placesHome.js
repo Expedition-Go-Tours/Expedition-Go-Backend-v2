@@ -138,8 +138,8 @@ function isLocalToCountry(lat, lng) {
 function homeCacheKey(lat, lng) {
   const hasLocation = Number.isFinite(lat) && Number.isFinite(lng);
   const bucket = (value) => (Math.round(value / LOCATION_BUCKET_DEG) * LOCATION_BUCKET_DEG).toFixed(3);
-  // v3: placeKind added to home place cards; bypass cached v2 responses.
-  return `hp:places:home:v3:${hasLocation ? bucket(lat) : 'global'}:${hasLocation ? bucket(lng) : 'global'}`;
+  // v4: listingGroup / primaryCategory / placeType added to home cards; bypass cached v3 responses.
+  return `hp:places:home:v4:${hasLocation ? bucket(lat) : 'global'}:${hasLocation ? bucket(lng) : 'global'}`;
 }
 
 // Editorial classifiers used to rank *within* a section. A place's section is
@@ -264,6 +264,9 @@ function toCard(place, extra = {}, tagCtx = {}) {
     photos,
     about: place.about,
     category: place.category,
+    placeType: place.placeType ?? null,
+    listingGroup: place.listingGroup ?? null,
+    primaryCategory: place.primaryCategory ?? null,
     tourCount: place.tourCount || 0,
     avgRating: place.avgRating,
     // The card's footer prefers Tripadvisor, then Travio's approved reviews.
@@ -622,6 +625,8 @@ async function computePlacesHome(lat, lng) {
         region: true,
         category: true,
         placeType: true,
+        listingGroup: true,
+        primaryCategory: true,
         about: true,
         aliases: true,
         heroImage: true,

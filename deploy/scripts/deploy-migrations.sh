@@ -74,4 +74,10 @@ run_prisma prisma migrate deploy
 log "Backfilling canonical tour places"
 run_node src/core/services/tourPlacesBackfill.js --if-empty
 
+# Import the official 356-place catalogue classification (listingGroup,
+# primaryCategory, placeType). Idempotent; --strict fails the job if a CSV row
+# can no longer be matched to an Attraction.
+log "Importing official place catalogue classification"
+run_node src/core/services/placesCategorisationImport.js --strict
+
 log "Migration run completed"
