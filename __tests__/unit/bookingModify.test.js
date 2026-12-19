@@ -4,7 +4,12 @@
  * eligibility, policy gating); the Stripe/webhook flows are covered by the
  * expedition integration tests and the policy suite in bookingHelpers.test.js.
  */
-const { buildTarget, mergeTravelers, assertModifyEligible } = require('../../src/core/services/bookingModify');
+const {
+  assertModifyEligible,
+  assertModifyPayLaterLeadTime,
+  buildTarget,
+  mergeTravelers,
+} = require('../../src/core/services/bookingModify');
 
 function baseBooking(overrides = {}) {
   return {
@@ -83,6 +88,48 @@ describe('bookingModify buildTarget', () => {
     const t = buildTarget(booking, { selectedTime: null });
     expect(t.timeChanged).toBe(true);
     expect(t.time).toBeNull();
+  });
+});
+
+describe('bookingModify pay-later lead time', () => {
+  const nearTermStart = () => new Date(Date.now() + 36 * 60 * 60 * 1000);
+
+  it('allows a party-only change inside the 48h pay-later window', () => {
+    expect(() =>
+      assertModifyPayLaterLeadTime({
+        booking: { paymentTiming: 'later' },
+        target: { dateChanged: false, timeChanged: false, partyChanged: true },
+        start: nearTermStart(),
+      })
+    ).not.toThrow();
+  });
+
+  it('still rejects a date or time change inside the 48h pay-later window', () => {
+    expect(() =>
+      assertModifyPayLaterLeadTime({
+        booking: { paymentTiming: 'later' },
+        target: { dateChanged: true, timeChanged: false, partyChanged: true },
+        start: nearTermStart(),
+      })
+    ).toThrow(/at least 48 hours/);
+
+    expect(() =>
+      assertModifyPayLaterLeadTime({
+        booking: { paymentTiming: 'later' },
+        target: { dateChanged: false, timeChanged: true, partyChanged: false },
+        start: nearTermStart(),
+      })
+    ).toThrow(/at least 48 hours/);
+  });
+
+  it('keeps the 48h rule for pay-later changes that move the activity beyond the window', () => {
+    expect(() =>
+      assertModifyPayLaterLeadTime({
+        booking: { paymentTiming: 'later' },
+        target: { dateChanged: true, timeChanged: false, partyChanged: false },
+        start: new Date(Date.now() + 72 * 60 * 60 * 1000),
+      })
+    ).not.toThrow();
   });
 });
 

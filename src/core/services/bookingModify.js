@@ -122,6 +122,24 @@ function targetStart(date, time) {
   return new Date(ms);
 }
 
+/**
+ * Pay-later lead time for customer modifications.
+ *
+ * The 48h rule exists to guarantee the pay-later sweep has room to charge a NEW
+ * reservation. A party-only edit does not move the activity, so that window was
+ * already established when the booking was created — re-checking it here would
+ * lock a customer out of adding a traveller during the final 48h even though
+ * the normal (24h) modification cutoff still has room. Date/time changes do
+ * establish a new start, so they keep the full pay-later lead-time check.
+ */
+function assertModifyPayLaterLeadTime({ booking, target, start }) {
+  if (!target?.dateChanged && !target?.timeChanged) return;
+  require('./payLaterLeadTime').assertPayLaterLeadTime({
+    paymentTiming: booking?.paymentTiming,
+    startAt: start,
+  });
+}
+
 function humanDate(date) {
   if (!date) return '—';
   const d = date instanceof Date ? date : new Date(date);
@@ -298,7 +316,7 @@ async function computeSnapshot(ctx) {
   // before the activity (default 24h). It can never be moved to a date inside the
   // pay-later minimum lead time — the charge window wouldn't fit. Settled/paid
   // bookings are only bound by the normal cutoff above.
-  require('./payLaterLeadTime').assertPayLaterLeadTime({ paymentTiming: booking.paymentTiming, startAt: start });
+  assertModifyPayLaterLeadTime({ booking, target, start });
 
   const pricing = await calculateTourPrice(
     tour,
@@ -1569,6 +1587,7 @@ module.exports = {
   buildChangeLabels,
   paymentSourceIntents,
   assertModifyEligible,
+  assertModifyPayLaterLeadTime,
   buildTarget,
   computeSnapshot,
   mergeTravelers,
